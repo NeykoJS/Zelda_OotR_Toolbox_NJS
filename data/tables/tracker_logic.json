@@ -1,0 +1,1300 @@
+{
+ "source": "Mozencaz/OotrR 2d792fd (13 Dec 2026)",
+ "helpers": {
+  "can_call_scarecrow": "Ocarina and (free_scarecrow or Scarecrow_Song)",
+  "Scarecrow": "Progressive_Hookshot and can_call_scarecrow",
+  "Distant_Scarecrow": "(Progressive_Hookshot, 2) and can_call_scarecrow",
+  "can_open_bomb_grotto": "can_blast_or_smash",
+  "can_open_storm_grotto": "can_play(Song_of_Storms)"
+ },
+ "location_rules": {
+  "DMC Volcano Freestanding PoH": "can_use(Goron_Tunic) and (plant_beans or 'DMC Bean Planted' or (logic_crater_bean_poh_with_hovers and Hover_Boots))",
+  "Market 10 Big Poes": "is_adult and can_ride_epona and Bow and has_bottle",
+  "DMC Wall Freestanding PoH": "can_use(Goron_Tunic) and can_blast_or_smash",
+  "DMC Upper Grotto Chest": "can_use(Goron_Tunic)",
+  "Graveyard GS Wall": "is_adult and can_use(Hookshot) and at_night",
+  "LLR GS Back Wall": "(can_use(Boomerang) or can_use(Hookshot)) and at_night",
+  "HF Deku Scrub Grotto": "is_adult and can_stun_deku",
+  "Links Pocket": "Time_Travel",
+  "LW Gift from Saria": "True",
+  "LW Near Shortcuts Grotto Chest": "is_adult and at('Lost Woods', can_plant_bean)",
+  "Market Lost Dog": "is_child and at_night",
+  "Song from Malon": "is_child and 'Met Zelda' and Ocarina and at_day",
+  "LLR Talons Chickens": "is_child and at_day and 'Met Zelda'",
+  "Song from Saria": "is_child and 'Kakariko Village Gate Open' and at('GC Darunias Chamber', is_child)",
+  "Song from Ocarina of Time": "is_child and has_all_stones and 'Met Zelda'",
+  "Master Sword Pedestal": "True",
+  "DMT Freestanding PoH": "is_adult and here(can_plant_bean and (plant_beans or has_explosives or Progressive_Strength_Upgrade))",
+  "Gerudo Training Ground Heavy Block First Chest": "can_use(Bow) or can_use(Slingshot)",
+  "GC Maze Center Chest": "can_blast_or_smash",
+  "GC Maze Right Chest": "can_blast_or_smash",
+  "LH Sun": "'Water Temple Clear' and can_use(Bow)",
+  "Big Poe Kill": "can_ride_epona and Bow and has_bottle and can_use(Hookshot)",
+  "Colossus Great Fairy Reward": "can_play(Zeldas_Lullaby) and Progressive_Wallet",
+  "OGC Great Fairy Reward": "can_play(Zeldas_Lullaby) and Progressive_Wallet",
+  "Sheik at Temple": "is_adult and Forest_Medallion",
+  "Sheik in Kakariko": "is_adult and Forest_Medallion and Fire_Medallion and Water_Medallion",
+  "ToT Light Arrows Cutscene": "is_adult and can_trigger_lacs",
+  "Deku Tree Compass Chest": "can_use(Slingshot) or can_use(Boomerang) or has_bombchus",
+  "Deku Tree Compass Room Side Chest": "can_use(Slingshot) or can_use(Boomerang) or has_bombchus",
+  "Deku Tree GS Compass Room": "can_use(Slingshot) or can_use(Boomerang)",
+  "Deku Tree GS Basement Vines": "can_use(Slingshot) or can_use(Boomerang)",
+  "Deku Tree GS Basement Back Room": "can_use(Slingshot) and can_use(Kokiri_Sword) and can_use(Deku_Shield)",
+  "ZR GS Above Bridge": "can_use(Longshot) and at_night",
+  "Colossus GS Hill": "is_adult and at_night and here(can_plant_bean)",
+  "Forest Temple GS Raised Island Courtyard": "can_use(Scarecrow)",
+  "OGC GS": "can_use(Hookshot)",
+  "Sheik in Crater": "is_adult and can_use(Goron_Tunic) and (can_use(Hookshot) or can_play(Bolero_of_Fire))",
+  "DMC Great Fairy Reward": "can_play(Zeldas_Lullaby) and can_use(Goron_Tunic)",
+  "GF Chest": "can_use(Hover_Boots) or can_use(Scarecrow)",
+  "GF Above Jail Crate": "is_adult and can_break_crate and has_gerudo_membership",
+  "DMC Adult Green Rupee 1": "is_adult and can_call_scarecrow",
+  "DMC Adult Green Rupee 2": "is_adult and can_call_scarecrow",
+  "DMC Adult Green Rupee 3": "is_adult and can_call_scarecrow",
+  "DMC Adult Green Rupee 4": "is_adult and can_call_scarecrow",
+  "DMC Adult Green Rupee 5": "is_adult and can_call_scarecrow",
+  "DMC Adult Green Rupee 6": "is_adult and can_call_scarecrow",
+  "DMC Adult Red Rupee": "is_adult and can_call_scarecrow",
+  "Kak Redead Grotto Chest": "has_adult_sword or can_use(Sticks) or can_use(Kokiri_Sword) or can_use(Dins_Fire) or can_use(Megaton_Hammer)",
+  "DMC GS Bean Patch": "is_child and can_play(Bolero_of_Fire) and has_bottle and can_child_attack",
+  "DMC Deku Scrub": "can_stun_deku"
+ },
+ "exit_rules": {
+  "Market -> Market Bazaar": "is_child",
+  "Market -> Market Mask Shop": "is_child",
+  "Market -> Market Shooting Gallery": "is_child",
+  "Market -> Market Potion Shop": "is_child",
+  "Market -> Market Treasure Chest Game": "is_child",
+  "Market Back Alley -> Market Bombchu Shop": "True",
+  "Kakariko Village -> Kak Bazaar": "is_adult",
+  "Kakariko Village -> Kak Shooting Gallery": "is_adult",
+  "Kakariko Village -> Kak Potion Shop Front": "True",
+  "Kak Backyard -> Kak Potion Shop Back": "is_adult",
+  "Lost Woods -> Zora River": "can_dive or can_use(Iron_Boots)",
+  "GC Woods Warp -> Goron City": "'GC Woods Warp Open'",
+  "Death Mountain Summit -> DMC Upper Local": "is_adult",
+  "Bolero of Fire Warp -> DMC Central Local": "is_adult",
+  "Root -> HC Garden Locations": "shuffle_child_trade == 'skip_child_zelda' or skip_child_zelda",
+  "ZR Front -> Zora River": "can_blast_or_smash",
+  "Ganons Castle Grounds -> Ganons Castle Lobby": "(can_build_rainbow_bridge or (bridge == 'vanilla' and Shadow_Medallion and Spirit_Medallion)) and at_dampe_time",
+  "Kakariko Village -> Kak Impas Ledge": "is_adult and logic_visible_collisions",
+  "SFM Entryway -> SFM Wolfos Grotto": "can_open_storm_grotto",
+  "Deku Tree Lobby -> Deku Tree Basement": "deku_tree_shortcuts or can_use(Slingshot) or can_use(Boomerang) or has_bombchus or can_use(Dins_Fire)"
+ },
+ "events": {
+  "Bolero of Fire Warp": {
+   "DMC Bean Planted": "is_child and _oot_has_beans"
+  },
+  "Kokiri Forest": {
+   "KF Underwater Rupee Reach": "is_child"
+  },
+  "Lake Hylia": {
+   "LH Underwater Rupees Reach": "can_use(Iron_Boots) or (Progressive_Scale, 2)",
+   "LH Outside ZD Rupees Reach": "is_child and can_dive",
+   "LH Scarecrow Rupee Reach": "Scarecrow",
+   "LH South Bank Chest Reach": "is_adult and 'Water Temple Clear'"
+  },
+  "Zoras Fountain": {
+   "ZF Scarecrow Chest Reach": "Scarecrow"
+  },
+  "Death Mountain Summit": {
+   "DMT Summit Big Rocks Breakable": "can_blast_or_smash",
+   "DMT Biggoron Trade Broken Sword": "is_adult and Broken_Sword",
+   "DMT Biggoron Trade Eyedrops": "is_adult and Eyedrops"
+  },
+  "Death Mountain": {
+   "DMT Megaton Rocks Breakable": "can_use(Megaton_Hammer)",
+   "DMT Outside Goron City Bombable Wall Chest Reach": "can_blast_or_smash"
+  },
+  "DMC Upper Local": {
+   "DMC Big Rocks Breakable": "can_blast_or_smash"
+  },
+  "DMC Lower Nearby": {
+   "DMC Megaton Rocks Breakable": "can_use(Megaton_Hammer)"
+  },
+  "Gerudo Valley": {
+   "GV Big Rock Breakable": "can_blast_or_smash",
+   "GV Ledge Chest": "True"
+  },
+  "GV Fortress Side": {
+   "GV Megaton Rocks Breakable": "can_use(Megaton_Hammer)",
+   "GV Carpenter Trade Poachers Saw": "is_adult and Poachers_Saw",
+   "GV Chest Behind Rocks Reach": "can_use(Megaton_Hammer)"
+  },
+  "LW Beyond Mido": {
+   "LW Big Rock Breakable": "can_blast_or_smash"
+  },
+  "ZR Front": {
+   "ZR Big Rocks Breakable": "can_blast_or_smash"
+  },
+  "Bottom of the Well Main Area": {
+   "Well Beamos Pitfall Room Chest": "True",
+   "Well Big Rocks Breakable": "can_blast_or_smash",
+   "Well Water Drained": "can_play(Zeldas_Lullaby)",
+   "Well End of Deadhand Hall Hidden Chest Reach": "can_play(Zeldas_Lullaby) and (logic_lens_botw or can_use(Lens_of_Truth))",
+   "Well Underwater Front Crawlspace Chest Reach": "Bombs"
+  },
+  "Fire Temple Upper": {
+   "FiT Megaton Rocks Breakable": "can_use(Megaton_Hammer)",
+   "FiT Highest Goron CHest Reach": "can_use(Megaton_Hammer) and can_play(Song_of_Time)"
+  },
+  "Desert Colossus": {
+   "Colossus Silver Boulder Chest Reach": "is_adult and Silver_Gauntlets",
+   "Colossus Plateau Reach": "is_adult and here(can_plant_bean)"
+  },
+  "Ice Cavern Spinning Blades": {
+   "IC Block Puzzle SoT Chest Reach": "can_play(Song_of_Time)"
+  },
+  "GC Woods Warp": {
+   "GC Woods Warp Open": "can_blast_or_smash"
+  },
+  "Hyrule Field": {
+   "HF Big Rocks Breakable": "can_blast_or_smash",
+   "HF Northwest Storms Grotto": "can_open_storm_grotto",
+   "HF Fairy Memory Chest": "is_child and at('Hyrule Field', is_adult)",
+   "HF Redead Grotto": "can_open_storm_grotto and (has_adult_sword or can_use(Sticks) or can_use(Kokiri_Sword) or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
+   "HF SE Arch Chest Near LH Reach": "is_adult",
+   "HF Redead Grotto Near Kak Reach": "can_open_storm_grotto and (has_adult_sword or can_use(Sticks) or can_use(Kokiri_Sword) or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
+   "HF Ruins Chest East of HC Reach": "is_adult"
+  },
+  "HC Garden Locations": {
+   "Met Zelda": "is_child"
+  },
+  "Kakariko Village": {
+   "Cojiro Access": "is_adult and at_day and 'Wake Up Adult Talon'",
+   "Kak Windmill Top Chest": "is_adult and can_use(Longshot)",
+   "Kak Anju Trade Pocket Cucco": "is_adult and at_day and Pocket_Egg and 'Wake Up Adult Talon'",
+   "Kak Top of Windmill Chest Reach": "can_use(Longshot)"
+  },
+  "King Dodongo Boss Room": {
+   "Dodongos Cavern Clear": "((can_use(Megaton_Hammer) and logic_dc_hammer_floor) or has_explosives or king_dodongo_shortcuts) and (((Bombs or Progressive_Strength_Upgrade) and can_jumpslash) or deadly_bonks == 'ohko')"
+  },
+  "Phantom Ganon Boss Room": {
+   "Forest Temple Clear": "can_use(Hookshot) or can_use(Bow) or (can_use(Slingshot) and Kokiri_Sword)"
+  },
+  "Volvagia Boss Room": {
+   "Fire Temple Clear": "can_use(Goron_Tunic) and can_use(Megaton_Hammer)"
+  },
+  "Bongo Bongo Boss Room": {
+   "Shadow Temple Clear": "(Kokiri_Sword or is_adult) and (can_use(Hookshot) or can_use(Bow) or can_use(Slingshot) or logic_shadow_bongo) and (can_use(Lens_of_Truth) or logic_lens_bongo)"
+  },
+  "Twinrova Boss Room": {
+   "Spirit Temple Clear": "can_use(Mirror_Shield)"
+  },
+  "Kak Windmill": {
+   "Kak Windmill Heart Piece": "is_adult and can_use(Hookshot)"
+  },
+  "Kak Impas House Back": {
+   "Kak Impas House Heart Piece": "True"
+  },
+  "Goron City": {
+   "GC Big Rocks Breakable": "can_blast_or_smash",
+   "GC Megaton Rocks Breakable": "can_use(Megaton_Hammer)",
+   "GC Lower Ledge Chests": "can_use(Hookshot)",
+   "GC Hammer Rock Chest": "can_use(Megaton_Hammer)",
+   "GC Maze Rocks": "can_blast_or_smash",
+   "GC Silver Rock Chest": "can_use(Silver_Gauntlets)",
+   "GC Maze Center Left Reach": "can_blast_or_smash",
+   "GC Maze Center Right Reach": "can_blast_or_smash",
+   "GC Maze Far Left Chest Reach": "can_use(Megaton_Hammer) or (can_use(Silver_Gauntlets) and can_blast_or_smash)"
+  },
+  "Lon Lon Ranch": {
+   "LLR Ruins Hookshot Chest": "can_use(Hookshot)"
+  },
+  "Market Mask Shop": {
+   "Skull Mask": "'Kakariko Village Gate Open' and (complete_mask_quest or at('Kakariko Village', is_child))"
+  },
+  "Market Guard House": {
+   "Market Big Poes 1st Reward": "is_adult and can_ride_epona and Bow and has_bottle"
+  },
+  "Market Potion Shop": {
+   "Market Potion Shop Bottle": "is_child"
+  },
+  "DMC Hammer Grotto": {
+   "DMC Lower Grotto Chest": "can_use(Goron_Tunic)"
+  },
+  "LH Grotto": {
+   "LH Grotto Chest": "has_fire_source",
+   "LH Grotto Chest Reach": "has_fire_source"
+  },
+  "Graveyard Dampes Grave": {
+   "Dampes Windmill Access": "is_adult",
+   "Graveyard Dampe Race Chests": "is_adult",
+   "Graveyard Dampe 4th Race Chest Reach": "is_adult",
+   "Graveyard Dampe 3rd Race Chest Reach": "is_adult"
+  },
+  "GV Storms Grotto": {
+   "GV Storms Grotto Chests": "True",
+   "GV Storms Grotto Chest Reach": "True",
+   "GV Storms Grotto Hidden Chest Reach": "can_use(Lens_of_Truth)"
+  },
+  "GV Octorok Grotto": {
+   "GV Silver Boulder Chest": "can_use(Iron_Boots)"
+  },
+  "Deku Tree Lobby": {
+   "DT Top Floor Reach": "can_use(Slingshot) or can_use(Boomerang) or has_bombchus"
+  },
+  "Dodongos Cavern Lower Right Side": {
+   "DC GS Scarecrow Reach": "can_use(Scarecrow)"
+  },
+  "Spirit Temple Central Chamber": {
+   "SpT GS Big Statue Scarecrow Reach": "can_use(Scarecrow)",
+   "SpT Child Sun Block Room Chest Reach": "is_child and Sticks and (logic_spirit_sun_chest_no_rupees or (Small_Key_Spirit_Temple, 2) or Bombs) and (Small_Key_Spirit_Temple, 5) or (is_adult and (has_fire_source or (logic_spirit_sun_chest_bow and ((Small_Key_Spirit_Temple, 2) or Bombs) and Bow)) and (Small_Key_Spirit_Temple, 3)) or ((can_use(Dins_Fire) or ((Magic_Meter and Fire_Arrows or (logic_spirit_sun_chest_bow and ((Small_Key_Spirit_Temple, 2) or Bombs))) and Bow and Sticks and (logic_spirit_sun_chest_no_rupees or (Small_Key_Spirit_Temple, 2) or Bombs))) and Bombs)"
+  },
+  "Lost Woods": {
+   "LW Grog Trade Cojiro": "is_adult and Cojiro",
+   "LW Fado Trade Odd Potion": "is_adult and Odd_Potion",
+   "LW Bean Patch Chest By Bridge Reach": "is_adult and here(can_plant_bean)"
+  },
+  "Kak Odd Medicine Building": {
+   "Kak Granny Trade Odd Mushroom": "is_adult and Odd_Mushroom"
+  },
+  "Zoras Domain": {
+   "ZD King Zora Trade Prescription": "is_adult and 'King Zora Thawed' and Prescription"
+  },
+  "LH Lab": {
+   "LH Scientist Trade Eyeball Frog": "is_adult and Eyeball_Frog"
+  },
+  "Bottom of the Well Behind Fake Walls": {
+   "Well Back Left Fake Wall Chest Reach": "Bombs",
+   "Well Center Skulltula Chest Reach": "True",
+   "Well Right Bottom Fake Wall Chest Reach": "True",
+   "Well Beamos Pitfall Room Chest Reach": "True",
+   "Well Front Left Fake Wall Chest Reach": "True"
+  },
+  "DMC Upper Grotto": {
+   "DMC Upper Grotto Chest Reach": "True"
+  },
+  "Dodongos Cavern Climb": {
+   "DC Bomb Flower Platform Chest Reach": "True",
+   "DC Staircase Chest Reach": "Bombs"
+  },
+  "Dodongos Cavern Far Bridge": {
+   "DC End of Bridge Chest Reach": "can_blast_or_smash"
+  },
+  "Dodongos Cavern Upper Lizalfos": {
+   "DC Upper Lizalfos Chest Reach": "has_adult_sword or can_use(Sticks) or can_use(Slingshot) or Bombs or can_use(Kokiri_Sword)"
+  },
+  "Dodongos Cavern Lobby": {
+   "DC Main Room Left Side Small Chest Reach": "Bombs"
+  },
+  "Fire Temple Boulder Maze Lower": {
+   "FiT Boulder Maze Side Room Chest Reach": "True"
+  },
+  "Fire Temple Flame Maze": {
+   "FiT Flame Maze Right Chest Reach": "True"
+  },
+  "Fire Temple Boulder Maze Upper": {
+   "FiT Scarecrow Chest 2 Reach": "can_use(Scarecrow)",
+   "FiT Boulder Maze Shortcut Chest Reach": "Bombs",
+   "FiT Scarecrow Chest 3 Reach": "can_use(Scarecrow)",
+   "FiT Scarecrow Chest 1 Reach": "can_use(Scarecrow)",
+   "FiT Boulder Maze Upper Chest Reach": "True"
+  },
+  "Fire Temple Big Lava Room": {
+   "FiT Big Lava Room Blocked Door Chest Reach": "is_adult and Bombs",
+   "FiT Big Lava Room North Chest Reach": "True"
+  },
+  "Fire Temple Lower": {
+   "FiT Near Boss Chest Reach": "logic_fewer_tunic_requirements or can_use(Goron_Tunic) or (can_use(Nayrus_Love) and can_use(Hover_Boots))"
+  },
+  "Fire Temple Lower Locked Door": {
+   "FiT Flare Dancer Chest Reach": "True"
+  },
+  "Forest Temple Lobby": {
+   "FoT First Room Chest Reach": "True"
+  },
+  "Forest Temple Central Area": {
+   "FoT First Stalfos Chest Reach": "has_adult_sword or can_use(Kokiri_Sword)"
+  },
+  "Forest Temple Block Push Room": {
+   "FoT Eye Switch Chest Reach": "Progressive_Strength_Upgrade and (can_use(Bow) or can_use(Slingshot))"
+  },
+  "Forest Temple Bow Region": {
+   "FoT Red Poe Chest Reach": "can_use(Bow)"
+  },
+  "Forest Temple NW Outdoors": {
+   "FoT Well Chest Reach": "at('Forest Temple Outdoors High Balconies', True) or (can_use(Iron_Boots) and can_use(Zora_Tunic))"
+  },
+  "Forest Temple NE Outdoors": {
+   "FoT Well Chest Reach": "at('Forest Temple Outdoors High Balconies', True) or (can_use(Iron_Boots) and can_use(Zora_Tunic))"
+  },
+  "Forest Temple Outside Upper Ledge": {
+   "FoT Floor Master Chest Reach": "True"
+  },
+  "Gerudo Training Ground Lobby": {
+   "GTG Maze Path Third Chest Reach": "(Small_Key_Gerudo_Training_Ground, 7)",
+   "GTG Stalfos Chest Reach": "has_adult_sword or can_use(Kokiri_Sword)",
+   "GTG Maze Hidden Ceiling Chest Reach": "(Small_Key_Gerudo_Training_Ground, 3) and (logic_lens_gtg or can_use(Lens_of_Truth))",
+   "GTG Beamos Chest Reach": "can_blast_or_smash and (has_adult_sword or can_use(Kokiri_Sword))",
+   "GTG Maze Path Second Chest Reach": "(Small_Key_Gerudo_Training_Ground, 6)"
+  },
+  "Gerudo Training Ground Eye Statue Lower": {
+   "GTG Eye Statue Chest Reach": "Bow"
+  },
+  "Gerudo Training Ground Central Maze Right": {
+   "GTG Maze Right Side Chest Reach": "True",
+   "GTG Maze Near SoT Door Chest Reach": "True"
+  },
+  "Gerudo Training Ground Like Like Room": {
+   "GTG Heavy Block Room Chest 1 Reach": "can_use(Bow) or can_use(Slingshot) or can_use(Hookshot)",
+   "GTG Heavy Block Room Chest 4 Reach": "can_blast_or_smash",
+   "GTG Heavy Block Room Chest 3 Reach": "logic_lens_gtg or can_use(Lens_of_Truth)",
+   "GTG Heavy Block Room Chest 2 Reach": "True"
+  },
+  "Gerudo Training Ground Hammer Room": {
+   "GTG Hammer Room Switch Chest Reach": "Megaton_Hammer"
+  },
+  "Gerudo Training Ground Eye Statue Upper": {
+   "GTG Near Scarecrow Chest Reach": "Bow"
+  },
+  "GV Crate Ledge": {
+   "GV Ledge Chest Reach": "True"
+  },
+  "Graveyard Shield Grave": {
+   "Graveyard Shield Chest Reach": "True"
+  },
+  "Graveyard Heart Piece Grave": {
+   "Graveyard PoH Chest Reach": "True"
+  },
+  "Haunted Wasteland": {
+   "Wasteland Chest Reach": "has_fire_source or can_use(Bow)"
+  },
+  "LLR Tower": {
+   "LLR Tower Chest Reach": "can_use(Hookshot)"
+  },
+  "Ganons Castle Water Trial": {
+   "Ganon's Castle Water Chest Reach": "True"
+  },
+  "Ganons Castle Light Trial": {
+   "Ganon's Castle Light Chest 3 Reach": "logic_lens_castle or can_use(Lens_of_Truth)",
+   "Ganon's Castle Light Hidden Chest Reach": "logic_lens_castle or can_use(Lens_of_Truth)",
+   "Ganon's Castle Light ZL Chest Reach": "can_play(Zeldas_Lullaby)"
+  },
+  "Ganons Castle Forest Trial": {
+   "Ganons Castle Forest Chest Reach": "has_adult_sword or can_use(Slingshot) or can_use(Sticks) or can_use(Kokiri_Sword) or can_use(Dins_Fire)"
+  },
+  "Ganons Castle Shadow Trial": {
+   "Ganon's Castle Shadow Front Chest Reach": "is_child or can_use(Fire_Arrows) or Hookshot or Hover_Boots or can_play(Song_of_Time)"
+  },
+  "Ganons Castle Spirit Trial Second Room Front": {
+   "Ganon's Castle Spirit Chest Reach": "can_jumpslash or Bombs"
+  },
+  "Deku Tree Slingshot Room": {
+   "DT Compass Room Crawlspace Chest Reach": "(can_use(Slingshot) or can_use(Boomerang)) and (is_adult or can_child_attack)",
+   "DT Slingshot Room Side Chest Reach": "True"
+  },
+  "Deku Tree Basement": {
+   "DT Basement Chest Reach": "True"
+  },
+  "Kak Open Grotto": {
+   "Kak Open Grotto Chest Reach": "True"
+  },
+  "KF Storms Grotto": {
+   "KF Storms Grotto Chest Reach": "has_adult_sword or can_use(Kokiri_Sword) or can_use(Sticks) or can_use(Slingshot) or can_use(Boomerang) or can_use(Dins_Fire) or (Nuts and Bombs) or can_use(Megaton_Hammer)"
+  },
+  "Shadow Temple Huge Pit": {
+   "Shadow Invisible Blade Chest Reach": "True",
+   "Shadow Invisible Blade Hidden Chest Reach": "True",
+   "Shadow Falling Spikes Chest 1 Reach": "Progressive_Strength_Upgrade",
+   "Shadow Falling Spikes Chest 2 Reach": "True"
+  },
+  "Shadow Temple First Beamos": {
+   "Shadow Early Silver Rupee Chest Reach": "True"
+  },
+  "Shadow Temple Wind Tunnel": {
+   "Shadow Wind Hint Hidden Chest Reach": "True"
+  },
+  "Shadow Temple After Wind": {
+   "Shadow After Wind Invisible Chest Reach": "Bombs",
+   "Shadow After Wind Chest Reach": "True"
+  },
+  "Shadow Temple Beyond Boat": {
+   "Shadow Invisible Floor Master Chest Reach": "True",
+   "Shadow Wood Spike Walls Left Chest Reach": "(Small_Key_Shadow_Temple, 5) and Bombs"
+  },
+  "Spirit Temple Beyond Anubis Room": {
+   "SpT Near Armos Switch Room Sun Chest Reach": "Mirror_Shield",
+   "SpT After Armos Switch Hidden Chest 2 Reach": "logic_lens_spirit or can_use(Lens_of_Truth)",
+   "SpT After Armos Switch Hidden Chest 1 Reach": "logic_lens_spirit or can_use(Lens_of_Truth)"
+  },
+  "Adult Spirit Temple Climb": {
+   "SpT First Mirror Chest Reach": "True",
+   "SpT Big Statue ZL Chest Reach": "can_play(Zeldas_Lullaby)"
+  },
+  "Spirit Temple Big Mirror Room": {
+   "SpT Topmost Sun Chest Reach": "Mirror_Shield"
+  },
+  "Child Spirit Temple Climb": {
+   "SpT Child Lizalfos Room Chest Reach": "is_child and has_projectile(child) and (Small_Key_Spirit_Temple, 5) or (is_adult and has_projectile(adult) and (Small_Key_Spirit_Temple, 3)) or has_projectile(both)"
+  },
+  "Early Adult Spirit Temple": {
+   "SpT After Boulder Room Chest Reach": "(Bow or Hookshot or (has_bombchus and Bombs)) and can_play(Song_of_Time)"
+  },
+  "Spirit Temple Lobby": {
+   "SpT Child Bridge Chest Reach": "is_child and can_child_attack and can_use(Boomerang)",
+   "SpT Child Early Torches Chest Reach": "is_child and can_child_attack and can_use(Boomerang) and (can_use(Sticks) or can_use(Dins_Fire))"
+  },
+  "Water Temple Cracked Wall": {
+   "WT 2F East Room Chest Reach": "True"
+  },
+  "Water Temple Lowered Water Levels": {
+   "WT East 1st Floor Chest Reach": "Bow or can_use(Dins_Fire)"
+  },
+  "Water Temple Dragon Statue": {
+   "WT Dragon Chest Reach": "True"
+  },
+  "Water Temple Central Bow Target": {
+   "WT 2F North Chest Reach": "True"
+  },
+  "ZR Open Grotto": {
+   "ZR Open Grotto Chest Reach": "True"
+  },
+  "Gerudo Training Ground Lava Room": {
+   "GTG Toilet Chest Reach": "is_adult and can_use(Hookshot) and can_play(Song_of_Time) and can_use(Iron_Boots) and (logic_fewer_tunic_requirements or can_use(Zora_Tunic))"
+  }
+ },
+ "location_regions": {
+  "LW Near Shortcuts Grotto Chest": [
+   "LW Near Shortcuts Grotto",
+   "Lost Woods"
+  ],
+  "Deku Tree GS Basement Back Room": [
+   "Deku Tree Basement Back Room",
+   "Deku Tree Basement"
+  ],
+  "DMC GS Crate": [
+   "DMC Upper Local",
+   "Death Mountain Summit"
+  ],
+  "DMC GS Bean Patch": [
+   "DMC Central Local",
+   "Death Mountain Summit"
+  ]
+ },
+ "nodes": {
+  "BottomOfTheWell#10905582354954996284": [
+   "Souls|Well Back Left Fake Wall Chest Reach"
+  ],
+  "BottomOfTheWell#11718708984125260282": [
+   "Souls|Well End of Deadhand Hall Hidden Chest Reach"
+  ],
+  "BottomOfTheWell#5429815628949128345": [
+   "Souls|Well Underwater Front Crawlspace Chest Reach"
+  ],
+  "BottomOfTheWell#631709185320708287": [
+   "Souls|Well Center Skulltula Chest Reach"
+  ],
+  "BottomOfTheWell#8397646530660039355": [
+   "Souls|Well Right Bottom Fake Wall Chest Reach"
+  ],
+  "BottomOfTheWell#874970148260328653": [
+   "Souls|Well Beamos Pitfall Room Chest"
+  ],
+  "BottomOfTheWell#8975637636514249074": [
+   "Souls|Well Front Left Fake Wall Chest Reach"
+  ],
+  "DeathMountainCrater#1158729434763801603": [
+   "Souls|DMC Upper Grotto Chest Reach"
+  ],
+  "DeathMountainCrater#9128916506605227251": [
+   "Souls|DMC Lower Grotto Chest"
+  ],
+  "DeathMountainCrater#free#10331043360028932045": [
+   "DMC Wall Freestanding PoH"
+  ],
+  "DeathMountainCrater#free#744856631664786545": [
+   "DMC Volcano Freestanding PoH"
+  ],
+  "DeathMountainTrail#9809508929088891725": [
+   "Souls|DMT Outside Goron City Bombable Wall Chest Reach"
+  ],
+  "DesertColossus#gs#11160993739666517210": [
+   "Colossus GS Hill"
+  ],
+  "DesertColossus#gs#234735562946824289": [
+   "Colossus GS Bean Patch"
+  ],
+  "DodongoCavern#11582649900854566065": [
+   "Souls|DC Bomb Flower Platform Chest Reach"
+  ],
+  "DodongoCavern#12253889300578348965": [
+   "Souls|DC Staircase Chest Reach"
+  ],
+  "DodongoCavern#7524527082521156886": [
+   "Souls|DC End of Bridge Chest Reach"
+  ],
+  "DodongoCavern#850464708089653824": [
+   "Souls|DC Upper Lizalfos Chest Reach"
+  ],
+  "DodongoCavern#8607798771661947511": [
+   "Souls|DC Main Room Left Side Small Chest Reach"
+  ],
+  "FireTemple#10521366928524045067": [
+   "Souls|FiT Highest Goron CHest Reach"
+  ],
+  "FireTemple#12567412825200613393": [
+   "Souls|FiT Boulder Maze Side Room Chest Reach"
+  ],
+  "FireTemple#12945617941305968586": [
+   "Souls|FiT Flame Maze Right Chest Reach"
+  ],
+  "FireTemple#15073195886628236505": [
+   "Souls|FiT Scarecrow Chest 2 Reach"
+  ],
+  "FireTemple#16785682308850448108": [
+   "Souls|FiT Boulder Maze Shortcut Chest Reach"
+  ],
+  "FireTemple#17001858340376096722": [
+   "Souls|FiT Scarecrow Chest 3 Reach"
+  ],
+  "FireTemple#1705064956286753527": [
+   "Souls|FiT Big Lava Room Blocked Door Chest Reach"
+  ],
+  "FireTemple#3949488292768750868": [
+   "Souls|FiT Big Lava Room North Chest Reach"
+  ],
+  "FireTemple#5634724236470386190": [
+   "Souls|FiT Near Boss Chest Reach"
+  ],
+  "FireTemple#862385681502746018": [
+   "Souls|FiT Scarecrow Chest 1 Reach"
+  ],
+  "FireTemple#8757492004108970488": [
+   "Souls|FiT Flare Dancer Chest Reach"
+  ],
+  "FireTemple#9634924691849556346": [
+   "Souls|FiT Boulder Maze Upper Chest Reach"
+  ],
+  "ForestTemple#1171460703078800858": [
+   "Souls|FoT First Room Chest Reach"
+  ],
+  "ForestTemple#14776684749746592758": [
+   "Souls|FoT First Stalfos Chest Reach"
+  ],
+  "ForestTemple#15920957434854338961": [
+   "Souls|FoT Eye Switch Chest Reach"
+  ],
+  "ForestTemple#3433400840978782007": [
+   "Souls|FoT Red Poe Chest Reach"
+  ],
+  "ForestTemple#6449977980406424425": [
+   "Souls|FoT Well Chest Reach"
+  ],
+  "ForestTemple#7535137041266964235": [
+   "Souls|FoT Floor Master Chest Reach"
+  ],
+  "ForestTemple#gs#10970805784153267902": [
+   "Forest Temple GS Level Island Courtyard"
+  ],
+  "ForestTemple#gs#11081821111317815057": [
+   "Forest Temple GS First Room"
+  ],
+  "ForestTemple#gs#17612196129225973969": [
+   "Forest Temple GS Lobby"
+  ],
+  "ForestTemple#gs#2014780391754316762": [
+   "Forest Temple GS Raised Island Courtyard"
+  ],
+  "ForestTemple#gs#3072474196008424241": [
+   "Forest Temple GS Basement"
+  ],
+  "GerudoFortress#crates#2817669269036620933": [
+   "GF Above Jail Crate"
+  ],
+  "GerudoFortress#pots#12401477347800941236": [
+   "Region|GF Storms Grotto"
+  ],
+  "GerudoTrainingGround#10743352138513225188": [
+   "Souls|GTG Maze Path Third Chest Reach"
+  ],
+  "GerudoTrainingGround#11563468890171962383": [
+   "Souls|GTG Eye Statue Chest Reach"
+  ],
+  "GerudoTrainingGround#11683433230229591151": [
+   "Souls|GTG Maze Right Side Chest Reach"
+  ],
+  "GerudoTrainingGround#11754783663699171680": [
+   "Souls|GTG Heavy Block Room Chest 1 Reach"
+  ],
+  "GerudoTrainingGround#13501407288943710656": [
+   "Souls|GTG Stalfos Chest Reach"
+  ],
+  "GerudoTrainingGround#1883068192328530224": [
+   "Souls|GTG Maze Near SoT Door Chest Reach"
+  ],
+  "GerudoTrainingGround#3717705376223508790": [
+   "Souls|GTG Toilet Chest Reach"
+  ],
+  "GerudoTrainingGround#3750231902048775592": [
+   "Souls|GTG Heavy Block Room Chest 4 Reach"
+  ],
+  "GerudoTrainingGround#4320448574091221496": [
+   "Souls|GTG Maze Hidden Ceiling Chest Reach"
+  ],
+  "GerudoTrainingGround#4372363658229299619": [
+   "Souls|GTG Hammer Room Switch Chest Reach"
+  ],
+  "GerudoTrainingGround#4709724720801091788": [
+   "Souls|GTG Beamos Chest Reach"
+  ],
+  "GerudoTrainingGround#5329807728555596183": [
+   "Souls|GTG Heavy Block Room Chest 3 Reach"
+  ],
+  "GerudoTrainingGround#6897789835137994741": [
+   "Souls|GTG Heavy Block Room Chest 2 Reach"
+  ],
+  "GerudoTrainingGround#8186301369655588602": [
+   "Souls|GTG Maze Path Second Chest Reach"
+  ],
+  "GerudoTrainingGround#9911316961118170383": [
+   "Souls|GTG Near Scarecrow Chest Reach"
+  ],
+  "GerudoValley#13612880783193811229": [
+   "Souls|GV Chest Behind Rocks Reach"
+  ],
+  "GerudoValley#15856256242099990922": [
+   "Souls|GV Ledge Chest"
+  ],
+  "GerudoValley#17750686910716887133": [
+   "Souls|GV Storms Grotto Chests"
+  ],
+  "GerudoValley#18413589940135955604": [
+   "Souls|GV Storms Grotto Chests"
+  ],
+  "GerudoValley#6463521162691873710": [
+   "Souls|GV Silver Boulder Chest"
+  ],
+  "GerudoValley#free#16129198288828948135": [
+   "GV Waterfall Freestanding PoH"
+  ],
+  "GoronCity#10944569637726152230": [
+   "Souls|GC Lower Ledge Chests"
+  ],
+  "GoronCity#1176975953041865014": [
+   "Souls|GC Maze Rocks"
+  ],
+  "GoronCity#14647422914070455120": [
+   "Souls|GC Maze Rocks"
+  ],
+  "GoronCity#3870071239709713434": [
+   "Souls|GC Silver Rock Chest"
+  ],
+  "GoronCity#4402942101476009858": [
+   "Souls|GC Hammer Rock Chest"
+  ],
+  "GoronCity#9159710900681116662": [
+   "Souls|GC Lower Ledge Chests"
+  ],
+  "GoronCity#pots#13689358890044195995": [
+   "GC Medigoron Pot"
+  ],
+  "GoronCity#pots#5019133693822726830": [
+   "GC Medigoron Pot"
+  ],
+  "Graveyard#16912540161937823130": [
+   "Souls|Graveyard Shield Chest Reach"
+  ],
+  "Graveyard#234006393181394602": [
+   "Souls|Graveyard Dampe Race Chests"
+  ],
+  "Graveyard#4322670163630771947": [
+   "Souls|Graveyard Dampe Race Chests"
+  ],
+  "Graveyard#5534919361313859554": [
+   "Souls|Graveyard Dampe Race Chests"
+  ],
+  "Graveyard#9622128545943056087": [
+   "Souls|Graveyard PoH Chest Reach"
+  ],
+  "Graveyard#free#2157466067026784951": [
+   "Graveyard Freestanding PoH"
+  ],
+  "Graveyard#gs#16798263777516949500": [
+   "Graveyard GS Bean Patch"
+  ],
+  "Graveyard#gs#229475726653285413": [
+   "Graveyard GS Wall"
+  ],
+  "HountedWasteland#8825521833684392638": [
+   "Souls|Wasteland Chest Reach"
+  ],
+  "HyruleCastle#pots#4993011432510724566": [
+   "HC Storms Grotto Pot 2"
+  ],
+  "HyruleCastle#pots#6050451915923533728": [
+   "HC Storms Grotto Pot 1"
+  ],
+  "HyruleField#1163740567397714729": [
+   "Souls|HF SE Arch Chest Near LH Reach"
+  ],
+  "HyruleField#17023457248274633121": [
+   "Souls|LH South Bank Chest Reach"
+  ],
+  "HyruleField#17445672702269453589": [
+   "Souls|LLR Ruins Hookshot Chest"
+  ],
+  "HyruleField#2967378296224661060": [
+   "Souls|HF Fairy Memory Chest"
+  ],
+  "HyruleField#5755485285664292988": [
+   "Souls|HF Redead Grotto"
+  ],
+  "HyruleField#6900843020594897860": [
+   "Souls|LH Grotto Chest"
+  ],
+  "HyruleField#9891111455604007674": [
+   "Souls|HF Ruins Chest East of HC Reach"
+  ],
+  "HyruleField#gs#13944703896577680014": [
+   "LH GS Lab Wall"
+  ],
+  "HyruleField#gs#15889002414176907668": [
+   "LLR GS House Window"
+  ],
+  "HyruleField#gs#2730878115209290675": [
+   "LLR GS Back Wall"
+  ],
+  "HyruleField#gs#341792603838029977": [
+   "LLR GS Tree"
+  ],
+  "HyruleField#gs#7014193622407727514": [
+   "LH GS Bean Patch"
+  ],
+  "HyruleField#gs#7388645484070660331": [
+   "LH GS Lab Crate"
+  ],
+  "HyruleField#gs#789492162651991711": [
+   "LH GS Tree"
+  ],
+  "InsideGanonCastle#14404733996390762670": [
+   "Souls|Ganon's Castle Water Chest Reach"
+  ],
+  "InsideGanonCastle#14962432460641118089": [
+   "Souls|Ganon's Castle Light Chest 3 Reach"
+  ],
+  "InsideGanonCastle#15320975652699461295": [
+   "Souls|Ganon's Castle Light Hidden Chest Reach"
+  ],
+  "InsideGanonCastle#16913531450403950487": [
+   "Souls|Ganons Castle Forest Chest Reach"
+  ],
+  "InsideGanonCastle#18277713685010400796": [
+   "Souls|Ganon's Castle Shadow Front Chest Reach"
+  ],
+  "InsideGanonCastle#4733634471038136588": [
+   "Souls|Ganon's Castle Light ZL Chest Reach"
+  ],
+  "InsideGanonCastle#7899179288432849355": [
+   "Souls|Ganon's Castle Spirit Chest Reach"
+  ],
+  "InsideTheDekuTree#11368028582977069031": [
+   "Souls|DT Compass Room Crawlspace Chest Reach"
+  ],
+  "InsideTheDekuTree#12889104996486369065": [
+   "Souls|DT Basement Chest Reach"
+  ],
+  "InsideTheDekuTree#13027331340815880287": [
+   "Souls|DT Slingshot Room Side Chest Reach"
+  ],
+  "InsideTheDekuTree#gs#13609975487234437568": [
+   "Deku Tree GS Compass Room"
+  ],
+  "InsideTheDekuTree#gs#16101480770659370603": [
+   "Deku Tree GS Basement Gate"
+  ],
+  "InsideTheDekuTree#gs#17501688996789643983": [
+   "Deku Tree GS Basement Back Room"
+  ],
+  "InsideTheDekuTree#gs#18075358844331090388": [
+   "Deku Tree GS Basement Vines"
+  ],
+  "KakarikoVillage#11929552275106311978": [
+   "Souls|Kak Windmill Top Chest"
+  ],
+  "KakarikoVillage#12902291359202819102": [
+   "Souls|Kak Open Grotto Chest Reach"
+  ],
+  "KakarikoVillage#free#13389209437182306002": [
+   "Souls|Kak Windmill Heart Piece"
+  ],
+  "KakarikoVillage#free#17926402522258180222": [
+   "Souls|Kak Impas House Heart Piece"
+  ],
+  "KokiriForest#14818888396401495482": [
+   "Souls|KF Storms Grotto Chest Reach"
+  ],
+  "LostWood#17479747339356189279": [
+   "Souls|LW Bean Patch Chest By Bridge Reach"
+  ],
+  "ShadowTemple#10344372963276519235": [
+   "Souls|Shadow Invisible Blade Chest Reach"
+  ],
+  "ShadowTemple#1111717451118505545": [
+   "Souls|Shadow Early Silver Rupee Chest Reach"
+  ],
+  "ShadowTemple#12345747231768877602": [
+   "Souls|Shadow Wind Hint Hidden Chest Reach"
+  ],
+  "ShadowTemple#169081039115821925": [
+   "Souls|Shadow After Wind Invisible Chest Reach"
+  ],
+  "ShadowTemple#17902550525792072472": [
+   "Souls|Shadow Invisible Floor Master Chest Reach"
+  ],
+  "ShadowTemple#3718790579351798247": [
+   "Souls|Shadow Invisible Blade Hidden Chest Reach"
+  ],
+  "ShadowTemple#5681107746948738726": [
+   "Souls|Shadow After Wind Chest Reach"
+  ],
+  "ShadowTemple#5781953901224064730": [
+   "Souls|Shadow Falling Spikes Chest 1 Reach"
+  ],
+  "ShadowTemple#8858270325665149688": [
+   "Souls|Shadow Falling Spikes Chest 2 Reach"
+  ],
+  "ShadowTemple#9852624243105848451": [
+   "Souls|Shadow Wood Spike Walls Left Chest Reach"
+  ],
+  "ShadowTemple#gs#10270336409167849808": [
+   "Shadow Temple GS Triple Giant Pot"
+  ],
+  "ShadowTemple#gs#15148554628675590606": [
+   "Shadow Temple GS Falling Spikes Room"
+  ],
+  "ShadowTemple#gs#15564367841356014861": [
+   "Shadow Temple GS Single Giant Pot"
+  ],
+  "ShadowTemple#gs#16933078188088206331": [
+   "Shadow Temple GS Invisible Blades Room"
+  ],
+  "ShadowTemple#gs#8823884712433934372": [
+   "Shadow Temple GS Near Ship"
+  ],
+  "SpiritTemple#12042193296697281461": [
+   "Souls|SpT Near Armos Switch Room Sun Chest Reach"
+  ],
+  "SpiritTemple#12909857529499414969": [
+   "Souls|SpT First Mirror Chest Reach"
+  ],
+  "SpiritTemple#13828480906010430010": [
+   "Souls|SpT Topmost Sun Chest Reach"
+  ],
+  "SpiritTemple#14040210993541550542": [
+   "Souls|SpT After Armos Switch Hidden Chest 2 Reach"
+  ],
+  "SpiritTemple#1501288453962537671": [
+   "Souls|SpT Child Lizalfos Room Chest Reach"
+  ],
+  "SpiritTemple#17407066694905911064": [
+   "Souls|SpT Child Sun Block Room Chest Reach"
+  ],
+  "SpiritTemple#2203243501006528435": [
+   "Souls|SpT Big Statue ZL Chest Reach"
+  ],
+  "SpiritTemple#4277978357934400600": [
+   "Souls|SpT After Boulder Room Chest Reach"
+  ],
+  "SpiritTemple#5309180490719879013": [
+   "Souls|SpT Child Bridge Chest Reach"
+  ],
+  "SpiritTemple#5703423643219134246": [
+   "Souls|SpT Child Early Torches Chest Reach"
+  ],
+  "SpiritTemple#9143177002861777924": [
+   "Souls|SpT After Armos Switch Hidden Chest 1 Reach"
+  ],
+  "SpiritTemple#gs#10127391959410674946": [
+   "Spirit Temple GS Hall After Sun Block Room"
+  ],
+  "SpiritTemple#gs#10530233152473742636": [
+   "Spirit Temple GS Metal Fence"
+  ],
+  "SpiritTemple#gs#8120267919866495114": [
+   "Spirit Temple GS Boulder Room"
+  ],
+  "WaterTemple#16490222392193949581": [
+   "Souls|WT 2F East Room Chest Reach"
+  ],
+  "WaterTemple#18099019250896853049": [
+   "Souls|WT East 1st Floor Chest Reach"
+  ],
+  "WaterTemple#2503861086004941173": [
+   "Souls|WT Dragon Chest Reach"
+  ],
+  "WaterTemple#3693930347660122883": [
+   "Souls|WT 2F North Chest Reach"
+  ],
+  "WaterTemple#gs#11571778270592589517": [
+   "Water Temple GS Central Pillar"
+  ],
+  "WaterTemple#gs#15506432733081566465": [
+   "Water Temple GS River"
+  ],
+  "WaterTemple#gs#186694424287048567": [
+   "Water Temple GS Near Boss Key Chest"
+  ],
+  "ZoraRiver#8838426083116998768": [
+   "Souls|ZR Open Grotto Chest Reach"
+  ],
+  "ZoraRiver#gs#10917372215719266172": [
+   "ZR GS Near Raised Grottos"
+  ],
+  "ZoraRiver#gs#9450239379321634455": [
+   "ZR GS Above Bridge"
+  ],
+  "BottomOfTheWell#12988877782812797760": [
+   "Bottom of the Well Underwater Left Chest"
+  ],
+  "BottomOfTheWell#6064359710907908886": [
+   "Bottom of the Well Lens of Truth Chest",
+   "Bottom of the Well Invisible Chest"
+  ]
+ },
+ "same_chests": {
+  "KokiriForest#4349272251343787229": "LostWood#17479747339356189279",
+  "KakarikoVillage#13080955777249750889": "KakarikoVillage#11929552275106311978"
+ },
+ "label_locations": [
+  [
+   "^Dampe Race Rupee (\\d)$",
+   [
+    "Graveyard Dampe Race Rupee \\1"
+   ]
+  ],
+  [
+   "^KF Sarias Heart \\d$",
+   [
+    "KF Sarias House Recovery Heart 1",
+    "KF Sarias House Recovery Heart 2",
+    "KF Sarias House Recovery Heart 3",
+    "KF Sarias House Recovery Heart 4"
+   ]
+  ],
+  [
+   "^KF Bean Platform Rupee \\d$",
+   [
+    "KF Bean Platform Green Rupee 1",
+    "KF Bean Platform Green Rupee 2",
+    "KF Bean Platform Green Rupee 3",
+    "KF Bean Platform Green Rupee 4",
+    "KF Bean Platform Green Rupee 5",
+    "KF Bean Platform Green Rupee 6",
+    "KF Bean Platform Red Rupee"
+   ]
+  ],
+  [
+   "^KF Shop Rupee$",
+   [
+    "KF Shop Blue Rupee"
+   ]
+  ],
+  [
+   "^KF Rupee Behind Crawlspace \\d$",
+   [
+    "KF Boulder Maze Blue Rupee 1",
+    "KF Boulder Maze Blue Rupee 2"
+   ]
+  ],
+  [
+   "^KF Fado Bridge Rupee$",
+   [
+    "KF End of Bridge Blue Rupee"
+   ]
+  ],
+  [
+   "^DMC Lower Scarecrow Rupee \\d$",
+   [
+    "DMC Adult Green Rupee 1",
+    "DMC Adult Green Rupee 2",
+    "DMC Adult Green Rupee 3",
+    "DMC Adult Green Rupee 4",
+    "DMC Adult Green Rupee 5",
+    "DMC Adult Green Rupee 6",
+    "DMC Adult Red Rupee"
+   ]
+  ],
+  [
+   "^DMT Storms Grotto Rupee \\d$",
+   [
+    "DMT Cow Grotto Green Rupee 1",
+    "DMT Cow Grotto Green Rupee 2",
+    "DMT Cow Grotto Green Rupee 3",
+    "DMT Cow Grotto Green Rupee 4",
+    "DMT Cow Grotto Green Rupee 5",
+    "DMT Cow Grotto Green Rupee 6"
+   ]
+  ],
+  [
+   "^ZF Underwater Rupee \\d+$",
+   [
+    "ZF Bottom Green Rupee 1",
+    "ZF Bottom Green Rupee 2",
+    "ZF Bottom Green Rupee 3",
+    "ZF Bottom Green Rupee 4",
+    "ZF Bottom Green Rupee 5",
+    "ZF Bottom Green Rupee 6",
+    "ZF Bottom Green Rupee 7",
+    "ZF Bottom Green Rupee 8",
+    "ZF Bottom Green Rupee 9",
+    "ZF Bottom Green Rupee 10",
+    "ZF Bottom Green Rupee 11",
+    "ZF Bottom Green Rupee 12",
+    "ZF Bottom Green Rupee 13",
+    "ZF Bottom Green Rupee 14",
+    "ZF Bottom Green Rupee 15",
+    "ZF Bottom Green Rupee 16",
+    "ZF Bottom Green Rupee 17",
+    "ZF Bottom Green Rupee 18"
+   ]
+  ],
+  [
+   "^LH Lab Rupee \\d$",
+   [
+    "LH Lab Dive Red Rupee 1",
+    "LH Lab Dive Red Rupee 2",
+    "LH Lab Dive Red Rupee 3"
+   ]
+  ],
+  [
+   "^LH Lab Roof PoH$",
+   [
+    "LH Freestanding PoH"
+   ]
+  ],
+  [
+   "^LLR Tower Crawlspace PoH$",
+   [
+    "LLR Freestanding PoH"
+   ]
+  ]
+ ],
+ "label_rules": [
+  [
+   "^KF Central Pond Rupee \\d$",
+   "Kokiri Forest",
+   null
+  ],
+  [
+   "^KF Mido's Rock Circle",
+   "Kokiri Forest",
+   null
+  ],
+  [
+   "^KF Small Rock ",
+   "Kokiri Forest",
+   null
+  ],
+  [
+   "^KF Near (Know It All|Know it All|Twins) .*Pot \\d$",
+   "Kokiri Forest",
+   null
+  ],
+  [
+   "^KF Underwater Rupee by Shop$",
+   "Kokiri Forest",
+   "KF Underwater Rupee Reach"
+  ],
+  [
+   "^KF Sarias Roof Heart \\d$",
+   "Kokiri Forest",
+   null
+  ],
+  [
+   "^LH Outside Water Temple Rupee \\d$",
+   "Lake Hylia",
+   "LH Underwater Rupees Reach"
+  ],
+  [
+   "^HF East Pond Rupee \\d$",
+   "Hyrule Field",
+   null
+  ],
+  [
+   "^HF East Pond Grotto Rupee \\d$",
+   "HF Southeast Grotto",
+   null
+  ],
+  [
+   "^HF Bush Near ",
+   "Hyrule Field",
+   null
+  ],
+  [
+   "^HF Big Rock Near GV \\d$",
+   "Hyrule Field",
+   "HF Big Rocks Breakable"
+  ],
+  [
+   "^LH Outside ZD Rupee \\d$",
+   "Lake Hylia",
+   "LH Outside ZD Rupees Reach"
+  ],
+  [
+   "^LH Scarecrow by Warp Pad Rupee$",
+   "Lake Hylia",
+   "LH Scarecrow Rupee Reach"
+  ],
+  [
+   "^DMC Lower Rupee \\d$",
+   "DMC Lower Local",
+   null
+  ],
+  [
+   "^DMC Big Rock ",
+   "DMC Upper Local",
+   "DMC Big Rocks Breakable"
+  ],
+  [
+   "^DMC Megaton Rock ",
+   "DMC Lower Nearby",
+   "DMC Megaton Rocks Breakable"
+  ],
+  [
+   "^DMT Path to DMC Big Rock \\d$",
+   "Death Mountain Summit",
+   "DMT Summit Big Rocks Breakable"
+  ],
+  [
+   "^DMT .*Megaton Rock",
+   "Death Mountain",
+   "DMT Megaton Rocks Breakable"
+  ],
+  [
+   "^GC (Boulder Maze|Outside Maze) Big Rock \\d$",
+   "Goron City",
+   "GC Big Rocks Breakable"
+  ],
+  [
+   "^GC Boulder Maze Megaton Rock \\d$",
+   "Goron City",
+   "GC Megaton Rocks Breakable"
+  ],
+  [
+   "^GV Big Rock Before Big Bridge$",
+   "Gerudo Valley",
+   "GV Big Rock Breakable"
+  ],
+  [
+   "^GV Megaton Rock \\d$",
+   "GV Fortress Side",
+   "GV Megaton Rocks Breakable"
+  ],
+  [
+   "^LW Big Rock Near SFM Entrance$",
+   "LW Beyond Mido",
+   "LW Big Rock Breakable"
+  ],
+  [
+   "^ZR Big Rock Entrance \\d$",
+   "ZR Front",
+   "ZR Big Rocks Breakable"
+  ],
+  [
+   "^ZD Grotto Rupee \\d$",
+   "ZD Storms Grotto",
+   null
+  ],
+  [
+   "^ZF Scarecrow Chest$",
+   "Zoras Fountain",
+   "ZF Scarecrow Chest Reach"
+  ],
+  [
+   "^Ka[kK] Skullhouse Grotto Hive \\d$",
+   "Kak Open Grotto",
+   null
+  ],
+  [
+   "^Colossus Silver Boulder Chest$",
+   "Desert Colossus",
+   "Colossus Silver Boulder Chest Reach"
+  ],
+  [
+   "^Fortress Grotto Chest$",
+   "GF Storms Grotto",
+   null
+  ],
+  [
+   "^SFM Bomb Grotto Chest$",
+   "SFM Wolfos Grotto",
+   null
+  ],
+  [
+   "^Well Basement Big Rock \\d$",
+   "Bottom of the Well Main Area",
+   "Well Big Rocks Breakable"
+  ],
+  [
+   "^DT Top Floor Recovery Heart \\d$",
+   "Deku Tree Lobby",
+   "DT Top Floor Reach"
+  ],
+  [
+   "^GV Small Rock by Tent",
+   "GV Fortress Side",
+   null
+  ],
+  [
+   "^Colossus Small Rock Plateau",
+   "Desert Colossus",
+   "Colossus Plateau Reach"
+  ],
+  [
+   "^Jabu B1 South(?:east|west) Room Chest$",
+   "Jabu Jabus Belly Main",
+   null
+  ],
+  [
+   "^IC Block Puzzle SoT Chest$",
+   "Ice Cavern Spinning Blades",
+   "IC Block Puzzle SoT Chest Reach"
+  ],
+  [
+   "^FiT Fire Wall Chase Heart \\d$",
+   "Fire Temple Upper",
+   null
+  ],
+  [
+   "^FiT .*Megaton Rock",
+   "Fire Temple Upper",
+   "FiT Megaton Rocks Breakable"
+  ],
+  [
+   "^WT 2F East Room Chest$",
+   "Water Temple Dive",
+   null
+  ],
+  [
+   "^WT East 1st Floor Chest$",
+   "Water Temple Dive",
+   null
+  ],
+  [
+   "^WT 2F North Chest$",
+   "Water Temple River",
+   null
+  ],
+  [
+   "^WT Dragon Chest$",
+   "Water Temple Dragon Statue",
+   null
+  ],
+  [
+   "^WT Lower Central Pillar Chest$",
+   "Water Temple Lowered Water Levels",
+   null
+  ]
+ ],
+ "label_guards": [
+  [
+   "^DC GS Scarecrow$",
+   "DC GS Scarecrow Reach"
+  ],
+  [
+   "^SpT GS Big Statue Scarecrow$",
+   "SpT GS Big Statue Scarecrow Reach"
+  ]
+ ]
+}

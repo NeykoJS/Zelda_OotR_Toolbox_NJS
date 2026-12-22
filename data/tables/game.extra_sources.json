@@ -1,0 +1,1292 @@
+{
+"WORLD_CANONICAL": {
+"Obj_Rupee_Green": "TBox_Rupee_Green",
+"Obj_Rupee_Blue": "TBox_Rupee_Blue",
+"Obj_Rupee_Red": "TBox_Rupee_Red",
+"Obj_Rupee_Purple": "TBox_Rupee_Purple",
+"Obj_Rupee_Gold": "TBox_Rupee_Gold",
+"Obj_Heart_Piece": "Obj_Heart_Piece",
+"Obj_Heart_Container": "Obj_Heart_Container",
+"Obj_Heart": "Obj_Heart",
+"Obj_Token_Gold": "Item_Token_Gold",
+"Obj_Shield_Deku": "TBox_Shield_Deku",
+"Obj_Shield_Hylian": "TBox_Shield_Hylian",
+"Obj_Bomb": "Item_BombBundle_Small",
+"Obj_DekuStick": "Item_DekuStickBundle_Small",
+"Obj_DekuNut": "TBox_DekuNutBundle",
+"Obj_DekuSeed": "TBox_DekuSeedBundle",
+"Obj_ArrowBundle_Small": "TBox_ArrowBundle_Small",
+"Obj_ArrowBundle_Medium": "TBox_ArrowBundle_Medium",
+"Obj_ArrowBundle_Large": "TBox_ArrowBundle_Large",
+"Obj_Bombchu": "Item_BombchuBundle_Small",
+"Obj_MagicJar_Large": "Tbox_MagicJar_Large",
+"Obj_ScrubBusinessSeed": "Item_ScrubBusinessSeed"
+},
+"FOLDER_AREAS": {
+"KokiriForest": [
+"Kokiri Forest"
+],
+"LostWood": [
+"the Lost Woods"
+],
+"SacredForestMeadow": [
+"Sacred Forest Meadow"
+],
+"HyruleField": [
+"Hyrule Field",
+"Lon Lon Ranch",
+"Lake Hylia"
+],
+"GanonCastle": [
+"Outside Ganon's Castle"
+],
+"Market": [
+"the Market"
+],
+"HyruleCastle": [
+"Hyrule Castle"
+],
+"KakarikoVillage": [
+"Kakariko Village"
+],
+"Graveyard": [
+"the Graveyard"
+],
+"DeathMountainTrail": [
+"Death Mountain Trail"
+],
+"DeathMountainCrater": [
+"Death Mountain Crater"
+],
+"GoronCity": [
+"Goron City"
+],
+"ZoraRiver": [
+"Zora's River"
+],
+"ZoraDomain": [
+"Zora's Domain"
+],
+"ZoraFountain": [
+"Zora's Fountain"
+],
+"LakeHylia": [
+"Lake Hylia"
+],
+"GerudoValley": [
+"Gerudo Valley"
+],
+"GerudoFortress": [
+"Gerudo's Fortress",
+"Thieves Hideout"
+],
+"HountedWasteland": [
+"Haunted Wasteland"
+],
+"DesertColossus": [
+"Desert Colossus"
+],
+"InsideTheDekuTree": [
+"Deku Tree"
+],
+"DodongoCavern": [
+"Dodongo's Cavern"
+],
+"InsideJabuJabuBelly": [
+"Jabu Jabu's Belly"
+],
+"ForestTemple": [
+"Forest Temple"
+],
+"FireTemple": [
+"Fire Temple"
+],
+"WaterTemple": [
+"Water Temple"
+],
+"ShadowTemple": [
+"Shadow Temple"
+],
+"SpiritTemple": [
+"Spirit Temple"
+],
+"BottomOfTheWell": [
+"Bottom of the Well"
+],
+"IceCavern": [
+"Ice Cavern"
+],
+"GerudoTrainingGround": [
+"Gerudo Training Ground"
+],
+"InsideGanonCastle": [
+"Ganon's Castle"
+]
+},
+"FOLDER_DUNGEON": {
+"InsideTheDekuTree": "Deku Tree",
+"DodongoCavern": "Dodongos Cavern",
+"InsideJabuJabuBelly": "Jabu Jabus Belly",
+"ForestTemple": "Forest Temple",
+"FireTemple": "Fire Temple",
+"WaterTemple": "Water Temple",
+"ShadowTemple": "Shadow Temple",
+"SpiritTemple": "Spirit Temple",
+"BottomOfTheWell": "Bottom of the Well",
+"IceCavern": "Ice Cavern",
+"GerudoTrainingGround": "Gerudo Training Ground",
+"InsideGanonCastle": "Ganons Castle"
+},
+"GIVE_PARAMS": [
+"ActorName",
+"ReveiveItem",
+"ReceiveItem",
+"TakenRewardActor",
+"Actor"
+],
+"ENVIRONMENT": [
+"pots",
+"bushes",
+"rocks",
+"crates",
+"beehives",
+"trees"
+],
+"FREESTANDING_JUNK": [
+"Obj_Rupee_Green",
+"Obj_Rupee_Blue",
+"Obj_Rupee_Red",
+"Obj_Rupee_Purple",
+"Obj_Rupee_Gold",
+"Obj_Heart"
+],
+"ENV_DROPS": [
+"Obj_Rupee_Green",
+"Obj_Rupee_Blue",
+"Obj_Rupee_Red",
+"Obj_Rupee_Purple",
+"Obj_Rupee_Gold",
+"Obj_Heart"
+],
+"EMPTY_SOURCES": [
+"rocks",
+"pots",
+"crates",
+"trees"
+],
+"EMPTY_VANILLA": "Rupee (1)",
+"SKIP_FOLDERS": [
+"DreamWorld",
+"SageRoom"
+],
+"SHOP_ITEMS": {
+"Shop_Bottle_BlueFire": "Buy Blue Fire",
+"Shop_Bottle_Bug": "Buy Bottle Bug",
+"Shop_Bottle_Fish": "Buy Fish",
+"Shop_Bottle_Fairy": "Buy Fairy's Spirit",
+"Shop_Weapon_Shield_Deku": "Buy Deku Shield",
+"Shop_Weapon_Shield_Hylian": "Buy Hylian Shield",
+"Shop_Armor_Goron": "Buy Goron Tunic",
+"Shop_Armor_Zora": "Buy Zora Tunic",
+"Shop_DekuStick": "Buy Deku Stick (1)",
+"Shop_DekuNutBundle_01": "Buy Deku Nut (5)",
+"Shop_DekuNutBundle_02": "Buy Deku Nut (10)",
+"Shop_BombchuBundle_01": "Buy Bombchu (10)",
+"Shop_BombchuBundle_02": "Buy Bombchu (20)",
+"Shop_BombchuBundle_03": "Buy Bombchu (5)",
+"Shop_BombchuBundle_04": "Buy Bombchu (5)",
+"Shop_BombchuBundle_05": "Buy Bombchu (5)",
+"Shop_BombchuBundle_06": "Buy Bombchu (10)",
+"Shop_BombchuBundle_07": "Buy Bombchu (20)",
+"Shop_BombchuBundle_08": "Buy Bombchu (20)"
+},
+"SHOP_EXCLUDED_PREFIXES": [
+"Shop_Mask_",
+"Shop_Board_",
+"Shop_Item_Base",
+"Shop_Sword_"
+],
+"SHOP_RADIUS": 6.0,
+"NPC_GIFTS": [
+[
+[
+"Market Bombchu Bowling First Prize"
+],
+[],
+"MiniGame_BombchuBowling",
+[
+[
+"Event304",
+"Item_BombBag_Medium"
+],
+[
+"Event306",
+"Item_BombBag_Large"
+]
+]
+],
+[
+[
+"Market Bombchu Bowling Second Prize"
+],
+[],
+"MiniGame_BombchuBowling",
+[
+[
+"Event143",
+"Obj_Heart_Piece"
+]
+]
+],
+[
+[
+"LH Child Fishing"
+],
+[],
+"MiniGame_Fishing",
+[
+[
+"Event573",
+"Obj_Heart_Piece"
+],
+[
+"Event821",
+"Obj_Heart_Piece"
+]
+]
+],
+[
+[
+"LH Adult Fishing"
+],
+[],
+"MiniGame_Fishing",
+[
+[
+"Event579",
+"Item_Scale_Gold"
+],
+[
+"Event822",
+"Item_Scale_Gold"
+]
+]
+],
+[
+[
+"ZR Frogs Ocarina Game",
+"ZR Frogs in the Rain"
+],
+[],
+"MiniGame_FrogTenors",
+[
+[
+"Event384",
+"Obj_Heart_Piece"
+]
+]
+],
+[
+[
+"Market Shooting Gallery Reward"
+],
+[],
+"MiniGame_HitTarget",
+[
+[
+"Event241",
+"Item_BulletBag_Medium"
+],
+[
+"Event378",
+"Item_BulletBag_Large"
+]
+]
+],
+[
+[
+"Kak Shooting Gallery Reward"
+],
+[],
+"MiniGame_HitTarget",
+[
+[
+"Event381",
+"Item_Quiver_Medium"
+],
+[
+"Event242",
+"Item_Quiver_Large"
+]
+]
+],
+[
+[
+"ZD Diving Minigame"
+],
+[],
+"MiniGame_Diving",
+[
+[
+"Event21",
+"Item_Scale_Silver"
+]
+]
+],
+[
+[
+"GF HBA 1500 Points"
+],
+[],
+"Minigame_HorsebackArchery",
+[
+[
+"Event320",
+"Item_Quiver_Medium"
+],
+[
+"Event319",
+"Item_Quiver_Large"
+]
+]
+],
+[
+[
+"GF HBA 1000 Points"
+],
+[],
+"Minigame_HorsebackArchery",
+[
+[
+"Event322",
+"Obj_Heart_Piece"
+]
+]
+],
+[
+[
+"GC Rolling Goron as Child"
+],
+[],
+"Npc_Goron_006_Child",
+[
+[
+"Event58",
+"Item_BombBag_Medium"
+],
+[
+"Event92",
+"Item_BombBag_Large"
+]
+]
+],
+[
+[
+"Deku Theater Skull Mask"
+],
+[],
+"LostWood_ScrubForestStageElder_SkullMaskFirst",
+[
+[
+"Event29",
+"Item_StickBag_Medium"
+],
+[
+"Event32",
+"Item_StickBag_Large"
+]
+]
+],
+[
+[
+"Deku Theater Mask of Truth"
+],
+[],
+"LostWood_ScrubForestStageElder_TrueMaskFirst",
+[
+[
+"Event2",
+"Item_NutBag_Medium"
+],
+[
+"Event31",
+"Item_NutBag_Large"
+]
+]
+],
+[
+[
+"LW Target in Woods"
+],
+[],
+"Dm_LostWood_0040",
+[
+[
+"Event30",
+"Item_BulletBag_Medium"
+],
+[
+"Event17",
+"Item_BulletBag_Large"
+]
+]
+],
+[
+[
+"LW Skull Kid"
+],
+[],
+"Npc_SkullKid_Child",
+[
+[
+"Event71",
+"Obj_Heart_Piece"
+]
+]
+],
+[
+[
+"LW Ocarina Memory Game"
+],
+[],
+"Npc_SkullKid_Child_02",
+[
+[
+"Event24",
+"Obj_Heart_Piece"
+]
+]
+],
+[
+[
+"Market Lost Dog"
+],
+[],
+"SubEvent_FindRichard",
+[
+[
+"Event16",
+"Obj_Heart_Piece"
+]
+]
+],
+[
+[
+"LH Lab Dive"
+],
+[
+"LH Child Fishing"
+],
+"Npc_Hylia_045_Child",
+[
+[
+"Event113",
+"Obj_Heart_Piece"
+]
+]
+],
+[
+[
+"Kak Man on Roof"
+],
+[
+"Kak Anju as Adult"
+],
+"Npc_Hylia_001_Adult",
+[
+[
+"Event4",
+"Obj_Heart_Piece"
+]
+]
+],
+[
+[
+"Graveyard Dampe Gravedigging Tour"
+],
+[],
+"Npc_Hylia_Dampe_001",
+[
+[
+"Event628",
+"Obj_Heart_Piece"
+]
+]
+],
+[
+[
+"GC Rolling Goron as Adult"
+],
+[],
+"SageOfFire",
+[
+[
+"Event18",
+"Obj_Armor_Goron"
+]
+]
+],
+[
+[
+"ZD King Zora Thawed"
+],
+[],
+"SageOfWater",
+[
+[
+"Event242",
+"Obj_Armor_Zora"
+]
+]
+],
+[
+[
+"GC Darunias Joy"
+],
+[],
+"Dm_Goron_0030",
+[
+[
+"Event127",
+"Item_Gauntlet_Goron"
+]
+]
+],
+[
+[
+"Kak Anju as Child"
+],
+[],
+"Minigame_CatchCucco",
+[
+[
+"Event181",
+"Item_Bottle"
+]
+]
+],
+[
+[
+"Market 10 Big Poes"
+],
+[],
+"Npc_Hylia_048_BottleShop",
+[
+[
+"Event329",
+"Item_Bottle"
+]
+]
+],
+[
+[
+"LLR Talons Chickens"
+],
+[],
+"Minigame_FindOutCucco",
+[
+[
+"Event23",
+"Item_Bottle_Milk"
+]
+]
+],
+[
+[
+"Kak 10 Gold Skulltula Reward"
+],
+[],
+"GatheringTokenGold",
+[
+[
+"Event398",
+"Item_Wallet_Medium"
+]
+]
+],
+[
+[
+"Kak 20 Gold Skulltula Reward"
+],
+[],
+"GatheringTokenGold",
+[
+[
+"Event75",
+"Item_AgonyStone"
+]
+]
+],
+[
+[
+"Kak 30 Gold Skulltula Reward"
+],
+[],
+"GatheringTokenGold",
+[
+[
+"Event194",
+"Item_Wallet_Large"
+]
+]
+],
+[
+[
+"Kak 40 Gold Skulltula Reward"
+],
+[],
+"GatheringTokenGold",
+[
+[
+"Event200",
+"Item_BombchuBundle_Large"
+]
+]
+],
+[
+[
+"Kak 50 Gold Skulltula Reward"
+],
+[],
+"GatheringTokenGold",
+[
+[
+"Event219",
+"Obj_Heart_Piece"
+]
+]
+]
+],
+"EXCLUDED_NPC_LOCATIONS": [
+"DMT Biggoron",
+"Kak Anju as Adult",
+"GC Medigoron",
+"Wasteland Bombchu Salesman",
+"ZR Magic Bean Salesman",
+"HC Malon Egg",
+"HC Zeldas Letter",
+"HF Ocarina of Time Item"
+],
+"LETTER_ACTOR": "Obj_Bottle_Letter",
+"LETTER_LOCATION": "LH Underwater Item",
+"FIRE_ARROW_ACTOR": "Obj_Arrow_Fire",
+"FIRE_ARROW_LOCATION": "LH Sun",
+"EVENT_GIFTS": [
+[
+"master_sword",
+[
+"ToT Master Sword"
+],
+[],
+[
+[
+"DoorOfTime",
+"Event115",
+"Weapon_Sword_Master"
+]
+]
+],
+[
+"gerudo_card",
+[
+"Hideout Gerudo Membership Card"
+],
+[],
+[
+[
+"Dm_Gerudo_0025",
+"Event294",
+"Item_Token_Gerudo"
+]
+]
+],
+[
+"boss",
+[
+"Queen Gohma"
+],
+[],
+[
+[
+"Dm_Kokiri_0130",
+"Event22",
+"Item_Stone_Forest"
+]
+]
+],
+[
+"boss",
+[
+"King Dodongo"
+],
+[],
+[
+[
+"Dm_DeathMtTrail_0025",
+"Event26",
+"Item_Stone_Fire"
+]
+]
+],
+[
+"boss",
+[
+"Barinade"
+],
+[],
+[
+[
+"Dm_InsideJabu_Jabu_0030",
+"Event181",
+"Item_Stone_Water"
+],
+[
+"Dm_ZoraFountain_0030",
+"Event3",
+"Item_Stone_Water"
+]
+]
+],
+[
+"boss",
+[
+"Phantom Ganon"
+],
+[],
+[
+[
+"Dm_Awake_Forest_Get",
+"Event13",
+"Item_Medal_Forest"
+]
+]
+],
+[
+"boss",
+[
+"Volvagia"
+],
+[],
+[
+[
+"Dm_Awake_Fire_Get",
+"Event13",
+"Item_Medal_Fire"
+]
+]
+],
+[
+"boss",
+[
+"Morpha"
+],
+[],
+[
+[
+"Dm_Awake_Water_Get",
+"Event13",
+"Item_Medal_Water"
+]
+]
+],
+[
+"boss",
+[
+"Bongo Bongo"
+],
+[],
+[
+[
+"Dm_Awake_Shadow_Get",
+"Event3",
+"Item_Medal_Shadow"
+]
+]
+],
+[
+"boss",
+[
+"Twinrova"
+],
+[],
+[
+[
+"Dm_Awake_Spirit_Get",
+"Event14",
+"Item_Medal_Spirit"
+]
+]
+],
+[
+"boss",
+[
+"Links Pocket"
+],
+[],
+[
+[
+"Dm_SageRoom_0005",
+"Event48",
+"Item_Medal_Light"
+]
+]
+],
+[
+"fairy",
+[
+"DMT Great Fairy Reward"
+],
+[],
+[
+[
+"Dm_FairyFountain_Din",
+"Event212",
+"Item_DinFire"
+]
+]
+],
+[
+"fairy",
+[
+"ZF Great Fairy Reward"
+],
+[],
+[
+[
+"Dm_FairyFountain_Frore",
+"Event174",
+"Item_FaroreWind"
+]
+]
+],
+[
+"fairy",
+[
+"Colossus Great Fairy Reward"
+],
+[],
+[
+[
+"Dm_FairyFountain_Nayru",
+"Event163",
+"Item_NayruLove"
+]
+]
+],
+[
+"fairy",
+[
+"HC Great Fairy Reward"
+],
+[],
+[
+[
+"Dm_FairyFountain_Power",
+"Event141",
+"Item_FairyBless_MP"
+]
+]
+],
+[
+"fairy",
+[
+"DMC Great Fairy Reward"
+],
+[],
+[
+[
+"Dm_FairyFountain_Wisdom",
+"Event144",
+"Item_FairyBless_MPDouble"
+]
+]
+],
+[
+"fairy",
+[
+"OGC Great Fairy Reward"
+],
+[],
+[
+[
+"Dm_FairyFountain_Courage",
+"Event144",
+"Item_FairyBless_DefenseDouble"
+]
+]
+],
+[
+"quest",
+[
+"LW Gift from Saria"
+],
+[],
+[
+[
+"Dm_Kokiri_0155",
+"Event68",
+"Item_Ocarina_Fairy"
+],
+[
+"Dm_Kokiri_0155",
+"Event77",
+"Item_Ocarina_Fairy"
+]
+]
+],
+[
+"quest",
+[
+"HF Ocarina of Time Item"
+],
+[],
+[
+[
+"Dm_MelodyGet_Time",
+"Event70",
+"Item_Ocarina_Time"
+],
+[
+"Dm_MelodyGet_Time",
+"Event229",
+"Item_Ocarina_Time"
+]
+]
+],
+[
+"quest",
+[
+"HC Zeldas Letter"
+],
+[],
+[
+[
+"Dm_HrlCastle_0050",
+"Event59",
+"Item_ZeldaLetter"
+]
+]
+],
+[
+"quest",
+[
+"ToT Light Arrows Cutscene"
+],
+[],
+[
+[
+"Dm_TimeTemple_0130",
+"Event85",
+"Item_Arrow_Light"
+]
+]
+],
+[
+"quest",
+[
+"DMT Biggoron"
+],
+[],
+[
+[
+"Npc_Goron_Biggoron_Adult",
+"Event123",
+"Item_Sword_Biggoron"
+]
+]
+],
+[
+"song",
+[
+"Song from Impa"
+],
+[],
+[
+[
+"Dm_MelodyGet_Zelda",
+"Event111",
+"Item_Melody_ZeldaLullaby"
+]
+]
+],
+[
+"song",
+[
+"Song from Malon"
+],
+[],
+[
+[
+"Dm_MelodyGet_Epona",
+"Event11",
+"Item_Melody_EponaSong"
+]
+]
+],
+[
+"song",
+[
+"Song from Saria"
+],
+[],
+[
+[
+"Dm_MelodyGet_Saria",
+"Event109",
+"Item_Melody_SariaSong"
+]
+]
+],
+[
+"song",
+[
+"Song from Royal Familys Tomb"
+],
+[],
+[
+[
+"Dm_MelodyGet_Sun_03",
+"Event34",
+"Item_Melody_SunSong"
+]
+]
+],
+[
+"song",
+[
+"Song from Ocarina of Time"
+],
+[],
+[
+[
+"Dm_MelodyGet_Time",
+"Event4",
+"Item_Melody_TimeSong"
+]
+]
+],
+[
+"song",
+[
+"Song from Windmill"
+],
+[],
+[
+[
+"Dm_MelodyGet_Storm",
+"Event29",
+"Item_Melody_StormSong"
+]
+]
+],
+[
+"song",
+[
+"Sheik in Forest"
+],
+[],
+[
+[
+"Dm_MelodyGet_Forest",
+"Event22",
+"Item_Melody_ForestMinuet"
+]
+]
+],
+[
+"song",
+[
+"Sheik in Crater"
+],
+[],
+[
+[
+"Dm_MelodyGet_Fire",
+"Event192",
+"Item_Melody_FireBolero"
+]
+]
+],
+[
+"song",
+[
+"Sheik in Ice Cavern"
+],
+[],
+[
+[
+"Dm_MelodyGet_Water",
+"Event29",
+"Item_Melody_WaterSerenade"
+]
+]
+],
+[
+"song",
+[
+"Sheik at Colossus"
+],
+[],
+[
+[
+"Dm_MelodyGet_Spilit",
+"Event17",
+"Item_Melody_SpiritRequiem"
+]
+]
+],
+[
+"song",
+[
+"Sheik in Kakariko"
+],
+[],
+[
+[
+"Dm_MelodyGet_Shadow",
+"Event21",
+"Item_Melody_ShadowNocturne"
+]
+]
+],
+[
+"song",
+[
+"Sheik at Temple"
+],
+[],
+[
+[
+"Dm_MelodyGet_Shine",
+"Event53",
+"Item_Melody_LightPrelude"
+]
+]
+]
+],
+"SCRUB_GIFTS": [
+[
+"LW Deku Scrub Near Bridge",
+"Enemy_Scrub_Business_Common",
+[
+[
+"Event322",
+"Item_StickBag_Medium",
+40
+],
+[
+"Event317",
+"Item_StickBag_Large",
+40
+],
+[
+"Event555",
+"Item_StickBag_Medium",
+40
+]
+],
+"LostWood_Enemy_Scrub_Business_DekuStickPouch_01"
+],
+[
+"LW Deku Scrub Grotto Front",
+"Enemy_Scrub_Business_Common",
+[
+[
+"Event326",
+"Item_NutBag_Medium",
+40
+],
+[
+"Event318",
+"Item_NutBag_Large",
+40
+]
+],
+"Lostwood_Enemy_Scrub_Business_DekuNutsPouch_01"
+],
+[
+"HF Deku Scrub Grotto",
+"Enemy_Scrub_Business_Common",
+[
+[
+"Event645",
+"Obj_Heart_Piece",
+100
+]
+],
+"HyruleField_Enemy_Scrub_Business_HeartPiece_01"
+],
+[
+"DMC Deku Scrub",
+"Enemy_Scrub_Business_Common",
+[
+[
+"Event293",
+"Obj_Heart_Piece",
+100
+]
+],
+"DeathMountain_Enemy_Scrub_Business_HeartPiece_01"
+]
+],
+"SCRUB_LOW_PRICE": 10,
+"CHILD_WALLET": 200,
+"SCRUB_RANDOM_MAX": 99,
+"EVENT_SOURCES": [
+"npc",
+"boss",
+"fairy",
+"quest",
+"scrub",
+"song",
+"master_sword",
+"gerudo_card"
+],
+"BOSS_HEARTS": {
+"InsideTheDekuTree": "Deku Tree Queen Gohma Heart",
+"DodongoCavern": "Dodongos Cavern King Dodongo Heart",
+"InsideJabuJabuBelly": "Jabu Jabus Belly Barinade Heart",
+"ForestTemple": "Forest Temple Phantom Ganon Heart",
+"FireTemple": "Fire Temple Volvagia Heart",
+"WaterTemple": "Water Temple Morpha Heart",
+"ShadowTemple": "Shadow Temple Bongo Bongo Heart",
+"SpiritTemple": "Spirit Temple Twinrova Heart"
+},
+"BURNT_BANC": "Adult_Alternative_",
+"BURNT_MERGE_RADIUS": 0.5,
+"KF_SPOT_SOURCES": [
+"pots",
+"freestanding",
+"rocks",
+"bushes",
+"crates"
+],
+"KF_MIDO_GATE_X": 26.0,
+"KF_GROTTO": [
+[
+-60.0,
+104.0,
+-63.0
+],
+16.0
+],
+"KF_BEAN_PLATFORM": [
+[
+21.5,
+117.0,
+-14.0
+],
+4.0
+],
+"KF_ANCHOR_VILLAGE": [
+"KF Links House Pot"
+],
+"KF_ANCHOR_BEAN": [
+"KF Bean Platform Red Rupee"
+],
+"KNOWN_SOURCE_LOCATIONS": {
+"Graveyard#gs#229475726653285413": "Graveyard GS Wall",
+"Graveyard#gs#16798263777516949500": "Graveyard GS Bean Patch"
+},
+"UNDERWATER_INFO": "RSDB/ActorInfo.Product.111.rstbl.byml.zs"
+}

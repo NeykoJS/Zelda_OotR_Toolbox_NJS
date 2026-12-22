@@ -1,0 +1,141 @@
+{
+"FOLDER_DUNGEON": {
+"InsideTheDekuTree": "Deku Tree",
+"DodongoCavern": "Dodongos Cavern",
+"InsideJabuJabuBelly": "Jabu Jabus Belly",
+"ForestTemple": "Forest Temple",
+"FireTemple": "Fire Temple",
+"WaterTemple": "Water Temple",
+"ShadowTemple": "Shadow Temple",
+"SpiritTemple": "Spirit Temple",
+"BottomOfTheWell": "Bottom of the Well",
+"IceCavern": "Ice Cavern",
+"GerudoTrainingGround": "Gerudo Training Ground",
+"InsideGanonCastle": "Ganons Castle"
+},
+"RING_PREFIX": "Item_KeyRing_",
+"BOSS_PREFIX": "Item_BossKey_",
+"MAP_PREFIX": "Item_Map_",
+"COMPASS_PREFIX": "Item_Compass_",
+"BOOL_KINDS": {
+"boss": [
+"Boss Key",
+"IsGetBossKey",
+"Item_Dungeon_BossKey"
+],
+"map": [
+"Map",
+"IsGetMap",
+"Item_Dungeon_Map"
+],
+"compass": [
+"Compass",
+"IsGetCompass",
+"Item_Dungeon_Compass"
+]
+},
+"PREFIX_KIND": {
+"Item_KeyRing_": "ring",
+"Item_BossKey_": "boss",
+"Item_Map_": "map",
+"Item_Compass_": "compass"
+},
+"APPLIED_PREFIX": "RandoKeyRing.",
+"SMALL_KEY_MODEL": "Item_Dungeon_SmallKey",
+"BOSS_KEY_MODEL": "Item_Dungeon_BossKey",
+"RING_DUNGEONS": {
+"ForestTemple": 5,
+"FireTemple": 8,
+"WaterTemple": 6,
+"ShadowTemple": 5,
+"SpiritTemple": 5,
+"BottomOfTheWell": 3,
+"GerudoTrainingGround": 9,
+"InsideGanonCastle": 2
+},
+"BOSS_KEY_DUNGEONS": [
+"ForestTemple",
+"FireTemple",
+"WaterTemple",
+"ShadowTemple",
+"SpiritTemple"
+],
+"MAP_DUNGEONS": [
+"InsideTheDekuTree",
+"DodongoCavern",
+"InsideJabuJabuBelly",
+"ForestTemple",
+"FireTemple",
+"WaterTemple",
+"ShadowTemple",
+"SpiritTemple",
+"BottomOfTheWell",
+"IceCavern"
+],
+"DUNGEON_FOLDER": {
+"Deku Tree": "InsideTheDekuTree",
+"Dodongos Cavern": "DodongoCavern",
+"Jabu Jabus Belly": "InsideJabuJabuBelly",
+"Forest Temple": "ForestTemple",
+"Fire Temple": "FireTemple",
+"Water Temple": "WaterTemple",
+"Shadow Temple": "ShadowTemple",
+"Spirit Temple": "SpiritTemple",
+"Bottom of the Well": "BottomOfTheWell",
+"Ice Cavern": "IceCavern",
+"Gerudo Training Ground": "GerudoTrainingGround",
+"Ganons Castle": "InsideGanonCastle"
+},
+"FRENCH_DUNGEONS": {
+"ForestTemple": "Temple de la Forêt",
+"FireTemple": "Temple du Feu",
+"WaterTemple": "Temple de l’Eau",
+"ShadowTemple": "Temple de l’Ombre",
+"SpiritTemple": "Temple de l’Esprit",
+"BottomOfTheWell": "Puits de Cocorico",
+"GerudoTrainingGround": "Gymnase Gerudo",
+"InsideGanonCastle": "Château de Ganon",
+"InsideTheDekuTree": "Arbre Mojo",
+"DodongoCavern": "Caverne Dodongo",
+"InsideJabuJabuBelly": "Ventre de Jabu-Jabu",
+"IceCavern": "Caverne Polaire"
+},
+"ENGLISH_DUNGEONS": {
+"ForestTemple": "Forest Temple",
+"FireTemple": "Fire Temple",
+"WaterTemple": "Water Temple",
+"ShadowTemple": "Shadow Temple",
+"SpiritTemple": "Spirit Temple",
+"BottomOfTheWell": "Bottom of the Well",
+"GerudoTrainingGround": "Gerudo Training Ground",
+"InsideGanonCastle": "Ganon's Castle",
+"InsideTheDekuTree": "Deku Tree",
+"DodongoCavern": "Dodongo's Cavern",
+"InsideJabuJabuBelly": "Jabu-Jabu's Belly",
+"IceCavern": "Ice Cavern"
+},
+"SHORT_FOLDER": {
+"BottomOfTheWell": "Well",
+"GerudoTrainingGround": "GTG",
+"InsideGanonCastle": "Ganon",
+"InsideTheDekuTree": "Deku",
+"DodongoCavern": "Dodongo",
+"InsideJabuJabuBelly": "Jabu"
+},
+"FOLDER_OF_SHORT": {
+"Well": "BottomOfTheWell",
+"GTG": "GerudoTrainingGround",
+"Ganon": "InsideGanonCastle",
+"Deku": "InsideTheDekuTree",
+"Dodongo": "DodongoCavern",
+"Jabu": "InsideJabuJabuBelly"
+},
+"TRACKED_BOSS_KEYS": [
+"ForestTemple",
+"FireTemple",
+"WaterTemple",
+"ShadowTemple",
+"SpiritTemple",
+"InsideGanonCastle"
+]
+}

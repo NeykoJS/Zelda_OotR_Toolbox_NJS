@@ -1,0 +1,312 @@
+{
+"FAMILIES": {
+"Progressive Hookshot": [
+"Hookshot",
+"Hookshot",
+"Grappin",
+"Item_Hookshot"
+],
+"Progressive Strength Upgrade": [
+"Strength",
+"Strength",
+"Force",
+"Item_Gauntlet_Goron"
+],
+"Bomb Bag": [
+"BombBag",
+"Bomb Bag",
+"Sac de bombes",
+"Item_BombBag_Small"
+],
+"Bow": [
+"Bow",
+"Bow",
+"Arc",
+"Weapon_Range_Bow"
+],
+"Slingshot": [
+"Slingshot",
+"Slingshot",
+"Lance-pierre",
+"Weapon_Range_SlingShot"
+],
+"Progressive Scale": [
+"Scale",
+"Scale",
+"Écaille",
+"Item_Scale_Silver"
+],
+"Progressive Wallet": [
+"Wallet",
+"Wallet",
+"Bourse",
+"Item_Wallet_Medium"
+],
+"Deku Stick Capacity": [
+"Sticks",
+"Deku Sticks",
+"Bâtons Mojo",
+"Item_StickBag_Medium"
+],
+"Deku Nut Capacity": [
+"Nuts",
+"Deku Nuts",
+"Noix Mojo",
+"Item_NutBag_Medium"
+],
+"Magic Meter": [
+"Magic",
+"Magic",
+"Magie",
+"Item_FairyBless_MP"
+],
+"Ocarina": [
+"Ocarina",
+"Ocarina",
+"Ocarina",
+"Item_Ocarina_Fairy"
+]
+},
+"WORLD_PREFIX": "Obj_Rando_",
+"WATER_PREFIX": "Obj_RandoWater_",
+"WATER_DROP_PREFIX": "Obj_RandoWaterDrop_",
+"SHOP_PREFIX": "Shop_Rando_",
+"KIT_SUFFIX": "_GS",
+"WORLD_TEMPLATE": "Obj_Token_Gold",
+"DROP_PREFIX": "Obj_RandoDrop_",
+"DROP_TEMPLATE": "Obj_DekuNut",
+"DROP_TEMPLATE_DROPPED": [
+"CaptureRef"
+],
+"SHOP_TEMPLATE": "Shop_ArrowBundle_01",
+"SHOP_PRICE": 10,
+"RSDB_TABLES": [
+"ActorInfo",
+"GameActorInfo",
+"PouchActorInfo"
+],
+"MODEL_KEYS": [
+"FmdbName",
+"ModelProjectName",
+"ModelAabbMax",
+"ModelAabbMin",
+"ModelVariationFmabName",
+"AnimationResources",
+"ASInfoAutoPlayMaterials",
+"ELinkUserName"
+],
+"NATIVE_WORLD": {
+"TBox_Rupee_Green": "Obj_Rupee_Green",
+"TBox_Rupee_Blue": "Obj_Rupee_Blue",
+"TBox_Rupee_Red": "Obj_Rupee_Red",
+"TBox_Rupee_Purple": "Obj_Rupee_Purple",
+"TBox_Rupee_Gold": "Obj_Rupee_Gold",
+"Obj_Heart_Piece": "Obj_Heart_Piece",
+"Obj_Heart_Container": "Obj_Heart_Container",
+"Obj_Heart": "Obj_Heart",
+"Item_Token_Gold": "Obj_Token_Gold",
+"TBox_Shield_Deku": "Obj_Shield_Deku",
+"TBox_Shield_Hylian": "Obj_Shield_Hylian",
+"Item_BombBundle_Small": "Obj_Bomb",
+"Item_DekuStickBundle_Small": "Obj_DekuStick",
+"TBox_DekuNutBundle": "Obj_DekuNut",
+"TBox_DekuSeedBundle": "Obj_DekuSeed",
+"TBox_ArrowBundle_Small": "Obj_ArrowBundle_Small",
+"TBox_ArrowBundle_Medium": "Obj_ArrowBundle_Medium",
+"TBox_ArrowBundle_Large": "Obj_ArrowBundle_Large",
+"Item_BombchuBundle_Small": "Obj_Bombchu",
+"Tbox_MagicJar_Large": "Obj_MagicJar_Large",
+"Item_ScrubBusinessSeed": "Obj_ScrubBusinessSeed"
+},
+"WORLD_CANONICAL": {
+"Obj_Rupee_Green": "TBox_Rupee_Green",
+"Obj_Rupee_Blue": "TBox_Rupee_Blue",
+"Obj_Rupee_Red": "TBox_Rupee_Red",
+"Obj_Rupee_Purple": "TBox_Rupee_Purple",
+"Obj_Rupee_Gold": "TBox_Rupee_Gold",
+"Obj_Heart_Piece": "Obj_Heart_Piece",
+"Obj_Heart_Container": "Obj_Heart_Container",
+"Obj_Heart": "Obj_Heart",
+"Obj_Token_Gold": "Item_Token_Gold",
+"Obj_Shield_Deku": "TBox_Shield_Deku",
+"Obj_Shield_Hylian": "TBox_Shield_Hylian",
+"Obj_Bomb": "Item_BombBundle_Small",
+"Obj_DekuStick": "Item_DekuStickBundle_Small",
+"Obj_DekuNut": "TBox_DekuNutBundle",
+"Obj_DekuSeed": "TBox_DekuSeedBundle",
+"Obj_ArrowBundle_Small": "TBox_ArrowBundle_Small",
+"Obj_ArrowBundle_Medium": "TBox_ArrowBundle_Medium",
+"Obj_ArrowBundle_Large": "TBox_ArrowBundle_Large",
+"Obj_Bombchu": "Item_BombchuBundle_Small",
+"Obj_MagicJar_Large": "Tbox_MagicJar_Large",
+"Obj_ScrubBusinessSeed": "Item_ScrubBusinessSeed"
+},
+"WORLD_POUCH_FLAGS": {
+"PlayGetEventManyTimes": true,
+"IsPlayGetEventPouchMax": true
+},
+"GROUND_LIFT": {
+"Obj_Token_Gold": 0.25
+},
+"LIFT_MARGIN": 0.05,
+"MODEL_BOTTOM": {
+"Item_AgonyStone": -0.046,
+"Item_Arrow_Fire": -0.235,
+"Item_Arrow_Ice": -0.228,
+"Item_Arrow_Light": -0.377,
+"Item_Arrow_Normal": -0.043,
+"Item_Bomb": -0.12,
+"Item_Boomerang": -0.031,
+"Item_Bottle": -0.088,
+"Item_Bottle_BigPoe": -0.088,
+"Item_Bottle_BlueFire": -0.088,
+"Item_Bottle_BluePotion": -0.088,
+"Item_Bottle_Bug": -0.088,
+"Item_Bottle_Fairy": -0.088,
+"Item_Bottle_Fish": -0.088,
+"Item_Bottle_GreenPotion": -0.088,
+"Item_Bottle_HalfMilk": -0.088,
+"Item_Bottle_Letter": -0.088,
+"Item_Bottle_Milk": -0.088,
+"Item_Bottle_Poe": -0.088,
+"Item_Bottle_RedPotion": -0.088,
+"Item_BrokenSword": -0.067,
+"Item_BulletBag_Large": -0.099,
+"Item_BulletBag_Medium": -0.042,
+"Item_BulletBag_Small": -0.022,
+"Item_ClaimCheck": -0.225,
+"Item_DekuSeed": -0.13,
+"Item_DekuStick": -0.382,
+"Item_DekuStickBundle_Small": -0.382,
+"Item_DinFire": -0.333,
+"Item_Dungeon_Compass": -0.033,
+"Item_Dungeon_Map": -0.213,
+"Item_EyeDrop": -0.109,
+"Item_EyeballFrog": -0.112,
+"Item_FairyBless_DefenseDouble": -0.285,
+"Item_FairyBless_MP": -0.285,
+"Item_FairyBless_MPDouble": -0.285,
+"Item_FaroreWind": -0.333,
+"Item_FishingRod": -0.187,
+"Item_Gauntlet_Goron": -0.034,
+"Item_Hammer": -0.276,
+"Item_Hookshot": -0.152,
+"Item_Longshot": -0.152,
+"Item_MagicBean": -0.108,
+"Item_Mask_Bunny": -0.056,
+"Item_Mask_Gerudo": -0.091,
+"Item_Mask_Goron": -0.084,
+"Item_Mask_Keaton": -0.087,
+"Item_Mask_Skull": -0.074,
+"Item_Mask_Spooky": -0.099,
+"Item_Mask_Truth": -0.08,
+"Item_Mask_Zora": -0.113,
+"Item_Medal_Fire": -0.183,
+"Item_Medal_Forest": -0.183,
+"Item_Medal_Light": -0.183,
+"Item_Medal_Shadow": -0.183,
+"Item_Medal_Spirit": -0.183,
+"Item_Medal_Water": -0.181,
+"Item_NayruLove": -0.333,
+"Item_Ocarina_Fairy": -0.046,
+"Item_Ocarina_Time": -0.048,
+"Item_OddMushroom": -0.129,
+"Item_PoacherSaw": -0.031,
+"Item_Prescription": -0.21,
+"Item_Quiver_Large": -0.064,
+"Item_Range_Bow": -0.056,
+"Item_Range_SlingShot": -0.09,
+"Item_Shield_Mirror": -0.057,
+"Item_StickBag_Large": -0.037,
+"Item_Sword_Biggoron": -0.067,
+"Item_Sword_BrokenGiant": -0.067,
+"Item_Sword_Giant": -0.262,
+"Item_Sword_Kokiri": -0.04,
+"Item_Rando_MasterSword": -0.051,
+"Item_Token_Gerudo": -0.268,
+"Item_Wallet_Medium": -0.037,
+"Dm_Item_Sheik_Harp": -0.25,
+"TBox_ArrowBundle_Large": -0.164,
+"TBox_ArrowBundle_Medium": -0.093,
+"TBox_ArrowBundle_Small": -0.102,
+"TBox_DekuSeedBundle": -0.13,
+"TBox_Shield_Deku": -0.036,
+"TBox_Shield_Hylian": -0.078
+},
+"MODEL_PREFIXES": [
+[
+"Item_Soul_",
+"Obj_Spirit_Poe"
+],
+[
+"Item_AP_",
+"Item_Medal_Fire"
+],
+[
+"Item_KeyRing_",
+"Item_Dungeon_SmallKey"
+],
+[
+"Item_BossKey_",
+"Item_Dungeon_BossKey"
+],
+[
+"Item_Map_",
+"Item_Dungeon_Map"
+],
+[
+"Item_Compass_",
+"Item_Dungeon_Compass"
+],
+[
+"Item_Melody_",
+"Dm_Item_Sheik_Harp"
+]
+],
+"SAME_MODEL": {
+"Weapon_Range_SlingShot": "Item_Range_SlingShot",
+"Weapon_Range_Bow": "Item_Range_Bow"
+},
+"WORLD_SIZE": 0.35,
+"MAX_WORLD_SCALE": 3.0,
+"SMALL_MODELS": {
+"Item_AgonyStone": 0.078,
+"Item_Gauntlet_Goron": 0.108,
+"Item_Dungeon_Compass": 0.17,
+"Item_Ocarina_Fairy": 0.235,
+"Item_Ocarina_Time": 0.245,
+"Item_Stone_Water": 0.246,
+"Item_Bottle": 0.259,
+"Item_Bottle_Letter": 0.259,
+"Item_Bottle_Milk": 0.26,
+"Item_Stone_Fire": 0.259,
+"Item_Stone_Forest": 0.261,
+"Item_BombBag_Small": 0.261,
+"Item_ZeldaLetter": 0.267,
+"Item_Range_SlingShot": 0.302
+},
+"GLOW_ACTOR": "Obj_Token_Gold",
+"GLOW_PACK": "Obj_Token_Gold",
+"GLOW_ELINK": "Component/ELink/Obj_Token_Gold.engine__component__ELinkParam.bgyml",
+"BORROWED_EFFECTS": [
+"Item_Medal_Forest"
+],
+"GLOWING_PREFIXES": [
+"Item_Stone_"
+],
+"OCARINAS": [
+"Item_Ocarina_Fairy",
+"Item_Ocarina_Time"
+],
+"OCARINA_SITES": [
+"LW Gift from Saria",
+"HF Ocarina of Time Item"
+],
+"BIG_CHEST_ONLY": [
+"Item_Dungeon_BossKey"
+],
+"BIG_CHEST_ACTORS": [
+"Obj_TBox_A_02",
+"Obj_TBox_A_03"
+]
+}

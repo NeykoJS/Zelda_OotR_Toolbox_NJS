@@ -1,0 +1,693 @@
+//! Archipelago client of an installed OoT Remake seed (archipelago/client.py and receive.py).
+//!
+//! Sends the checks the tracker observes (save + running game, manual ticks included) as
+//! `LocationChecks` and the goal as `StatusUpdate`. Items of this game found in other worlds
+//! are handed to the running game one at a time: a Bool written in its memory starts the
+//! item get the mod prepared (patching/ap_mailbox). The connection runs in one thread,
+//! the hand-over in another; `update` and `say` only queue work for them.
+use super::bridge::GAME;
+use crate::catalog::hashing::murmur3;
+use crate::patching::ap_mailbox::record_key;
+use serde_json::{json, Value};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::net::{TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+pub const DEFAULT_PORT: u16 = 38281;
+const MAX_MESSAGE: usize = 128 << 20;
+const ITEMS_HANDLING: i64 = 0b111;
+const CLIENT_GOAL: i64 = 30;
+const RETRY_SECONDS: u64 = 5;
+const FATAL_REFUSALS: [&str; 5] = ["InvalidSlot", "InvalidGame", "IncompatibleVersion", "InvalidPassword", "InvalidItemsHandling"];
+const LOG_LINES: usize = 300;
+
+/// Configuration that no retry can fix (wrong seed, slot, password...).
+#[derive(Debug)]
+pub struct ClientError(pub String);
+impl std::fmt::Display for ClientError { fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str(&self.0) } }
+impl std::error::Error for ClientError {}
+
+/// (slot name, gid -> location id, seed key) of an installed Archipelago seed.
+pub fn archipelago_info(manifest: &Value) -> Result<(String, HashMap<String, i64>, Option<String>), ClientError> {
+    let info = manifest.get("archipelago").filter(|v| v.is_object());
+    let patch = manifest.get("settings").and_then(|s| s.get("archipelago")).cloned().unwrap_or(Value::Null);
+    let ids = info.and_then(|i| i.get("location_ids")).and_then(|v| v.as_object()).filter(|m| !m.is_empty())
+        .ok_or_else(|| ClientError("Cette seed n'a pas été créée depuis un patch Archipelago (.aprmk).".into()))?;
+    let slot = info.and_then(|i| i.get("slot_name")).and_then(|v| v.as_str()).filter(|s| !s.is_empty())
+        .or_else(|| patch.get("slot_name").and_then(|v| v.as_str())).unwrap_or("").to_string();
+    let ids = ids.iter().filter_map(|(g, v)| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())).map(|i| (g.clone(), i))).collect();
+    Ok((slot, ids, patch.get("seed_key").and_then(|v| v.as_str()).map(String::from)))
+}
+
+/// WebSocket URLs to try for an address typed by the player (secure first).
+pub fn server_urls(address: &str) -> Result<Vec<String>, ClientError> {
+    let mut address = address.trim();
+    if address.is_empty() { return Err(ClientError("Entre l'adresse du serveur (par exemple archipelago.gg:38281).".into())); }
+    if let Some(rest) = address.strip_prefix("/connect ") { address = rest.trim(); }
+    if address.contains("://") { return Ok(vec![address.to_string()]); }
+    let tail = address.rsplit(']').next().unwrap_or(address);
+    let host = if tail.contains(':') { address.to_string() } else { format!("{address}:{DEFAULT_PORT}") };
+    Ok(vec![format!("wss://{host}"), format!("ws://{host}")])
+}
+
+/// Which observed checks the server still has to learn.
+#[derive(Default)]
+pub struct LocationReporter { location_ids: HashMap<String, i64>, pub server_checked: HashSet<i64>, sent: HashSet<i64> }
+
+impl LocationReporter {
+    pub fn new(location_ids: HashMap<String, i64>) -> Self { LocationReporter { location_ids, ..Default::default() } }
+    pub fn reset_connection(&mut self, checked: impl IntoIterator<Item = i64>) { self.server_checked = checked.into_iter().collect(); self.sent.clear(); }
+    pub fn pending(&self, completed: &HashSet<String>) -> Vec<i64> {
+        let ids: BTreeSet<i64> = completed.iter().filter_map(|g| self.location_ids.get(g).copied()).collect();
+        ids.into_iter().filter(|i| !self.server_checked.contains(i) && !self.sent.contains(i)).collect()
+    }
+    pub fn counts(&self, completed: &HashSet<String>) -> (usize, usize) {
+        let mut done: HashSet<i64> = completed.iter().filter_map(|g| self.location_ids.get(g).copied()).collect();
+        done.extend(self.server_checked.iter().copied());
+        (done.len(), self.location_ids.len())
+    }
+}
+
+// ------------------------------------------------------------------ hand-over (receive.py)
+const DELIVERY_RETRY: f64 = 8.0;
+const MAX_SIGNALS: u32 = 5;
+const ASIDE_SECONDS: f64 = 60.0;
+
+/// Which item to signal now (pure: no game access).
+pub struct Deliverer {
+    pub records: HashMap<String, Value>,
+    pub recv: HashMap<String, u32>,
+    got: HashMap<String, u32>,
+    in_flight: Option<String>,
+    sent_at: f64,
+    signals: HashMap<String, u32>,
+    pub aside: Vec<(String, f64)>,
+    newly_stuck: Vec<String>,
+}
+
+impl Deliverer {
+    pub fn new(records: &[Value]) -> Self {
+        let records: HashMap<String, Value> = records.iter().map(|r| (r["key"].as_str().unwrap_or("").to_string(), r.clone())).collect();
+        let recv = records.iter().map(|(k, r)| (k.clone(), murmur3(r["recv"].as_str().unwrap_or("")))).collect();
+        let got = records.iter().map(|(k, r)| (k.clone(), murmur3(r["got"].as_str().unwrap_or("")))).collect();
+        Deliverer { records, recv, got, in_flight: None, sent_at: 0.0, signals: HashMap::new(), aside: vec![], newly_stuck: vec![] }
+    }
+    fn aside_until(&self, key: &str) -> Option<f64> { self.aside.iter().find(|(k, _)| k == key).map(|(_, t)| *t) }
+    pub fn pending(&self, keys: &[String], bools: &HashMap<u32, bool>) -> Vec<String> {
+        let mut seen = HashSet::new();
+        keys.iter().filter(|k| self.records.contains_key(*k) && bools.get(&self.got[*k]) == Some(&false) && seen.insert((*k).clone())).cloned().collect()
+    }
+    fn set_aside(&mut self, key: &str, now: f64) {
+        self.aside.retain(|(k, _)| k != key);
+        self.aside.push((key.to_string(), now + ASIDE_SECONDS));
+        self.signals.insert(key.to_string(), 0);
+        self.newly_stuck.push(key.to_string());
+        if self.in_flight.as_deref() == Some(key) { self.in_flight = None; }
+    }
+    pub fn step(&mut self, keys: &[String], bools: &HashMap<u32, bool>, now: f64) -> Option<String> {
+        let pending = self.pending(keys, bools);
+        self.aside.retain(|(k, _)| pending.contains(k));
+        if self.in_flight.as_ref().map(|k| !pending.contains(k)).unwrap_or(false) { self.in_flight = None; }
+        if pending.is_empty() { return None; }
+        if self.in_flight.is_some() && now - self.sent_at < DELIVERY_RETRY { return None; }
+        if pending.iter().any(|k| bools.get(&self.recv[k]) == Some(&true)) { return None; }
+        let mut ready: Vec<String> = pending.iter().filter(|k| self.aside_until(k).is_none()).cloned().collect();
+        ready.extend(pending.iter().filter(|k| self.aside_until(k).map(|t| now >= t).unwrap_or(false)).cloned());
+        let head = ready.first()?.clone();
+        if *self.signals.get(&head).unwrap_or(&0) >= MAX_SIGNALS {
+            self.set_aside(&head, now);
+            return self.step(keys, bools, now);
+        }
+        self.aside.retain(|(k, _)| *k != head);
+        *self.signals.entry(head.clone()).or_insert(0) += 1;
+        self.in_flight = Some(head.clone());
+        self.sent_at = now;
+        Some(head)
+    }
+    pub fn take_stuck(&mut self) -> Vec<Value> { std::mem::take(&mut self.newly_stuck).into_iter().filter_map(|k| self.records.get(&k).cloned()).collect() }
+}
+
+/// The running game's Bools: its memory, or a simulated game (dev_sim).
+pub trait GameMemory: Send {
+    fn bools(&mut self) -> Result<HashMap<u32, bool>, String>;
+    fn set(&mut self, key: u32, value: bool) -> Result<bool, String>;
+}
+impl GameMemory for crate::tracker::live_memory::LiveGameData {
+    fn bools(&mut self) -> Result<HashMap<u32, bool>, String> { self.read_snapshot().map(|s| s.bools).map_err(|e| e.0) }
+    fn set(&mut self, key: u32, value: bool) -> Result<bool, String> { self.set_bool(key, value).map_err(|e| e.0) }
+}
+
+/// Deliverer bound to the running game.
+pub struct LiveDelivery {
+    records: Vec<Value>,
+    signal: Option<u32>,
+    marker: u32,
+    pub deliverer: Deliverer,
+    live: Box<dyn GameMemory>,
+    start: Instant,
+    /// Clock multiplier (1, faster in simulations).
+    pub speed: f64,
+}
+
+impl LiveDelivery {
+    pub fn new(manifest: &Value, live: Box<dyn GameMemory>) -> Self {
+        let mailbox = manifest.get("skips").and_then(|s| s.get("ap_mailbox")).cloned().unwrap_or(Value::Null);
+        let records: Vec<Value> = mailbox.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        let signal = mailbox.get("signal").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(murmur3);
+        let marker = murmur3(&crate::randomizer::randomizer_core::save_marker(manifest));
+        LiveDelivery { deliverer: Deliverer::new(&records), records, signal, marker, live, start: Instant::now(), speed: 1.0 }
+    }
+
+    /// One turn: (status, waiting, record signalled).
+    pub fn step(&mut self, keys: &[String]) -> (String, usize, Option<Value>) {
+        if self.records.is_empty() { return ("cette seed ne reçoit aucun objet des autres mondes".into(), 0, None); }
+        let mut bools = match self.live.bools() { Ok(b) => b, Err(e) => return (format!("jeu pas joignable ({e})"), 0, None) };
+        if bools.get(&self.marker) != Some(&true) { return ("aucune sauvegarde de cette seed chargée".into(), 0, None); }
+        let waiting = self.deliverer.pending(keys, &bools).len();
+        if let Some(signal) = self.signal {
+            if bools.get(&signal) != Some(&false) { return ("en attente de la boîte aux lettres du jeu".into(), waiting, None); }
+            for flag in self.deliverer.recv.values() { bools.insert(*flag, false); }
+        }
+        let key = self.deliverer.step(keys, &bools, self.start.elapsed().as_secs_f64() * self.speed);
+        let mut status = if waiting > 0 { format!("{waiting} objet(s) à donner") } else { "tous les objets reçus sont dans le jeu".into() };
+        if !self.deliverer.aside.is_empty() { status += &format!(" ({} mis de côté : pas encore pris, réessayé plus tard)", self.deliverer.aside.len()); }
+        let Some(key) = key else { return (status, waiting, None) };
+        let recv = self.deliverer.recv[&key];
+        let written = self.live.set(recv, true).and_then(|_| match self.signal { Some(s) => self.live.set(s, true), None => Ok(true) });
+        if let Err(e) = written { return (format!("impossible de signaler l'objet ({e})"), waiting, None); }
+        (status, waiting, self.deliverer.records.get(&key).cloned())
+    }
+}
+
+// ------------------------------------------------------------------ shared state
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Way { Sent, Received, Own }
+
+/// An item that went from one world to another (or was found in ours), for the in-game notifications.
+#[derive(Clone, PartialEq, Debug)]
+pub struct ItemEvent {
+    pub way: Way,
+    /// Name in its own game, and whether that game is ours.
+    pub item: String,
+    pub ours: bool,
+    /// Who gets it (Sent) or who found it (Received; empty: the server itself).
+    pub player: String,
+    pub location: String,
+    pub location_ours: bool,
+    /// The tracker's check, when it was found in our world.
+    pub gid: Option<String>,
+}
+
+const EVENTS: usize = 400;
+/// The list of everything already received comes right after the connection.
+const HISTORY: Duration = Duration::from_secs(3);
+
+#[derive(Default)]
+struct State {
+    events: VecDeque<ItemEvent>,
+    /// Received items already told, over every connection of this client.
+    told: usize,
+    first_list: Option<Instant>,
+    joined: bool,
+    status: String,
+    connected: bool,
+    fatal: bool,
+    log: VecDeque<String>,
+    log_count: usize,
+    received: Vec<Value>,
+    slot: Option<i64>,
+    team: Option<i64>,
+    players: HashMap<i64, String>,
+    slot_info: HashMap<i64, Value>,
+    names: HashMap<String, (HashMap<i64, String>, HashMap<i64, String>)>,
+    reporter: LocationReporter,
+    outbox: VecDeque<Value>,
+    completed: HashSet<String>,
+    goal: bool,
+    goal_sent: bool,
+    delivery_status: String,
+    waiting: usize,
+    encrypted: bool,
+}
+
+impl State {
+    fn log(&mut self, text: impl Into<String>) {
+        self.log.push_back(text.into());
+        if self.log.len() > LOG_LINES { self.log.pop_front(); }
+        self.log_count += 1;
+    }
+    fn name(&self, kind: &str, value: i64, player: Option<i64>) -> String {
+        if kind == "player" {
+            return self.players.get(&value).cloned().or_else(|| self.slot_info.get(&value).and_then(|i| i["name"].as_str()).map(String::from))
+                .unwrap_or_else(|| format!("Joueur {value}"));
+        }
+        let game = player.and_then(|p| self.slot_info.get(&p)).and_then(|i| i["game"].as_str()).unwrap_or(GAME);
+        let table = self.names.get(game).map(|(items, locations)| if kind == "item" { items } else { locations });
+        table.and_then(|t| t.get(&value)).cloned().unwrap_or_else(|| format!("{kind} {value}"))
+    }
+    fn game(&self, player: i64) -> &str { self.slot_info.get(&player).and_then(|i| i["game"].as_str()).unwrap_or(GAME) }
+    fn event(&mut self, way: Way, item: &Value, receiver: i64) {
+        let finder = item["player"].as_i64().unwrap_or(0);
+        let location = item["location"].as_i64().unwrap_or(-1);
+        let known = finder > 0 && location >= 0;
+        let ours = Some(finder) == self.slot;
+        self.events.push_back(ItemEvent {
+            way, item: self.name("item", item["item"].as_i64().unwrap_or(0), Some(receiver)), ours: self.game(receiver) == GAME,
+            player: match way { Way::Sent => self.name("player", receiver, None), Way::Received if known => self.name("player", finder, None), _ => String::new() },
+            location: if known { self.name("location", location, Some(finder)) } else { String::new() }, location_ours: self.game(finder) == GAME,
+            gid: if ours { self.reporter.location_ids.iter().find(|(_, i)| **i == location).map(|(g, _)| g.clone()) } else { None },
+        });
+        if self.events.len() > EVENTS { self.events.pop_front(); }
+    }
+    /// Tell the received items not told yet; those of before this client are history.
+    fn tell_received(&mut self) {
+        if self.first_list.take().is_some_and(|t| t.elapsed() < HISTORY) { self.told = self.told.max(self.received.len()); return; }
+        let Some(slot) = self.slot else { return };
+        for item in self.received.get(self.told..).unwrap_or(&[]).to_vec() { if item["player"].as_i64() != Some(slot) { self.event(Way::Received, &item, slot); } }
+        self.told = self.told.max(self.received.len());
+    }
+    fn received_keys(&self) -> Vec<String> {
+        self.received.iter().filter_map(|e| {
+            let location = e["location"].as_i64().unwrap_or(-1);
+            if location < 0 { return None; }
+            let finder = e["player"].as_i64().unwrap_or(0);
+            let info = self.slot_info.get(&finder);
+            let player = info.and_then(|i| i["name"].as_str()).unwrap_or("");
+            let game = info.and_then(|i| i["game"].as_str()).unwrap_or("");
+            let loc = self.names.get(game).and_then(|(_, l)| l.get(&location)).cloned().unwrap_or_default();
+            Some(record_key(player, &loc))
+        }).collect()
+    }
+}
+
+pub struct Summary {
+    pub status: String,
+    pub connected: bool,
+    pub fatal: bool,
+    pub checks: usize,
+    pub total: usize,
+    pub received: usize,
+    pub from_other_worlds: usize,
+    pub delivery: String,
+    pub goal: bool,
+    pub log: Vec<String>,
+    pub log_count: usize,
+    /// (slot, name, game) of every player of the team; slot is ours.
+    pub players: Vec<(i64, String, String)>,
+    pub slot: Option<i64>,
+    pub waiting: usize,
+}
+
+type Notify = Arc<dyn Fn() + Send + Sync>;
+
+/// One connection to one slot.
+pub struct ArchipelagoClient {
+    state: Arc<Mutex<State>>,
+    stop: Arc<AtomicBool>,
+    pub slot_name: String,
+}
+
+impl ArchipelagoClient {
+    pub fn start(manifest: &Value, address: &str, password: &str, slot: &str, on_change: Notify) -> Result<Self, ClientError> {
+        let (mut slot_name, location_ids, seed_key) = archipelago_info(manifest)?;
+        if !slot.trim().is_empty() { slot_name = slot.trim().to_string(); }
+        if slot_name.is_empty() { return Err(ClientError("Nom du joueur inconnu : entre-le.".into())); }
+        let urls = server_urls(address)?;
+        let state = Arc::new(Mutex::new(State { status: "Pas connecté".into(), reporter: LocationReporter::new(location_ids), ..Default::default() }));
+        let stop = Arc::new(AtomicBool::new(false));
+        let net = Network { state: state.clone(), stop: stop.clone(), on_change: on_change.clone(), urls, password: password.to_string(),
+            slot_name: slot_name.clone(), seed_key, uuid: uuid::Uuid::new_v4().simple().to_string() };
+        std::thread::Builder::new().name("archipelago".into()).spawn(move || net.run()).map_err(|e| ClientError(e.to_string()))?;
+        if cfg!(windows) {
+            let (st, sp, notify) = (state.clone(), stop.clone(), on_change);
+            let mut delivery = LiveDelivery::new(manifest, Box::new(crate::tracker::live_memory::LiveGameData::default()));
+            std::thread::Builder::new().name("archipelago-items".into()).spawn(move || {
+                while !sp.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_secs(1));
+                    let (connected, keys) = { let s = st.lock().unwrap(); (s.connected, s.received_keys()) };
+                    if !connected { continue; }
+                    let (status, waiting, record) = delivery.step(&keys);
+                    let stuck = delivery.deliverer.take_stuck();
+                    let mut s = st.lock().unwrap();
+                    s.delivery_status = status;
+                    s.waiting = waiting;
+                    for item in stuck {
+                        s.log(format!("{} (de {}) n'a pas été pris par le jeu : mis de côté, les suivants passent ; réessayé dans une minute.",
+                            item["item"].as_str().unwrap_or(""), item["player"].as_str().unwrap_or("")));
+                    }
+                    if let Some(r) = record { s.log(format!("Remise de {} (de {}) dans le jeu…", r["item"].as_str().unwrap_or(""), r["player"].as_str().unwrap_or(""))); }
+                    drop(s);
+                    notify();
+                }
+            }).map_err(|e| ClientError(e.to_string()))?;
+        }
+        Ok(ArchipelagoClient { state, stop, slot_name })
+    }
+
+    /// Items sent, received or found since the last call.
+    pub fn take_events(&self) -> Vec<ItemEvent> { self.state.lock().unwrap().events.drain(..).collect() }
+
+    /// Whether the server will tell what this check held (connected, and one of the seed's checks).
+    pub fn tells(&self, gid: &str) -> bool { let s = self.state.lock().unwrap(); s.connected && s.reporter.location_ids.contains_key(gid) }
+
+    pub fn stop(&self) { self.stop.store(true, Ordering::Relaxed); }
+
+    /// Latest observed checks (tracker gids) and goal flag; sent at the next network turn.
+    pub fn update(&self, completed: &HashSet<String>, goal: bool) {
+        let mut s = self.state.lock().unwrap();
+        if s.completed != *completed { s.completed = completed.clone(); }
+        s.goal = s.goal || goal;
+    }
+
+    /// Chat message or server command (`!hint`, `!release`...).
+    pub fn say(&self, text: &str) {
+        if !text.trim().is_empty() { self.state.lock().unwrap().outbox.push_back(json!({"cmd": "Say", "text": text.trim()})); }
+    }
+
+    /// Reception keys of every item the server has given us so far.
+    pub fn received_keys(&self) -> Vec<String> { self.state.lock().unwrap().received_keys() }
+
+    pub fn summary(&self) -> Summary {
+        let s = self.state.lock().unwrap();
+        let (checks, total) = s.reporter.counts(&s.completed);
+        let remote = s.received.iter().filter(|i| i["player"].as_i64() != s.slot).count();
+        Summary { status: s.status.clone(), connected: s.connected, fatal: s.fatal, checks, total, received: s.received.len(), from_other_worlds: remote,
+            delivery: if cfg!(windows) { s.delivery_status.clone() } else { "les objets ne sont pas donnés au jeu sur ce système".into() },
+            goal: s.goal_sent, log: s.log.iter().cloned().collect(), log_count: s.log_count,
+            players: { let mut p: Vec<(i64, String, String)> = s.players.iter().map(|(k, n)| (*k, n.clone(), s.slot_info.get(k).and_then(|i| i["game"].as_str()).unwrap_or("").to_string())).collect(); p.sort(); p },
+            slot: s.slot, waiting: s.waiting }
+    }
+}
+
+impl Drop for ArchipelagoClient { fn drop(&mut self) { self.stop(); } }
+
+// ------------------------------------------------------------------ network
+type Socket = tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<TcpStream>>;
+
+struct Network {
+    state: Arc<Mutex<State>>,
+    stop: Arc<AtomicBool>,
+    on_change: Notify,
+    urls: Vec<String>,
+    password: String,
+    slot_name: String,
+    seed_key: Option<String>,
+    uuid: String,
+}
+
+enum Failure { Fatal(String), Retry(String) }
+
+impl Network {
+    fn set_status(&self, text: &str, connected: Option<bool>, fatal: Option<bool>) {
+        {
+            let mut s = self.state.lock().unwrap();
+            s.status = text.to_string();
+            if let Some(c) = connected { s.connected = c; }
+            if let Some(f) = fatal { s.fatal = f; }
+            s.log(text);
+        }
+        (self.on_change)();
+    }
+
+    fn run(self) {
+        while !self.stop.load(Ordering::Relaxed) {
+            match self.session() {
+                Ok(()) => {}
+                Err(Failure::Fatal(m)) => { self.set_status(&m, Some(false), Some(true)); return; }
+                Err(Failure::Retry(m)) => self.set_status(&format!("Déconnecté ({m}) ; nouvel essai dans {RETRY_SECONDS} s"), Some(false), None),
+            }
+            for _ in 0..RETRY_SECONDS * 10 { if self.stop.load(Ordering::Relaxed) { break; } std::thread::sleep(Duration::from_millis(100)); }
+        }
+        self.set_status("Déconnecté", Some(false), None);
+    }
+
+    fn connect(url: &str) -> Result<(Socket, TcpStream), String> {
+        use tungstenite::client::IntoClientRequest;
+        let request = url.into_client_request().map_err(|e| e.to_string())?;
+        let uri = request.uri().clone();
+        let host = uri.host().ok_or("adresse sans hôte")?.trim_start_matches('[').trim_end_matches(']').to_string();
+        let port = uri.port_u16().unwrap_or(if uri.scheme_str() == Some("wss") { 443 } else { 80 });
+        let addr = (host.as_str(), port).to_socket_addrs().map_err(|e| e.to_string())?.next().ok_or("adresse introuvable")?;
+        let tcp = TcpStream::connect_timeout(&addr, Duration::from_secs(10)).map_err(|e| e.to_string())?;
+        tcp.set_read_timeout(Some(Duration::from_secs(10))).ok();
+        tcp.set_write_timeout(Some(Duration::from_secs(10))).ok();
+        let handle = tcp.try_clone().map_err(|e| e.to_string())?;
+        let mut config = tungstenite::protocol::WebSocketConfig::default();
+        config.max_message_size = Some(MAX_MESSAGE);
+        config.max_frame_size = Some(MAX_MESSAGE);
+        let (socket, _) = tungstenite::client_tls_with_config(request, tcp, Some(config), None).map_err(|e| format!("{e:?}|{e}"))?;
+        Ok((socket, handle))
+    }
+
+    fn open(&self) -> Result<(Socket, TcpStream), Failure> {
+        let secure = self.urls[0].starts_with("wss://");
+        self.set_status(&format!("Connexion à {}…", self.urls[0]), None, None);
+        match Self::connect(&self.urls[0]) {
+            Ok(s) => { self.state.lock().unwrap().encrypted = secure; return Ok(s); }
+            Err(e) => {
+                let shown = e.split_once('|').map(|(_, d)| d.to_string()).unwrap_or(e.clone());
+                if e.contains("InvalidCertificate") || e.to_lowercase().contains("certificate") {
+                    return Err(Failure::Fatal(format!("Vérification du certificat TLS échouée pour {} : {shown}. Connexion arrêtée, aucune donnée de connexion envoyée. \
+                        Vérifie l'heure de l'ordinateur, mets à jour l'application et les certificats du système, et regarde si un VPN ou un antivirus filtre le HTTPS.", self.urls[0])));
+                }
+                let lower = e.to_lowercase();
+                let tls_or_reset = lower.contains("tls") || lower.contains("reset") || lower.contains("eof") || lower.contains("http") || lower.contains("corrupt") || lower.contains("peer");
+                if self.urls.len() < 2 || !tls_or_reset { return Err(Failure::Retry(shown)); }
+            }
+        }
+        if !self.password.is_empty() {
+            return Err(Failure::Fatal(format!("Ce serveur ne gère pas le chiffrement : le mot de passe partirait en clair. Tape ws://{} pour te connecter quand même.",
+                &self.urls[1]["ws://".len()..])));
+        }
+        self.set_status(&format!("Connexion à {} (non chiffrée)…", self.urls[1]), None, None);
+        let s = Self::connect(&self.urls[1]).map_err(|e| Failure::Retry(e.split_once('|').map(|(_, d)| d.to_string()).unwrap_or(e)))?;
+        self.state.lock().unwrap().encrypted = false;
+        Ok(s)
+    }
+
+    fn session(&self) -> Result<(), Failure> {
+        let (mut socket, handle) = self.open()?;
+        handle.set_read_timeout(Some(Duration::from_millis(250))).ok();
+        { let mut s = self.state.lock().unwrap(); s.reporter.reset_connection([]); s.goal_sent = false; s.first_list = None; }
+        let result = (|| -> Result<(), Failure> {
+            while !self.stop.load(Ordering::Relaxed) {
+                self.flush(&mut socket)?;
+                match socket.read() {
+                    Ok(tungstenite::Message::Text(text)) => {
+                        let packets: Value = serde_json::from_str(&text).map_err(|e| Failure::Retry(e.to_string()))?;
+                        for p in packets.as_array().cloned().unwrap_or_default() { self.handle(&mut socket, &p)?; }
+                    }
+                    Ok(tungstenite::Message::Close(_)) => return Err(Failure::Retry("fermé par le serveur".into())),
+                    Ok(_) => {}
+                    Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+                    Err(e) => return Err(Failure::Retry(e.to_string())),
+                }
+            }
+            Ok(())
+        })();
+        let _ = socket.close(None);
+        self.state.lock().unwrap().connected = false;
+        result
+    }
+
+    fn send(&self, socket: &mut Socket, packets: Vec<Value>) -> Result<(), Failure> {
+        socket.send(tungstenite::Message::Text(Value::Array(packets).to_string().into())).map_err(|e| Failure::Retry(e.to_string()))
+    }
+
+    fn flush(&self, socket: &mut Socket) -> Result<(), Failure> {
+        let mut packets = vec![];
+        {
+            let mut s = self.state.lock().unwrap();
+            while let Some(p) = s.outbox.pop_front() { packets.push(p); }
+            if s.connected {
+                let pending = s.reporter.pending(&s.completed);
+                if !pending.is_empty() {
+                    packets.push(json!({"cmd": "LocationChecks", "locations": pending}));
+                    s.reporter.sent.extend(pending);
+                }
+                if s.goal && !s.goal_sent {
+                    packets.push(json!({"cmd": "StatusUpdate", "status": CLIENT_GOAL}));
+                    s.goal_sent = true;
+                    s.log("Objectif atteint : envoyé au serveur.");
+                }
+            }
+        }
+        if !packets.is_empty() { self.send(socket, packets)?; (self.on_change)(); }
+        Ok(())
+    }
+
+    fn handle(&self, socket: &mut Socket, packet: &Value) -> Result<(), Failure> {
+        match packet["cmd"].as_str().unwrap_or("") {
+            "RoomInfo" => {
+                let mut games: BTreeSet<String> = packet["games"].as_array().map(|a| a.iter().filter_map(|g| g.as_str().map(String::from)).collect()).unwrap_or_default();
+                games.insert(GAME.into());
+                let password = if self.password.is_empty() { Value::Null } else { json!(self.password) };
+                self.send(socket, vec![json!({"cmd": "GetDataPackage", "games": games}),
+                    json!({"cmd": "Connect", "password": password, "game": GAME, "name": self.slot_name, "uuid": self.uuid,
+                        "version": {"major": 0, "minor": 6, "build": 6, "class": "Version"}, "items_handling": ITEMS_HANDLING, "tags": [], "slot_data": true})])?;
+                self.set_status(&format!("Salle trouvée, connexion en tant que {}…", self.slot_name), None, None);
+            }
+            "ConnectionRefused" => {
+                let errors: Vec<String> = packet["errors"].as_array().map(|a| a.iter().filter_map(|e| e.as_str().map(String::from)).collect()).unwrap_or_else(|| vec!["refused".into()]);
+                let mut message = format!("Connexion refusée : {}", errors.join(", "));
+                if errors.iter().any(|e| FATAL_REFUSALS.contains(&e.as_str())) {
+                    if errors.iter().any(|e| e == "InvalidSlot") { message += " (ce nom de joueur n'existe pas dans cette salle)"; }
+                    else if errors.iter().any(|e| e == "InvalidGame") { message += " (ce joueur joue à un autre jeu)"; }
+                    else if errors.iter().any(|e| e == "InvalidPassword") { message += " (mot de passe faux ou manquant)"; }
+                    return Err(Failure::Fatal(message));
+                }
+                return Err(Failure::Retry(message));
+            }
+            "Connected" => {
+                let theirs = packet["slot_data"]["seed_key"].as_str().filter(|s| !s.is_empty());
+                if let (Some(mine), Some(theirs)) = (&self.seed_key, theirs) {
+                    if mine != theirs { return Err(Failure::Fatal("Ce joueur appartient à un autre multimonde ou à un autre patch : installe le mod du patch .aprmk de ce joueur.".into())); }
+                }
+                let encrypted;
+                {
+                    let mut s = self.state.lock().unwrap();
+                    s.slot = packet["slot"].as_i64();
+                    s.team = packet["team"].as_i64();
+                    let team = s.team;
+                    s.players = packet["players"].as_array().map(|a| a.iter().filter(|p| p["team"].as_i64() == team)
+                        .filter_map(|p| Some((p["slot"].as_i64()?, p["alias"].as_str().filter(|x| !x.is_empty()).or(p["name"].as_str()).unwrap_or("").to_string()))).collect()).unwrap_or_default();
+                    s.slot_info = packet["slot_info"].as_object().map(|m| m.iter().filter_map(|(k, v)| Some((k.parse().ok()?, v.clone()))).collect()).unwrap_or_default();
+                    let checked: Vec<i64> = packet["checked_locations"].as_array().map(|a| a.iter().filter_map(|v| v.as_i64()).collect()).unwrap_or_default();
+                    s.reporter.reset_connection(checked);
+                    s.received.clear();
+                    // After a cut, what came meanwhile is told: only the first list is history.
+                    if !s.joined { s.joined = true; s.first_list = Some(Instant::now()); }
+                    s.connected = true;
+                    encrypted = s.encrypted;
+                }
+                self.set_status(&format!("Connecté en tant que {}{}", self.slot_name, if encrypted { "" } else { " (non chiffré)" }), Some(true), None);
+            }
+            "ReceivedItems" => {
+                let index = packet["index"].as_u64().unwrap_or(0) as usize;
+                let items: Vec<Value> = packet["items"].as_array().cloned().unwrap_or_default();
+                let resync = {
+                    let mut s = self.state.lock().unwrap();
+                    if index == 0 { s.received.clear(); }
+                    if index != s.received.len() { true } else {
+                        s.received.extend(items.iter().cloned());
+                        for item in &items {
+                            if item["player"].as_i64() != s.slot {
+                                let line = format!("Reçu {} de {}", s.name("item", item["item"].as_i64().unwrap_or(0), s.slot), s.name("player", item["player"].as_i64().unwrap_or(0), None));
+                                s.log(line);
+                            }
+                        }
+                        s.tell_received();
+                        false
+                    }
+                };
+                if resync { self.send(socket, vec![json!({"cmd": "Sync"})])?; }
+                (self.on_change)();
+            }
+            "RoomUpdate" => {
+                let mut s = self.state.lock().unwrap();
+                if let Some(a) = packet["checked_locations"].as_array() { for v in a { if let Some(i) = v.as_i64() { s.reporter.server_checked.insert(i); } } }
+                let team = s.team;
+                if let Some(a) = packet["players"].as_array() {
+                    for p in a.iter().filter(|p| p["team"].as_i64() == team) {
+                        if let Some(slot) = p["slot"].as_i64() { s.players.insert(slot, p["alias"].as_str().filter(|x| !x.is_empty()).or(p["name"].as_str()).unwrap_or("").to_string()); }
+                    }
+                }
+                drop(s);
+                (self.on_change)();
+            }
+            "DataPackage" => {
+                let mut s = self.state.lock().unwrap();
+                if let Some(games) = packet["data"]["games"].as_object() {
+                    for (game, data) in games {
+                        let invert = |k: &str| -> HashMap<i64, String> { data[k].as_object().map(|m| m.iter().filter_map(|(n, i)| Some((i.as_i64()?, n.clone()))).collect()).unwrap_or_default() };
+                        s.names.insert(game.clone(), (invert("item_name_to_id"), invert("location_name_to_id")));
+                    }
+                }
+                drop(s);
+                (self.on_change)();
+            }
+            "PrintJSON" => {
+                let mut s = self.state.lock().unwrap();
+                let text: String = packet["data"].as_array().map(|parts| parts.iter().map(|part| {
+                    let kind = part["type"].as_str().unwrap_or("text");
+                    let raw = match &part["text"] { Value::String(t) => t.clone(), Value::Null => String::new(), v => v.to_string() };
+                    let id = raw.parse::<i64>().unwrap_or(0);
+                    match kind {
+                        "player_id" => s.name("player", id, None),
+                        "item_id" => s.name("item", id, part["player"].as_i64()),
+                        "location_id" => s.name("location", id, part["player"].as_i64()),
+                        _ => raw,
+                    }
+                }).collect()).unwrap_or_default();
+                let text = match packet["type"].as_str() {
+                    Some("Hint") if !text.is_empty() => format!("[Indice] {text}"),
+                    Some("ItemSend") if packet["item"]["player"].as_i64() == s.slot && s.slot.is_some() => {
+                        let to = packet["receiving"].as_i64().unwrap_or(0);
+                        if Some(to) == s.slot { s.event(Way::Own, &packet["item"], to); text }
+                        else {
+                            s.event(Way::Sent, &packet["item"], to);
+                            let e = s.events.back().unwrap();
+                            format!("Envoyé : {} à {} ({})", e.item, e.player, e.location)
+                        }
+                    }
+                    _ => text,
+                };
+                if !text.is_empty() { s.log(text); drop(s); (self.on_change)(); }
+            }
+            "InvalidPacket" => {
+                let mut s = self.state.lock().unwrap();
+                s.log(format!("Le serveur a refusé un paquet : {}", packet["text"].as_str().unwrap_or("")));
+                drop(s);
+                (self.on_change)();
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod event_tests {
+    use super::*;
+
+    fn state() -> State {
+        let mut s = State { slot: Some(1), reporter: LocationReporter::new([("K#1".to_string(), 10)].into()), ..Default::default() };
+        s.players = [(1, "Neyko".to_string()), (2, "Link".to_string()), (3, "Ami".to_string())].into();
+        s.slot_info = [(1, json!({"name": "Neyko", "game": GAME})), (2, json!({"name": "Link", "game": GAME})), (3, json!({"name": "Ami", "game": "Autre"}))].into();
+        s.names.insert(GAME.into(), ([(5, "Gold Skulltula Token".to_string())].into(), [(10, "KF Kokiri Sword Chest".to_string()), (11, "LLR Tower Chest".to_string())].into()));
+        s.names.insert("Autre".into(), ([(7, "Clef".to_string())].into(), [(20, "Coin 1".to_string())].into()));
+        s
+    }
+
+    #[test]
+    fn sent_items() {
+        let mut s = state();
+        s.event(Way::Sent, &json!({"item": 5, "location": 10, "player": 1}), 2);
+        s.event(Way::Sent, &json!({"item": 7, "location": 10, "player": 1}), 3);
+        let (a, b) = (s.events[0].clone(), s.events[1].clone());
+        assert_eq!((a.item.as_str(), a.player.as_str(), a.ours, a.gid.as_deref(), a.location.as_str()), ("Gold Skulltula Token", "Link", true, Some("K#1"), "KF Kokiri Sword Chest"));
+        assert_eq!((b.item.as_str(), b.player.as_str(), b.ours), ("Clef", "Ami", false));
+    }
+
+    #[test]
+    fn received_items_are_told_once() {
+        let mut s = state();
+        let item = |location: i64, player: i64| json!({"item": 5, "location": location, "player": player});
+        // The first list is history, what follows is news, own items are not « received ».
+        s.first_list = Some(Instant::now());
+        s.received = vec![item(11, 2)];
+        s.tell_received();
+        assert!(s.events.is_empty());
+        s.received.extend([item(20, 3), item(10, 1), item(-1, 0)]);
+        s.tell_received();
+        assert_eq!(s.events.iter().map(|e| (e.player.as_str(), e.location.as_str(), e.location_ours)).collect::<Vec<_>>(), [("Ami", "Coin 1", false), ("", "", false)].map(|(p, l, o)| (p, l, o || p.is_empty())));
+        // Reconnected: the whole list comes again with one more item.
+        s.events.clear();
+        s.received = vec![item(11, 2), item(20, 3), item(10, 1), item(-1, 0), item(11, 2)];
+        s.tell_received();
+        assert_eq!(s.events.len(), 1);
+        assert_eq!((s.events[0].player.as_str(), s.events[0].location_ours), ("Link", true));
+    }
+}

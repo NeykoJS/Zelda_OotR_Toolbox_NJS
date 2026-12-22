@@ -1,0 +1,686 @@
+{
+"TREASURE_GAME_REWARD": "Market#16881481538337649070",
+"TREASURE_GAME_LOCATION": "Market Treasure Chest Game Reward",
+"TREASURE_GAME_EVENT": "MiniGame_ChoiceTreasure_OpenClearTreasureBox",
+"FOLDER_AREAS": {
+"KokiriForest": [
+"Kokiri Forest"
+],
+"LostWood": [
+"the Lost Woods"
+],
+"SacredForestMeadow": [
+"Sacred Forest Meadow"
+],
+"HyruleField": [
+"Hyrule Field",
+"Lon Lon Ranch",
+"Lake Hylia"
+],
+"GanonCastle": [
+"Outside Ganon's Castle"
+],
+"Market": [
+"the Market"
+],
+"HyruleCastle": [
+"Hyrule Castle"
+],
+"KakarikoVillage": [
+"Kakariko Village"
+],
+"Graveyard": [
+"the Graveyard"
+],
+"DeathMountainTrail": [
+"Death Mountain Trail"
+],
+"DeathMountainCrater": [
+"Death Mountain Crater"
+],
+"GoronCity": [
+"Goron City"
+],
+"ZoraRiver": [
+"Zora's River"
+],
+"ZoraDomain": [
+"Zora's Domain"
+],
+"ZoraFountain": [
+"Zora's Fountain"
+],
+"LakeHylia": [
+"Lake Hylia"
+],
+"GerudoValley": [
+"Gerudo Valley"
+],
+"GerudoFortress": [
+"Gerudo's Fortress",
+"Thieves Hideout"
+],
+"HountedWasteland": [
+"Haunted Wasteland"
+],
+"DesertColossus": [
+"Desert Colossus"
+],
+"InsideTheDekuTree": [
+"Deku Tree"
+],
+"DodongoCavern": [
+"Dodongo's Cavern"
+],
+"InsideJabuJabuBelly": [
+"Jabu Jabu's Belly"
+],
+"ForestTemple": [
+"Forest Temple"
+],
+"FireTemple": [
+"Fire Temple"
+],
+"WaterTemple": [
+"Water Temple"
+],
+"ShadowTemple": [
+"Shadow Temple"
+],
+"SpiritTemple": [
+"Spirit Temple"
+],
+"BottomOfTheWell": [
+"Bottom of the Well"
+],
+"IceCavern": [
+"Ice Cavern"
+],
+"GerudoTrainingGround": [
+"Gerudo Training Ground"
+],
+"InsideGanonCastle": [
+"Ganon's Castle"
+]
+},
+"ZONE_LABELS": {
+"KokiriForest": "Kokiri Forest",
+"LostWood": "Lost Woods",
+"SacredForestMeadow": "Sacred Forest Meadow",
+"HyruleField": "Hyrule Field",
+"LonLonRanch": "Lon Lon Ranch",
+"Market": "Market",
+"TempleOfTime": "Temple of Time",
+"HyruleCastle": "Hyrule Castle",
+"KakarikoVillage": "Kakariko Village",
+"Graveyard": "Graveyard",
+"DeathMountainTrail": "Death Mountain Trail",
+"GoronCity": "Goron City",
+"DeathMountainCrater": "Death Mountain Crater",
+"ZoraRiver": "Zora River",
+"ZoraDomain": "Zora Domain",
+"ZoraFountain": "Zora Fountain",
+"LakeHylia": "Lake Hylia",
+"GerudoValley": "Gerudo Valley",
+"GerudoFortress": "Gerudo Fortress",
+"HountedWasteland": "Haunted Wasteland",
+"DesertColossus": "Desert Colossus",
+"GanonCastle": "Outside Ganon's Castle",
+"InsideTheDekuTree": "Deku Tree",
+"DodongoCavern": "Dodongo's Cavern",
+"InsideJabuJabuBelly": "Jabu-Jabu's Belly",
+"ForestTemple": "Forest Temple",
+"FireTemple": "Fire Temple",
+"WaterTemple": "Water Temple",
+"ShadowTemple": "Shadow Temple",
+"SpiritTemple": "Spirit Temple",
+"BottomOfTheWell": "Bottom of the Well",
+"IceCavern": "Ice Cavern",
+"GerudoTrainingGround": "Gerudo Training Ground",
+"InsideGanonCastle": "Ganon's Castle",
+"DreamWorld": "Dream World (remake)",
+"Other": "Other"
+},
+"_AREA_ZONE": {
+"Lon Lon Ranch": "LonLonRanch",
+"Lake Hylia": "LakeHylia",
+"Temple of Time": "TempleOfTime",
+"Thieves' Hideout": "GerudoFortress",
+"Ganon's Tower": "InsideGanonCastle"
+},
+"_PREFIX_ZONE": [
+[
+"KF ",
+"KokiriForest"
+],
+[
+"LW ",
+"LostWood"
+],
+[
+"SFM ",
+"SacredForestMeadow"
+],
+[
+"HF ",
+"HyruleField"
+],
+[
+"LLR ",
+"LonLonRanch"
+],
+[
+"Market ",
+"Market"
+],
+[
+"ToT ",
+"TempleOfTime"
+],
+[
+"HC ",
+"HyruleCastle"
+],
+[
+"OGC ",
+"GanonCastle"
+],
+[
+"Kak ",
+"KakarikoVillage"
+],
+[
+"Graveyard ",
+"Graveyard"
+],
+[
+"DMT ",
+"DeathMountainTrail"
+],
+[
+"DMC ",
+"DeathMountainCrater"
+],
+[
+"GC ",
+"GoronCity"
+],
+[
+"ZR ",
+"ZoraRiver"
+],
+[
+"ZD ",
+"ZoraDomain"
+],
+[
+"ZF ",
+"ZoraFountain"
+],
+[
+"LH ",
+"LakeHylia"
+],
+[
+"GV ",
+"GerudoValley"
+],
+[
+"GF ",
+"GerudoFortress"
+],
+[
+"Hideout ",
+"GerudoFortress"
+],
+[
+"Wasteland ",
+"HountedWasteland"
+],
+[
+"Colossus ",
+"DesertColossus"
+],
+[
+"Deku Tree ",
+"InsideTheDekuTree"
+],
+[
+"Dodongos Cavern ",
+"DodongoCavern"
+],
+[
+"Jabu Jabus Belly ",
+"InsideJabuJabuBelly"
+],
+[
+"Forest Temple ",
+"ForestTemple"
+],
+[
+"Fire Temple ",
+"FireTemple"
+],
+[
+"Water Temple ",
+"WaterTemple"
+],
+[
+"Shadow Temple ",
+"ShadowTemple"
+],
+[
+"Spirit Temple ",
+"SpiritTemple"
+],
+[
+"Bottom of the Well ",
+"BottomOfTheWell"
+],
+[
+"Ice Cavern ",
+"IceCavern"
+],
+[
+"Gerudo Training Ground ",
+"GerudoTrainingGround"
+],
+[
+"Ganons Castle ",
+"InsideGanonCastle"
+],
+[
+"Ganons Tower ",
+"InsideGanonCastle"
+]
+],
+"_BOSS_ZONE": {
+"Queen Gohma": "InsideTheDekuTree",
+"King Dodongo": "DodongoCavern",
+"Barinade": "InsideJabuJabuBelly",
+"Phantom Ganon": "ForestTemple",
+"Volvagia": "FireTemple",
+"Morpha": "WaterTemple",
+"Bongo Bongo": "ShadowTemple",
+"Twinrova": "SpiritTemple",
+"Links Pocket": "TempleOfTime",
+"Gift from Sages": "TempleOfTime"
+},
+"TRACKED_TYPES": [
+"Beehive",
+"Boss",
+"BossHeart",
+"Chest",
+"Collectable",
+"Crate",
+"Cutscene",
+"FlyingPot",
+"Freestanding",
+"GS Token",
+"GrottoScrub",
+"NPC",
+"Pot",
+"RupeeTower",
+"Scrub",
+"Shop",
+"SmallCrate",
+"Song"
+],
+"FOLDER_DUNGEON": {
+"InsideTheDekuTree": "Deku Tree",
+"DodongoCavern": "Dodongos Cavern",
+"InsideJabuJabuBelly": "Jabu Jabus Belly",
+"ForestTemple": "Forest Temple",
+"FireTemple": "Fire Temple",
+"WaterTemple": "Water Temple",
+"ShadowTemple": "Shadow Temple",
+"SpiritTemple": "Spirit Temple",
+"BottomOfTheWell": "Bottom of the Well",
+"IceCavern": "Ice Cavern",
+"GerudoTrainingGround": "Gerudo Training Ground",
+"InsideGanonCastle": "Ganons Castle"
+},
+"FOLDER_AP_DUNGEON": {
+"InsideTheDekuTree": "Deku Tree",
+"DodongoCavern": "Dodongos Cavern",
+"InsideJabuJabuBelly": "Jabu Jabus Belly",
+"ForestTemple": "Forest Temple",
+"FireTemple": "Fire Temple",
+"WaterTemple": "Water Temple",
+"ShadowTemple": "Shadow Temple",
+"SpiritTemple": "Spirit Temple",
+"BottomOfTheWell": "Bottom of the Well",
+"IceCavern": "Ice Cavern",
+"GerudoTrainingGround": "Gerudo Training Ground",
+"InsideGanonCastle": "Ganons Castle"
+},
+"ACTOR_ITEMS": {
+"TBox_Rupee_Green": "Rupee (1)",
+"TBox_Rupee_Blue": "Rupees (5)",
+"TBox_Rupee_Red": "Rupees (20)",
+"TBox_Rupee_Purple": "Rupees (50)",
+"TBox_Rupee_Gold": "Rupees (200)",
+"TBox_DekuNutBundle": "Deku Nuts (5)",
+"TBox_DekuSeedBundle": "Deku Seeds (30)",
+"Item_DekuStickBundle_Small": "Deku Stick (1)",
+"TBox_ArrowBundle_Small": "Arrows (5)",
+"TBox_ArrowBundle_Medium": "Arrows (10)",
+"TBox_ArrowBundle_Large": "Arrows (30)",
+"TBox_Shield_Deku": "Deku Shield",
+"TBox_Shield_Hylian": "Hylian Shield",
+"Item_Shield_Mirror": "Mirror Shield",
+"Item_Range_SlingShot": "Slingshot",
+"Item_Range_Bow": "Bow",
+"Item_Boomerang": "Boomerang",
+"Item_Hookshot": "Progressive Hookshot",
+"Item_Longshot": "Progressive Hookshot",
+"Item_Hammer": "Megaton Hammer",
+"Item_HeavyBoot": "Iron Boots",
+"Item_HoverBoot": "Hover Boots",
+"Item_Gauntlet_Silver": "Progressive Strength Upgrade",
+"Item_Gauntlet_Gold": "Progressive Strength Upgrade",
+"Item_GlassTruth": "Lens of Truth",
+"Item_Arrow_Ice": "Ice Arrows",
+"Item_Arrow_Fire": "Fire Arrows",
+"Item_Sword_Kokiri": "Kokiri Sword",
+"Item_BombBag_Small": "Bomb Bag",
+"Obj_Heart_Piece": "Piece of Heart",
+"Item_BombBundle_Small": "Bombs (5)",
+"Item_BombchuBundle_Small": "Bombchus (5)",
+"Item_BombchuBundle_Large": "Bombchus (10)",
+"Item_Token_Gold": "Gold Skulltula Token",
+"Item_Wallet_Medium": "Progressive Wallet",
+"Item_Wallet_Large": "Progressive Wallet",
+"Item_Scale_Silver": "Progressive Scale",
+"Item_Scale_Gold": "Progressive Scale",
+"Item_BombBag_Medium": "Bomb Bag",
+"Item_BombBag_Large": "Bomb Bag",
+"Item_Quiver_Medium": "Bow",
+"Item_Quiver_Large": "Bow",
+"Item_BulletBag_Medium": "Slingshot",
+"Item_BulletBag_Large": "Slingshot",
+"Item_StickBag_Medium": "Deku Stick Capacity",
+"Item_StickBag_Large": "Deku Stick Capacity",
+"Item_NutBag_Medium": "Deku Nut Capacity",
+"Item_NutBag_Large": "Deku Nut Capacity",
+"Item_Gauntlet_Goron": "Progressive Strength Upgrade",
+"Item_AgonyStone": "Stone of Agony",
+"Item_Bottle": "Bottle",
+"Item_Bottle_Milk": "Bottle with Milk",
+"Obj_Heart": "Recovery Heart",
+"Item_Stone_Forest": "Kokiri Emerald",
+"Item_Stone_Fire": "Goron Ruby",
+"Item_Stone_Water": "Zora Sapphire",
+"Item_Medal_Forest": "Forest Medallion",
+"Item_Medal_Fire": "Fire Medallion",
+"Item_Medal_Water": "Water Medallion",
+"Item_Medal_Shadow": "Shadow Medallion",
+"Item_Medal_Spirit": "Spirit Medallion",
+"Item_Medal_Light": "Light Medallion",
+"Obj_Heart_Container": "Heart Container",
+"Item_DinFire": "Dins Fire",
+"Item_FaroreWind": "Farores Wind",
+"Item_NayruLove": "Nayrus Love",
+"Item_FairyBless_MP": "Magic Meter",
+"Item_FairyBless_MPDouble": "Magic Meter",
+"Item_FairyBless_DefenseDouble": "Double Defense",
+"Item_Ocarina_Fairy": "Ocarina",
+"Item_Ocarina_Time": "Ocarina",
+"Item_ZeldaLetter": "Zeldas Letter",
+"Item_Arrow_Light": "Light Arrows",
+"Item_Bottle_Letter": "Rutos Letter",
+"Obj_Armor_Goron": "Goron Tunic",
+"Obj_Armor_Zora": "Zora Tunic",
+"Item_Sword_Biggoron": "Biggoron Sword",
+"Weapon_Sword_Master": "Master Sword",
+"Item_Rando_MasterSword": "Master Sword",
+"Item_Token_Gerudo": "Gerudo Membership Card",
+"Item_Melody_ZeldaLullaby": "Zeldas Lullaby",
+"Item_Melody_EponaSong": "Eponas Song",
+"Item_Melody_SariaSong": "Sarias Song",
+"Item_Melody_SunSong": "Suns Song",
+"Item_Melody_TimeSong": "Song of Time",
+"Item_Melody_StormSong": "Song of Storms",
+"Item_Melody_ForestMinuet": "Minuet of Forest",
+"Item_Melody_FireBolero": "Bolero of Fire",
+"Item_Melody_WaterSerenade": "Serenade of Water",
+"Item_Melody_SpiritRequiem": "Requiem of Spirit",
+"Item_Melody_ShadowNocturne": "Nocturne of Shadow",
+"Item_Melody_LightPrelude": "Prelude of Light",
+"Tbox_MagicJar_Large": "Remake: Magic Jar",
+"Item_ScrubBusinessSeed": "Remake: Scrub Seed"
+},
+"DUNGEON_ACTORS": {
+"Item_Dungeon_Map": "Map",
+"Item_Dungeon_Compass": "Compass",
+"Item_Dungeon_SmallKey": "Small Key",
+"Item_Dungeon_BossKey": "Boss Key"
+},
+"PROGRESSIVE": {
+"Progressive Hookshot": [
+"Item_Hookshot",
+"Item_Longshot"
+],
+"Progressive Strength Upgrade": [
+"Item_Gauntlet_Goron",
+"Item_Gauntlet_Silver",
+"Item_Gauntlet_Gold"
+],
+"Bomb Bag": [
+"Item_BombBag_Small",
+"Item_BombBag_Medium",
+"Item_BombBag_Large"
+],
+"Bow": [
+"Item_Range_Bow",
+"Item_Quiver_Medium",
+"Item_Quiver_Large"
+],
+"Slingshot": [
+"Item_Range_SlingShot",
+"Item_BulletBag_Medium",
+"Item_BulletBag_Large"
+],
+"Progressive Scale": [
+"Item_Scale_Silver",
+"Item_Scale_Gold"
+],
+"Progressive Wallet": [
+"Item_Wallet_Medium",
+"Item_Wallet_Large"
+],
+"Deku Stick Capacity": [
+"Item_StickBag_Medium",
+"Item_StickBag_Large"
+],
+"Deku Nut Capacity": [
+"Item_NutBag_Medium",
+"Item_NutBag_Large"
+],
+"Magic Meter": [
+"Item_FairyBless_MP",
+"Item_FairyBless_MPDouble"
+],
+"Ocarina": [
+"Item_Ocarina_Fairy",
+"Item_Ocarina_Time"
+]
+},
+"BASE_REQUIRED": [
+"Bomb Bag",
+"Bow",
+"Slingshot"
+],
+"STATIC_TIER_SOURCES": {
+"GC Darunias Joy": [
+"Progressive Strength Upgrade",
+0
+],
+"HC Great Fairy Reward": [
+"Magic Meter",
+0
+],
+"DMC Great Fairy Reward": [
+"Magic Meter",
+1
+]
+},
+"INERT_LINKS": [
+"DestinationAnchor",
+"StartPos",
+"MapIconOffsetAnchor",
+"AnchorAction",
+"FieldAndDungeonEntranceEventRequestActor"
+],
+"MECHANIC_PARAMS": [
+"IsIntendedForEventAppear",
+"DefeatedOrder",
+"ShootOrder",
+"TalkEventName"
+],
+"COLOSSUS_CHILD_PLATEAU_ROCKS": [
+12414690125675705208,
+15615314528351978483,
+16808421367294770117,
+17604351797179232812,
+18089518693918851857,
+2465861655194430312,
+352697202323389437
+],
+"KOKIRI_INACCESSIBLE_ROCKS": {
+"child": [
+12045642716728132811,
+13219695470225186387,
+16780156705177292663,
+4164292104786619976
+],
+"adult": [
+10656348214587939196,
+13164882936498639212,
+15388836867476865988,
+2657789777104100407,
+5675403228854574159,
+5853846732169153879,
+802407974539353270,
+8931631613049749371
+]
+},
+"BROKEN_SOURCES": [
+11354987278416404894,
+14131098108744088630,
+1454416379990914625,
+14951295602089760727,
+15851182856759542692,
+16274291912323313727,
+16293430382336788523,
+4199675919137048754,
+5803622411498968148,
+621843243819307036,
+6542764537258522428,
+8694345348366441423
+],
+"_MIDO_CHESTS": [
+"KF Midos Bottom Left Chest",
+"KF Midos Bottom Right Chest",
+"KF Midos Top Left Chest",
+"KF Midos Top Right Chest"
+],
+"KNOWN_CHEST_GROUPS": {
+"KokiriForest#10831981390482426294": [
+"KF Midos Bottom Left Chest",
+"KF Midos Bottom Right Chest",
+"KF Midos Top Left Chest",
+"KF Midos Top Right Chest"
+],
+"KokiriForest#4555665598794293658": [
+"KF Midos Bottom Left Chest",
+"KF Midos Bottom Right Chest",
+"KF Midos Top Left Chest",
+"KF Midos Top Right Chest"
+],
+"KokiriForest#9725242744547055868": [
+"KF Midos Bottom Left Chest",
+"KF Midos Bottom Right Chest",
+"KF Midos Top Left Chest",
+"KF Midos Top Right Chest"
+],
+"KokiriForest#12786193094758345086": [
+"KF Midos Bottom Left Chest",
+"KF Midos Bottom Right Chest",
+"KF Midos Top Left Chest",
+"KF Midos Top Right Chest"
+],
+"FireTemple#5634724236470386190": [
+"Fire Temple Near Boss Chest"
+],
+"ForestTemple#1171460703078800858": [
+"Forest Temple First Room Chest"
+]
+},
+"CHEST_RULE_EVENTS": {
+"HyruleField#2967378296224661060": "HF Fairy Memory Chest",
+"KakarikoVillage#free#13389209437182306002": "Kak Windmill Heart Piece",
+"KakarikoVillage#free#17926402522258180222": "Kak Impas House Heart Piece",
+"GoronCity#10944569637726152230": "GC Lower Ledge Chests",
+"GoronCity#9159710900681116662": "GC Lower Ledge Chests",
+"GoronCity#4402942101476009858": "GC Hammer Rock Chest",
+"GoronCity#14647422914070455120": "GC Maze Rocks",
+"GoronCity#1176975953041865014": "GC Maze Rocks",
+"GoronCity#3870071239709713434": "GC Silver Rock Chest",
+"HyruleField#17445672702269453589": "LLR Ruins Hookshot Chest"
+},
+"SAME_CHESTS": {
+"KokiriForest#4349272251343787229": "LostWood#17479747339356189279",
+"KakarikoVillage#13080955777249750889": "KakarikoVillage#11929552275106311978"
+},
+"LENS_GUARD": "Souls|Lens of Truth|Magic Meter",
+"BLAST_WALL": {
+"__regex__": "^Obj_.*Crack(Wall|Floor)"
+},
+"BLAST_WALL_RADIUS": 3.0,
+"BOMBS_GUARD": "Souls|Bomb Bag",
+"NEAR_GUARDS": [
+[
+{
+"__regex__": "^(Obj_SongOfTime(Block|Sign)|CheckAttentionActor_TimeBlock)"
+},
+10.0,
+"Souls|Ocarina|Song of Time"
+],
+[
+{
+"__regex__": "^Obj_(.*_)?HookShotTarget"
+},
+10.0,
+"Souls|Progressive Hookshot"
+],
+[
+{
+"__regex__": "^Obj_ScarecrowMarker"
+},
+10.0,
+"Souls|Progressive Hookshot|Ocarina"
+],
+[
+{
+"__regex__": "^Obj_.*GlassTruth"
+},
+8.0,
+"Souls|Lens of Truth|Magic Meter"
+],
+[
+{
+"__regex__": "^Obj_CandleStick_TimeExtinguish"
+},
+10.0,
+"Souls|Dins Fire|Magic Meter"
+],
+[
+{
+"__regex__": "^(Obj_.*Crack(Wall|Floor)|WallCrack_)"
+},
+6.0,
+"Souls|Bomb Bag"
+]
+]
+}

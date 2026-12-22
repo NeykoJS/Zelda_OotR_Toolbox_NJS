@@ -1,0 +1,115 @@
+{
+"CHESTS": {
+"__pairs__": [
+[
+10831981390482426294,
+"TBox_Rupee_Green"
+],
+[
+4555665598794293658,
+"TBox_Rupee_Blue"
+],
+[
+9725242744547055868,
+"TBox_Rupee_Blue"
+],
+[
+12786193094758345086,
+"TBox_Rupee_Blue"
+]
+]
+},
+"CATEGORIES": {
+"world_chests": "Ordinary rupee chests",
+"pots": "Pots and jars",
+"trees": "Reward trees",
+"bushes": "Bushes and grass",
+"crates": "Crates",
+"rocks": "Rocks and stones",
+"beehives": "Beehives",
+"quest_rewards": "Quest rewards",
+"npc_gifts": "NPC gifts",
+"songs": "Songs",
+"boss_rewards": "Bosses and dungeon rewards",
+"dungeon_items": "Keys, maps and compasses",
+"skulltulas": "Skulltulas and token rewards",
+"shops": "Shops",
+"scrubs": "Business Scrubs",
+"cows": "Cows",
+"fairies": "Fairies and Great Fairies",
+"loose_items": "Freestanding items",
+"enemies": "Enemy drops",
+"minigames": "Minigames and fishing",
+"trades": "Trades",
+"other_sources": "Other reward sources"
+},
+"SUPPORTED_CATEGORIES": [
+"beehives",
+"bushes",
+"crates",
+"enemies",
+"loose_items",
+"pots",
+"rocks",
+"scrubs",
+"trees",
+"world_chests"
+],
+"SAFE_CATEGORIES": [
+"bushes",
+"pots",
+"rocks",
+"world_chests"
+],
+"ENVIRONMENT": [
+"beehives",
+"bushes",
+"crates",
+"enemies",
+"pots",
+"rocks",
+"trees"
+],
+"NATIVE_POOL": [
+"Obj_Rupee_Green",
+"Obj_Rupee_Blue",
+"Obj_Rupee_Red",
+"Obj_Rupee_Purple",
+"Obj_Heart"
+],
+"SAFE_NATIVE": [
+"Animal_Insect",
+"Obj_ArrowBundle_Small",
+"Obj_Bomb",
+"Obj_DekuSeed",
+"Obj_DekuStick",
+"Obj_Fairy",
+"Obj_Heart",
+"Obj_MagicJar_Small",
+"Obj_Rupee_Blue",
+"Obj_Rupee_Gold",
+"Obj_Rupee_Green",
+"Obj_Rupee_Purple",
+"Obj_Rupee_Red"
+],
+"SAFE_CHESTS": [
+"TBox_Rupee_Blue",
+"TBox_Rupee_Gold",
+"TBox_Rupee_Green",
+"TBox_Rupee_Purple",
+"TBox_Rupee_Red"
+],
+"SAFE_SCRUBS": [
+"Item_Bottle_GreenPotion",
+"Item_Bottle_RedPotion",
+"Shop_ArrowBundle_01",
+"Shop_ArrowBundle_02",
+"Shop_BombBundle_01",
+"Shop_BombBundle_02",
+"Shop_BombchuBundle_01",
+"Shop_DekuNutBundle_01",
+"Shop_DekuSeedBundle_01",
+"Shop_DekuSeedBundle_02",
+"Shop_Heart_Bundle"
+]
+}

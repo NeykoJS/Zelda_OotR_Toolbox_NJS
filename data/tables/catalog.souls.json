@@ -1,0 +1,854 @@
+{
+"FAMILIES": [
+[
+"Stalfos",
+"Stalfos",
+[
+"Enemy_Stalfos"
+],
+null
+],
+[
+"Octorok",
+"Octorok",
+[
+"Enemy_Octorok"
+],
+null
+],
+[
+"BigOcto",
+"Gros Octorok",
+[
+"Enemy_MiddleBoss_BigOcto"
+],
+null
+],
+[
+"Wallmaster",
+"Main Mortelle",
+[
+"Enemy_Wallmaster"
+],
+null
+],
+[
+"Floormaster",
+"Main Mortelle au sol",
+[
+"Enemy_Floormaster"
+],
+null
+],
+[
+"Dodongo",
+"Dodongo",
+[
+"Enemy_Dodongo"
+],
+null
+],
+[
+"BabyDodongo",
+"Bébé Dodongo",
+[
+"Enemy_BabyDodongo"
+],
+null
+],
+[
+"Keese",
+"Keese",
+[
+"Enemy_Keese"
+],
+null
+],
+[
+"Tektite",
+"Araknon",
+[
+"Enemy_Tektite"
+],
+null
+],
+[
+"Peahat",
+"Pihat",
+[
+"Enemy_Peahat"
+],
+null
+],
+[
+"Lizalfos",
+"Lézalfos et Dinolfos",
+[
+"Enemy_Lizalfos",
+"Enemy_MiddleBoss_Lizalfos",
+"Enemy_Dinolfos"
+],
+null
+],
+[
+"GohmaLarva",
+"Larves de Gohma",
+[
+"Enemy_Gohma_Larva",
+"Enemy_Gohma_Egg"
+],
+null
+],
+[
+"Shabom",
+"Shabom",
+[
+"Enemy_Shabom"
+],
+null
+],
+[
+"BiriBari",
+"Biri et Bari",
+[
+"Enemy_Biri",
+"Enemy_Bari"
+],
+null
+],
+[
+"Tailpasaran",
+"Tailpasaran",
+[
+"Enemy_Tailpasaran"
+],
+null
+],
+[
+"TorchSlug",
+"Limace de feu",
+[
+"Enemy_TorchSlug"
+],
+null
+],
+[
+"Skulltula",
+"Skulltula",
+[
+"Enemy_Skulltula"
+],
+null
+],
+[
+"Skullwalltula",
+"Skullwalltula",
+[
+"Enemy_Skullwalltula"
+],
+null
+],
+[
+"Moblin",
+"Moblin",
+[
+"Enemy_Moblin"
+],
+null
+],
+[
+"Armos",
+"Armos",
+[
+"Enemy_Amos"
+],
+null
+],
+[
+"Beamos",
+"Beamos",
+[
+"Enemy_Beamos"
+],
+null
+],
+[
+"DekuBaba",
+"Baba Mojo",
+[
+"Enemy_Dekubaba"
+],
+null
+],
+[
+"DekuScrub",
+"Peste Mojo",
+[
+"Enemy_Scrub_Deku",
+"Enemy_Scrub_Mad"
+],
+null
+],
+[
+"Bubble",
+"Bubble",
+[
+"Enemy_Bubble"
+],
+null
+],
+[
+"ReDead",
+"ReDead et Gibdo",
+[
+"Enemy_ReDead",
+"Enemy_Gibdo"
+],
+null
+],
+[
+"DeadHand",
+"Main Morte",
+[
+"Enemy_DeadHand"
+],
+null
+],
+[
+"FlareDancer",
+"Danse-Flamme",
+[
+"Enemy_MiddleBoss_FlareDancer"
+],
+null
+],
+[
+"ShellBlade",
+"Coquillame",
+[
+"Enemy_ShellBlade"
+],
+null
+],
+[
+"LikeLike",
+"Like Like",
+[
+"Enemy_LikeLike"
+],
+null
+],
+[
+"Spike",
+"Hérisson",
+[
+"Enemy_Spike"
+],
+null
+],
+[
+"Anubis",
+"Anubis",
+[
+"Enemy_Anubis"
+],
+null
+],
+[
+"IronKnuckle",
+"Hache-Viande",
+[
+"Enemy_IronKnuckle"
+],
+null
+],
+[
+"FlyingPot",
+"Jarre volante",
+[
+"Enemy_FlyingPot"
+],
+null
+],
+[
+"Freezard",
+"Freezard",
+[
+"Enemy_Freezard"
+],
+null
+],
+[
+"Stinger",
+"Raie",
+[
+"Enemy_Stinger"
+],
+null
+],
+[
+"Wolfos",
+"Wolfos",
+[
+"Enemy_Wolfos"
+],
+null
+],
+[
+"Guay",
+"Guay",
+[
+"Enemy_Guay",
+"Enemy_FlockGuayManager"
+],
+null
+],
+[
+"JabuTentacle",
+"Tentacules de Jabu",
+[
+"Enemy_Tentacle"
+],
+null
+],
+[
+"DarkLink",
+"Link Noir",
+[
+"Enemy_MiddleBoss_DarkLink"
+],
+null
+],
+[
+"Gohma",
+"Reine Gohma",
+[
+"Enemy_DungeonBoss_Gohma"
+],
+"Queen Gohma Boss Room"
+],
+[
+"KingDodongo",
+"King Dodongo",
+[
+"Enemy_DungeonBoss_Dodongo"
+],
+"King Dodongo Boss Room"
+],
+[
+"Barinade",
+"Barinade",
+[
+"Enemy_DungeonBoss_Barinade"
+],
+"Barinade Boss Room"
+],
+[
+"PhantomGanon",
+"Ganon Spectral",
+[
+"Enemy_DungeonBoss_PhantomGanon"
+],
+"Phantom Ganon Boss Room"
+],
+[
+"Volvagia",
+"Volvagia",
+[
+"Enemy_DungeonBoss_Volvagia"
+],
+"Volvagia Boss Room"
+],
+[
+"Morpha",
+"Morpha",
+[
+"Enemy_DungeonBoss_Morpha"
+],
+"Morpha Boss Room"
+],
+[
+"BongoBongo",
+"Bongo Bongo",
+[
+"Enemy_DungeonBoss_BongoBongo"
+],
+"Bongo Bongo Boss Room"
+],
+[
+"Twinrova",
+"Twinrova",
+[
+"Enemy_DungeonBoss_Twinrova",
+"Enemy_DungeonBoss_Kotake",
+"Enemy_DungeonBoss_Koume",
+"Enemy_KotakeKoumeBattleManager"
+],
+"Twinrova Boss Room"
+]
+],
+"BY_ID": {
+"Stalfos": [
+"Stalfos",
+[
+"Enemy_Stalfos"
+],
+null
+],
+"Octorok": [
+"Octorok",
+[
+"Enemy_Octorok"
+],
+null
+],
+"BigOcto": [
+"Gros Octorok",
+[
+"Enemy_MiddleBoss_BigOcto"
+],
+null
+],
+"Wallmaster": [
+"Main Mortelle",
+[
+"Enemy_Wallmaster"
+],
+null
+],
+"Floormaster": [
+"Main Mortelle au sol",
+[
+"Enemy_Floormaster"
+],
+null
+],
+"Dodongo": [
+"Dodongo",
+[
+"Enemy_Dodongo"
+],
+null
+],
+"BabyDodongo": [
+"Bébé Dodongo",
+[
+"Enemy_BabyDodongo"
+],
+null
+],
+"Keese": [
+"Keese",
+[
+"Enemy_Keese"
+],
+null
+],
+"Tektite": [
+"Araknon",
+[
+"Enemy_Tektite"
+],
+null
+],
+"Peahat": [
+"Pihat",
+[
+"Enemy_Peahat"
+],
+null
+],
+"Lizalfos": [
+"Lézalfos et Dinolfos",
+[
+"Enemy_Lizalfos",
+"Enemy_MiddleBoss_Lizalfos",
+"Enemy_Dinolfos"
+],
+null
+],
+"GohmaLarva": [
+"Larves de Gohma",
+[
+"Enemy_Gohma_Larva",
+"Enemy_Gohma_Egg"
+],
+null
+],
+"Shabom": [
+"Shabom",
+[
+"Enemy_Shabom"
+],
+null
+],
+"BiriBari": [
+"Biri et Bari",
+[
+"Enemy_Biri",
+"Enemy_Bari"
+],
+null
+],
+"Tailpasaran": [
+"Tailpasaran",
+[
+"Enemy_Tailpasaran"
+],
+null
+],
+"TorchSlug": [
+"Limace de feu",
+[
+"Enemy_TorchSlug"
+],
+null
+],
+"Skulltula": [
+"Skulltula",
+[
+"Enemy_Skulltula"
+],
+null
+],
+"Skullwalltula": [
+"Skullwalltula",
+[
+"Enemy_Skullwalltula"
+],
+null
+],
+"Moblin": [
+"Moblin",
+[
+"Enemy_Moblin"
+],
+null
+],
+"Armos": [
+"Armos",
+[
+"Enemy_Amos"
+],
+null
+],
+"Beamos": [
+"Beamos",
+[
+"Enemy_Beamos"
+],
+null
+],
+"DekuBaba": [
+"Baba Mojo",
+[
+"Enemy_Dekubaba"
+],
+null
+],
+"DekuScrub": [
+"Peste Mojo",
+[
+"Enemy_Scrub_Deku",
+"Enemy_Scrub_Mad"
+],
+null
+],
+"Bubble": [
+"Bubble",
+[
+"Enemy_Bubble"
+],
+null
+],
+"ReDead": [
+"ReDead et Gibdo",
+[
+"Enemy_ReDead",
+"Enemy_Gibdo"
+],
+null
+],
+"DeadHand": [
+"Main Morte",
+[
+"Enemy_DeadHand"
+],
+null
+],
+"FlareDancer": [
+"Danse-Flamme",
+[
+"Enemy_MiddleBoss_FlareDancer"
+],
+null
+],
+"ShellBlade": [
+"Coquillame",
+[
+"Enemy_ShellBlade"
+],
+null
+],
+"LikeLike": [
+"Like Like",
+[
+"Enemy_LikeLike"
+],
+null
+],
+"Spike": [
+"Hérisson",
+[
+"Enemy_Spike"
+],
+null
+],
+"Anubis": [
+"Anubis",
+[
+"Enemy_Anubis"
+],
+null
+],
+"IronKnuckle": [
+"Hache-Viande",
+[
+"Enemy_IronKnuckle"
+],
+null
+],
+"FlyingPot": [
+"Jarre volante",
+[
+"Enemy_FlyingPot"
+],
+null
+],
+"Freezard": [
+"Freezard",
+[
+"Enemy_Freezard"
+],
+null
+],
+"Stinger": [
+"Raie",
+[
+"Enemy_Stinger"
+],
+null
+],
+"Wolfos": [
+"Wolfos",
+[
+"Enemy_Wolfos"
+],
+null
+],
+"Guay": [
+"Guay",
+[
+"Enemy_Guay",
+"Enemy_FlockGuayManager"
+],
+null
+],
+"JabuTentacle": [
+"Tentacules de Jabu",
+[
+"Enemy_Tentacle"
+],
+null
+],
+"DarkLink": [
+"Link Noir",
+[
+"Enemy_MiddleBoss_DarkLink"
+],
+null
+],
+"Gohma": [
+"Reine Gohma",
+[
+"Enemy_DungeonBoss_Gohma"
+],
+"Queen Gohma Boss Room"
+],
+"KingDodongo": [
+"King Dodongo",
+[
+"Enemy_DungeonBoss_Dodongo"
+],
+"King Dodongo Boss Room"
+],
+"Barinade": [
+"Barinade",
+[
+"Enemy_DungeonBoss_Barinade"
+],
+"Barinade Boss Room"
+],
+"PhantomGanon": [
+"Ganon Spectral",
+[
+"Enemy_DungeonBoss_PhantomGanon"
+],
+"Phantom Ganon Boss Room"
+],
+"Volvagia": [
+"Volvagia",
+[
+"Enemy_DungeonBoss_Volvagia"
+],
+"Volvagia Boss Room"
+],
+"Morpha": [
+"Morpha",
+[
+"Enemy_DungeonBoss_Morpha"
+],
+"Morpha Boss Room"
+],
+"BongoBongo": [
+"Bongo Bongo",
+[
+"Enemy_DungeonBoss_BongoBongo"
+],
+"Bongo Bongo Boss Room"
+],
+"Twinrova": [
+"Twinrova",
+[
+"Enemy_DungeonBoss_Twinrova",
+"Enemy_DungeonBoss_Kotake",
+"Enemy_DungeonBoss_Koume",
+"Enemy_KotakeKoumeBattleManager"
+],
+"Twinrova Boss Room"
+]
+},
+"EXCLUDED_MARKERS": [
+"_Dictionary",
+"Haribote",
+"ClimaxOnly",
+"GhostPicturePerformer",
+"Skulltula_Gold",
+"Scrub_Business",
+"Scrub_ForestStage",
+"IronKnuckle_Nabooru",
+"SkullKid",
+"Poe",
+"Stalchild",
+"Leever",
+"GerudoThief",
+"Ganon",
+"CrazyFloorTile",
+"TrickyDoor"
+],
+"EXCLUDED_FOLDERS": [
+"DreamWorld",
+"GanonCastle"
+],
+"REGION_LABELS": {
+"InsideTheDekuTree": "Arbre Mojo",
+"DodongoCavern": "Caverne Dodongo",
+"InsideJabuJabuBelly": "Jabu-Jabu",
+"ForestTemple": "Temple de la Forêt",
+"FireTemple": "Temple du Feu",
+"WaterTemple": "Temple de l’Eau",
+"ShadowTemple": "Temple de l’Ombre",
+"SpiritTemple": "Temple de l’Esprit",
+"BottomOfTheWell": "Puits",
+"IceCavern": "Caverne Polaire",
+"GerudoTrainingGround": "Gymnase Gerudo",
+"InsideGanonCastle": "Château de Ganon",
+"KokiriForest": "Forêt Kokiri",
+"LostWood": "Bois Perdus",
+"SacredForestMeadow": "Bosquet sacré",
+"HyruleField": "Plaine d’Hyrule",
+"Market": "Bourg",
+"HyruleCastle": "Château d’Hyrule",
+"Graveyard": "Cimetière",
+"DeathMountainTrail": "Mont du Péril",
+"DeathMountainCrater": "Cratère",
+"ZoraRiver": "Rivière Zora",
+"ZoraFountain": "Fontaine Zora",
+"GerudoValley": "Vallée Gerudo",
+"GerudoFortress": "Forteresse Gerudo",
+"HountedWasteland": "Désert hanté",
+"DesertColossus": "Colosse",
+"LakeHylia": "Lac Hylia",
+"KakarikoVillage": "Cocorico",
+"GoronCity": "Village Goron",
+"ZoraDomain": "Domaine Zora"
+},
+"LOCATION_KEYWORDS": {
+"Wolfos": "Wolfos",
+"Redead": "ReDead",
+"Moblin": "Moblin",
+"Octorok": "Octorok",
+"Tektite": "Tektite",
+"Deku Baba": "DekuBaba",
+"Dodongo": "Dodongo",
+"Peahat": "Peahat",
+"Target in Woods": "DekuScrub"
+},
+"FLAG_PREFIX": "IsGet.",
+"EXCLUDED_EXCEPTIONS": [
+"Enemy_DungeonBoss_PhantomGanon"
+],
+"MAX_ACTOR_NAME": 25,
+"REGION_CODES": {
+"BottomOfTheWell": "Well",
+"DeathMountainCrater": "DMCrater",
+"DeathMountainTrail": "DMTrail",
+"DesertColossus": "Colossus",
+"GerudoFortress": "GFortress",
+"GerudoTrainingGround": "GTG",
+"InsideGanonCastle": "GanonCastle",
+"InsideJabuJabuBelly": "JabuJabu",
+"InsideTheDekuTree": "DekuTree",
+"SacredForestMeadow": "SFMeadow",
+"KakarikoVillage": "Kakariko",
+"HountedWasteland": "Wasteland"
+},
+"ENGLISH_FAMILIES": {
+"BigOcto": "Big Octo",
+"Wallmaster": "Wallmaster",
+"Floormaster": "Floormaster",
+"BabyDodongo": "Baby Dodongo",
+"Lizalfos": "Lizalfos and Dinolfos",
+"GohmaLarva": "Gohma Larva",
+"BiriBari": "Biri and Bari",
+"TorchSlug": "Torch Slug",
+"DekuBaba": "Deku Baba",
+"DekuScrub": "Deku Scrub",
+"ReDead": "ReDead and Gibdo",
+"DeadHand": "Dead Hand",
+"FlareDancer": "Flare Dancer",
+"ShellBlade": "Shell Blade",
+"LikeLike": "Like Like",
+"IronKnuckle": "Iron Knuckle",
+"FlyingPot": "Flying Pot",
+"JabuTentacle": "Jabu-Jabu Tentacles",
+"DarkLink": "Dark Link",
+"Gohma": "Queen Gohma",
+"KingDodongo": "King Dodongo",
+"PhantomGanon": "Phantom Ganon",
+"BongoBongo": "Bongo Bongo"
+},
+"ENGLISH_REGIONS": {
+"InsideTheDekuTree": "Deku Tree",
+"DodongoCavern": "Dodongo's Cavern",
+"InsideJabuJabuBelly": "Jabu-Jabu's Belly",
+"BottomOfTheWell": "Bottom of the Well",
+"InsideGanonCastle": "Ganon's Castle",
+"LostWood": "Lost Woods",
+"HountedWasteland": "Haunted Wasteland",
+"Market": "Market",
+"ZoraRiver": "Zora's River",
+"ZoraFountain": "Zora's Fountain",
+"ZoraDomain": "Zora's Domain"
+}
+}

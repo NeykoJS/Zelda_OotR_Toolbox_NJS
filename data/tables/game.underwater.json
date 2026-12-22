@@ -1,0 +1,12 @@
+{
+"WATER_NAME": {
+"__regex__": "WaterPlane"
+},
+"MIN_DEPTH": 0.3,
+"MAX_DEPTH": 40.0,
+"RIVER_FLAG": "IsInZoraRiver",
+"DEEP_SOURCES": [
+"crates"
+],
+"DEEP_DEPTH": 2.0
+}

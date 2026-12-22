@@ -1,0 +1,90 @@
+//! Where the application keeps its files: next to the executable (portable).
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+static APP_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Folder of the executable (or `OOT_TOOLBOX_DIR` for tests).
+pub fn app_dir() -> PathBuf {
+    APP_DIR.get_or_init(|| {
+        if let Ok(dir) = std::env::var("OOT_TOOLBOX_DIR") { return PathBuf::from(dir); }
+        std::env::current_exe().ok().and_then(|p| std::fs::canonicalize(p).ok())
+            .and_then(|p| p.parent().map(strip_unc)).unwrap_or_else(|| PathBuf::from("."))
+    }).clone()
+}
+
+/// `\\?\C:\x` -> `C:\x` (canonicalize on Windows returns verbatim paths).
+pub fn strip_unc(p: &Path) -> PathBuf {
+    let s = p.to_string_lossy();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") { return PathBuf::from(format!(r"\\{rest}")); }
+    if let Some(rest) = s.strip_prefix(r"\\?\") { return PathBuf::from(rest); }
+    p.to_path_buf()
+}
+
+/// Like Python's `Path.resolve()`: absolute, symlinks resolved when the path exists.
+pub fn resolve(p: &Path) -> PathBuf {
+    match std::fs::canonicalize(p) {
+        Ok(c) => strip_unc(&c),
+        Err(_) => {
+            // resolve the longest existing prefix
+            let abs = absolute(p);
+            let mut existing = abs.clone();
+            let mut tail = Vec::new();
+            while !existing.exists() {
+                match (existing.file_name(), existing.parent()) {
+                    (Some(n), Some(parent)) => { tail.push(n.to_os_string()); existing = parent.to_path_buf(); }
+                    _ => return abs,
+                }
+            }
+            let mut base = std::fs::canonicalize(&existing).map(|c| strip_unc(&c)).unwrap_or(existing);
+            for n in tail.iter().rev() { base.push(n); }
+            base
+        }
+    }
+}
+
+/// `os.path.abspath`: absolute and normalized, without touching the disk.
+pub fn absolute(p: &Path) -> PathBuf {
+    let joined = if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().unwrap_or_default().join(p) };
+    normalize(&joined)
+}
+
+pub fn normalize(p: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::ParentDir => { out.pop(); }
+            Component::CurDir => {}
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+pub fn data_dir() -> PathBuf { app_dir().join("data") }
+pub fn state_dir() -> PathBuf { data_dir().join("app") }
+pub fn seeds_dir() -> PathBuf { data_dir().join("seeds") }
+pub fn error_log() -> PathBuf { data_dir().join("last-error.log") }
+
+pub fn write_error_log(trace: &str) {
+    let path = error_log();
+    let _ = std::fs::create_dir_all(path.parent().unwrap());
+    let stamp = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S");
+    let _ = std::fs::write(path, format!("{stamp} - version {VERSION}\n\n{trace}"));
+}
+
+/// Case-insensitive path equality like `os.path.normcase(abspath(a)) == ...` on Windows.
+pub fn same_path(a: &Path, b: &Path) -> bool {
+    let (a, b) = (absolute(a), absolute(b));
+    if cfg!(windows) { a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase() } else { a == b }
+}
+
+pub fn now_iso_utc() -> String {
+    // Python: datetime.now(timezone.utc).isoformat() -> 2026-12-16T20:44:08.123456+00:00
+    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.6f+00:00").to_string()
+}
+
+pub fn casefold(s: &str) -> String { s.to_lowercase().replace('ß', "ss") }

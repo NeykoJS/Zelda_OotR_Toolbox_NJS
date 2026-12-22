@@ -1,0 +1,30 @@
+{
+"FOLDER_DUNGEON": {
+"InsideTheDekuTree": "Deku Tree",
+"DodongoCavern": "Dodongos Cavern",
+"InsideJabuJabuBelly": "Jabu Jabus Belly",
+"ForestTemple": "Forest Temple",
+"FireTemple": "Fire Temple",
+"WaterTemple": "Water Temple",
+"ShadowTemple": "Shadow Temple",
+"SpiritTemple": "Spirit Temple",
+"BottomOfTheWell": "Bottom of the Well",
+"IceCavern": "Ice Cavern",
+"GerudoTrainingGround": "Gerudo Training Ground",
+"InsideGanonCastle": "Ganons Castle"
+},
+"FOLDER_AP_DUNGEON": {
+"InsideTheDekuTree": "Deku Tree",
+"DodongoCavern": "Dodongos Cavern",
+"InsideJabuJabuBelly": "Jabu Jabus Belly",
+"ForestTemple": "Forest Temple",
+"FireTemple": "Fire Temple",
+"WaterTemple": "Water Temple",
+"ShadowTemple": "Shadow Temple",
+"SpiritTemple": "Spirit Temple",
+"BottomOfTheWell": "Bottom of the Well",
+"IceCavern": "Ice Cavern",
+"GerudoTrainingGround": "Gerudo Training Ground",
+"InsideGanonCastle": "Ganons Castle"
+}
+}

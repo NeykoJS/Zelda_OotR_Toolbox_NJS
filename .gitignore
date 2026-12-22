@@ -1,0 +1,19 @@
+/target
+/data/app/
+/data/seeds/
+/Parties/
+/Archipelago games/
+/GAME/
+/Longshot/
+# Jamais de fichier du jeu, de clé ni de seed dans le dépôt
+*.nup
+*.nx
+*.nsp
+*.xci
+*.keys
+*.bfres*
+*.aprmk
+*.archipelago
+*.exe
+*.zip
+!assets/apworld_vendor.zip

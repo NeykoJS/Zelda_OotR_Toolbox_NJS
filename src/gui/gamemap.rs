@@ -1,0 +1,396 @@
+//! The Tracker's map: the game's own pause-menu picture of Link's map, the checks at their real
+//! places (atlas_model.py), Link live with his facing, the next advised check and what blocks the
+//! others. Never what a location holds.
+use super::app::App;
+use super::style as st;
+use super::tracker::{CheckRow, View};
+use crate::tracker::map_index as mi;
+use egui::{Align2, Color32, Pos2, Rect, Shape, Stroke, Vec2};
+use serde_json::Value;
+use std::collections::HashMap;
+
+/// A check placed on the shown map.
+#[derive(Clone)]
+pub struct Point { pub row: CheckRow, pub x: f64, pub y: f64, pub z: f64, pub floor: &'static str, pub shop: Option<String>,
+    /// Where the game has it, when it is drawn at its door.
+    pub real: Option<(f64, f64)> }
+
+impl Point {
+    /// Metres from Link, to the closer of the door and the real spot.
+    pub fn distance(&self, link: &[f64; 3]) -> f64 {
+        let d = |x: f64, z: f64| ((x - link[0]).powi(2) + (z - link[2]).powi(2)).sqrt();
+        self.real.map(|r| d(r.0, r.1)).unwrap_or(f64::INFINITY).min(d(self.x, self.z))
+    }
+}
+
+/// Is a check of `zone` shown when `here` is the zone on screen? (The Temple of Time is in town.)
+pub fn on_map(here: &str, zone: &str) -> bool { here == zone || crate::tracker::places::picture_zone(zone) == here }
+
+pub struct Model {
+    pub key: String,
+    pub layout: Option<Value>,
+    pub picture: Option<(String, Option<String>)>,
+    pub frame: Option<[f64; 4]>,
+    pub points: Vec<Point>,
+    pub markers: Vec<Value>,
+    pub floors: Vec<String>,
+    pub floor: Option<String>,
+    pub link: Option<[f64; 3]>,
+    pub link_other_floor: bool,
+}
+
+fn known_key(index: &Value, key: &str) -> bool {
+    index["layouts"].get(key).is_some() || index["maps"].get(key).is_some()
+}
+
+/// The map to show: the picked zone's (for Link's age), else Link's own.
+pub fn shown_key(app: &App, v: &View, index: &Value) -> Option<String> {
+    let link_key = v.banc.as_ref().map(|b| {
+        if known_key(index, b) { return b.clone(); }
+        let (base, age, _) = mi::split_banc(b);
+        let plain = mi::map_key(&format!("{base}{}", age.map(|a| if a == "child" { "_Child" } else { "_Adult" }).unwrap_or("")));
+        if known_key(index, &plain) { plain } else { b.clone() }
+    });
+    if let Some(zone) = app.tracker_page.zone_pick.as_deref().map(crate::tracker::places::picture_zone) {
+        let folder_of = |k: &str| index["maps"].get(k).and_then(|f| f.as_str()).map(String::from).unwrap_or_else(|| mi::split_banc(k).0);
+        if let Some(k) = &link_key { if &folder_of(k) == zone && index["layouts"].get(k).is_some() { return Some(k.clone()); } }
+        let mut keys: Vec<String> = index["layouts"].as_object()?.keys().filter(|k| &folder_of(k) == zone && mi::split_banc(k).2.is_empty()).cloned().collect();
+        keys.sort();
+        let age = match v.age { Some("adult") => "_Adult", _ => "_Child" };
+        return keys.iter().find(|k| k.ends_with(age)).or(keys.first()).cloned();
+    }
+    link_key.filter(|k| index["layouts"].get(k).is_some())
+}
+
+pub fn build(app: &App, v: &View, index: &Value, key: &str) -> Model {
+    let layout = index["layouts"].get(key).cloned();
+    let folder = index["maps"].get(key).and_then(|f| f.as_str()).map(String::from).unwrap_or_else(|| mi::split_banc(key).0);
+    let rows: HashMap<&str, &CheckRow> = v.rows.iter().map(|r| (r.id.as_str(), r)).collect();
+    let mut points = vec![];
+    let mut placed = std::collections::HashSet::new();
+    let mut anywhere = std::collections::HashSet::new();
+    for (gid, spots) in v.places.iter().flat_map(|p| p.iter()) {
+        anywhere.insert(gid.as_str());
+        let Some(row) = rows.get(gid.as_str()) else { continue };
+        for p in spots.iter().filter(|p| p.map == key) {
+            placed.insert(gid.as_str());
+            points.push(Point { row: (*row).clone(), x: p.x, y: p.y, z: p.z, floor: "same", shop: None, real: p.real });
+        }
+    }
+    points.sort_by(|a, b| a.row.id.cmp(&b.row.id));
+    let here = v.banc.as_deref() == Some(key) || v.banc.as_ref().map(|b| { let (bb, ba, _) = mi::split_banc(b); let (kb, ka, _) = mi::split_banc(key); bb == kb && ba == ka }).unwrap_or(false);
+    let link = if here { v.pos.map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]) } else { None };
+    let mut floors: Vec<String> = vec![];
+    let mut floor = None;
+    let mut link_other_floor = false;
+    if let Some(l) = &layout {
+        let mut fl: Vec<&Value> = l["floors"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
+        fl.sort_by(|a, b| a["y"].as_f64().unwrap_or(0.0).total_cmp(&b["y"].as_f64().unwrap_or(0.0)));
+        floors = fl.iter().filter_map(|f| f["label"].as_str().map(String::from)).collect();
+        if !floors.is_empty() {
+            let picked = app.tracker_page.floor.as_ref().filter(|(k, f)| k == key && floors.contains(f)).map(|(_, f)| f.clone());
+            let shown = picked.or_else(|| mi::floor_at(l, link.map(|p| p[1]))).unwrap_or_else(|| floors[0].clone());
+            let (low, high) = mi::floor_range(l, &shown);
+            for p in &mut points { p.floor = if low <= p.y && p.y < high { "same" } else if p.y >= high { "above" } else { "below" }; }
+            if let Some(lk) = link { link_other_floor = !(low <= lk[1] && lk[1] < high); }
+            floor = Some(shown);
+        }
+    }
+    let markers: Vec<Value> = layout.as_ref().and_then(|l| l["markers"].as_array()).map(|a| a.iter()
+        .filter(|m| floors.is_empty() || m["floor"].as_str() == floor.as_deref()).cloned().collect()).unwrap_or_default();
+    let frame = layout.as_ref().map(mi::frame);
+    // Checks sold or won at a shop of the map, in a ring around its marker.
+    let spacing = frame.map(|f| (f[3] - f[1]) * 0.018).unwrap_or(2.5);
+    let unplaced: Vec<&CheckRow> = v.rows.iter().filter(|r| on_map(&folder, &r.zone) && !placed.contains(r.id.as_str()) && !anywhere.contains(r.id.as_str())).collect();
+    let mut taken = std::collections::HashSet::new();
+    for m in &markers {
+        let Some(prefix) = m["shop"].as_str() else { continue };
+        let here: Vec<&&CheckRow> = unplaced.iter().filter(|u| !taken.contains(u.id.as_str()) && (u.en == prefix || u.en.starts_with(&format!("{prefix} ")))).collect();
+        let n = here.len();
+        for (i, u) in here.iter().enumerate() {
+            let a = std::f64::consts::TAU * i as f64 / n.max(1) as f64 - std::f64::consts::FRAC_PI_2;
+            let r = if n > 1 { spacing * (1.0 + 0.35 * (n.saturating_sub(6)) as f64 / 2.0) } else { 0.0 };
+            points.push(Point { row: (**u).clone(), x: m["x"].as_f64().unwrap_or(0.0) + r * a.cos(), y: m["y"].as_f64().unwrap_or(0.0),
+                z: m["z"].as_f64().unwrap_or(0.0) + r * a.sin(), floor: "same", shop: m["label"].as_str().map(String::from), real: None });
+            taken.insert(u.id.as_str());
+        }
+    }
+    spread(&mut points, spacing);
+    let picture = layout.as_ref().and_then(|l| {
+        if let Some(f) = &floor {
+            l["floors"].as_array()?.iter().find(|x| x["label"].as_str() == Some(f.as_str())).and_then(|x| x["picture"].as_str().map(|p| (p.to_string(), x["back"].as_str().map(String::from))))
+        } else { l["picture"].as_str().map(|p| (p.to_string(), None)) }
+    });
+    Model { key: key.to_string(), layout, picture, frame, points, markers, floors, floor, link, link_other_floor }
+}
+
+/// Checks at one spot (the five rewards of the Skulltula house, a shop's shelf): in a small ring
+/// around it, so that each can be seen and clicked.
+fn spread(points: &mut [Point], spacing: f64) {
+    let mut taken = vec![false; points.len()];
+    for i in 0..points.len() {
+        if taken[i] || points[i].shop.is_some() { continue; }
+        let (x, z, f) = (points[i].x, points[i].z, points[i].floor);
+        let same: Vec<usize> = (i..points.len()).filter(|&j| !taken[j] && points[j].shop.is_none() && points[j].floor == f && (points[j].x - x).hypot(points[j].z - z) < spacing * 0.35).collect();
+        for &j in &same { taken[j] = true; }
+        if same.len() < 2 { continue; }
+        let r = spacing * (0.65f64).max(0.18 * same.len() as f64);
+        for (n, &j) in same.iter().enumerate() {
+            let a = std::f64::consts::TAU * n as f64 / same.len() as f64 - std::f64::consts::FRAC_PI_2;
+            points[j].x = x + r * a.cos();
+            points[j].z = z + r * a.sin();
+        }
+    }
+}
+
+/// The nearest open check to Link on this map (same floor first), with its distance in metres.
+pub fn nearest(model: &Model) -> Option<(&Point, f64)> {
+    let link = model.link?;
+    model.points.iter().filter(|p| p.row.state == "available" && p.floor == "same")
+        .map(|p| (p, p.distance(&link)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+fn texture(app: &mut App, ctx: &egui::Context, path: &std::path::Path) -> Option<egui::TextureHandle> {
+    if let Some(t) = app.ext.map_textures.get(path) { return Some(t.clone()); }
+    let img = image::open(path).ok()?.to_rgba8();
+    let ci = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
+    let t = ctx.load_texture(path.to_string_lossy(), ci, egui::TextureOptions::LINEAR);
+    app.ext.map_textures.insert(path.to_path_buf(), t.clone());
+    Some(t)
+}
+
+#[derive(Clone, Default)]
+pub struct Cam { pub pan: Vec2, pub zoom: f32, pub key: String }
+
+/// Draw the game map in `full` (the window, or the detached map). `progress` 0..1 is the fade-in.
+#[allow(clippy::too_many_arguments)]
+pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, model: &Model, progress: f32, area_right: f32, main: bool) {
+    let ctx = ui.ctx().clone();
+    let painter = ui.painter_at(full);
+    let t = ui.input(|i| i.time) as f32;
+    let a = progress.clamp(0.0, 1.0);
+    let id = egui::Id::new(("gamemap-cam", main));
+    let mut cam: Cam = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
+    if cam.key != model.key { cam = Cam { key: model.key.clone(), ..Default::default() }; }
+    let Some(frame) = model.frame else { return };
+    let (fw, fh) = (frame[2] - frame[0], frame[3] - frame[1]);
+    let user_zoom = if cam.zoom > 0.0 { cam.zoom } else { 1.0 };
+    let s = (full.height() as f64 * 1.05 / fh) as f32 * user_zoom * (0.85 + 0.15 * a);
+    let centre_w = model.link.map(|l| (l[0], l[2])).unwrap_or(((frame[0] + frame[2]) / 2.0, (frame[1] + frame[3]) / 2.0));
+    // The camera stays on Link with no delay; it only glides over a big jump (warp, door).
+    let cid = egui::Id::new(("gm-centre", main, &model.key));
+    let target = (centre_w.0 as f32, centre_w.1 as f32);
+    let prev: (f32, f32) = ctx.data(|d| d.get_temp(cid)).unwrap_or(target);
+    let jump = ((target.0 - prev.0).powi(2) + (target.1 - prev.1).powi(2)).sqrt();
+    let (cx, cz) = if jump * s > 120.0 {
+        let k = (ui.input(|i| i.stable_dt) / 0.12).clamp(0.0, 1.0);
+        ctx.request_repaint();
+        (prev.0 + (target.0 - prev.0) * k, prev.1 + (target.1 - prev.1) * k)
+    } else { target };
+    ctx.data_mut(|d| d.insert_temp(cid, (cx, cz)));
+    let goal = Pos2::new(full.left() + (area_right - full.left()) / 2.0, full.top() + full.height() * if main { 0.54 } else { 0.5 }) + cam.pan;
+    let to_screen = |x: f64, z: f64| -> Pos2 { goal + Vec2::new((x as f32 - cx) * s, (z as f32 - cz) * s) };
+    // The picture.
+    let pic_rect = Rect::from_min_max(to_screen(frame[0], frame[1]), to_screen(frame[2], frame[3]));
+    let picture = model.picture.as_ref().and_then(|(m, b)| app.tracker.as_ref().and_then(|svc| svc.picture(m, b.as_deref())));
+    match picture.and_then(|p| texture(app, &ctx, &p)) {
+        Some(tex) => { painter.image(tex.id(), pic_rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::from_gray((205.0 * a) as u8).gamma_multiply(a)); }
+        None => {
+            painter.rect(pic_rect, 18.0, st::alpha(st::LAND, a), Stroke::new(1.0, st::alpha(st::EDGE, a)), egui::StrokeKind::Inside);
+            if model.picture.is_some() { painter.text(pic_rect.center(), Align2::CENTER_CENTER, "Carte du jeu en préparation…", st::semi(14.0), st::alpha(st::MUTED, a)); }
+        }
+    }
+    let _ = fw;
+    // Markers: exits and places of the game's map.
+    let mut hovered: Option<(String, Vec<(String, Color32)>, Pos2)> = None;
+    for m in &model.markers {
+        let p = to_screen(m["x"].as_f64().unwrap_or(0.0), m["z"].as_f64().unwrap_or(0.0));
+        if !full.contains(p) { continue; }
+        let label = m["label"].as_str().unwrap_or("").to_string();
+        match m["kind"].as_str() {
+            Some("exit") | Some("dungeon") => {
+                let rot = (m["rotate"].as_f64().unwrap_or(0.0) as f32).to_radians();
+                let dir = Vec2::angled(rot - std::f32::consts::FRAC_PI_2);
+                let pts = vec![p + dir * 8.0, p + dir.rot90() * 6.0 - dir * 4.0, p - dir.rot90() * 6.0 - dir * 4.0];
+                painter.add(Shape::convex_polygon(pts, st::alpha(if m["kind"] == "dungeon" { st::GOLD } else { st::TEXT }, a), Stroke::new(1.5, st::alpha(st::BG, a))));
+                shadow_text(&painter, p + Vec2::new(0.0, 14.0), &label, st::extra(11.0), st::alpha(st::TEXT, a));
+            }
+            _ => {
+                painter.circle(p, 7.0, st::alpha(Color32::from_rgb(0x6F, 0xB7, 0xD8), a), Stroke::new(1.5, st::alpha(st::BG, a)));
+                painter.circle_filled(p, 2.5, st::alpha(Color32::WHITE, a));
+            }
+        }
+        if ui.rect_contains_pointer(Rect::from_center_size(p, Vec2::splat(18.0))) { hovered = Some((label, vec![], p)); }
+    }
+    // Next advised check: dashed path from Link.
+    let near = nearest(model);
+    if let (Some(link), Some((p, _))) = (model.link, near) {
+        let p0 = to_screen(link[0], link[2]);
+        let p1 = to_screen(p.x, p.z);
+        if (p1 - p0).length() > 6.0 {
+            let ctrl = p0.lerp(p1, 0.5) + (p1 - p0).rot90().normalized() * (p1 - p0).length() * 0.2;
+            let pts: Vec<Pos2> = (0..=24).map(|i| { let u = i as f32 / 24.0; p0.lerp(ctrl, u).lerp(ctrl.lerp(p1, u), u) }).collect();
+            marching(&painter, &pts, Stroke::new(2.5, st::alpha(st::GOLD, a)), 6.0, (t / 1.6).fract() * 12.0);
+        }
+        painter.circle_stroke(p1, 15.0, Stroke::new(2.0, st::alpha(st::GOLD, a)));
+    }
+    // Checks.
+    let mut clicked: Option<CheckRow> = None;
+    let mut pills: Vec<(Pos2, String)> = vec![];
+    let order = |p: &&Point| match p.row.state { "done" => 0, "blocked" | "unknown" => 1, _ => 2 };
+    let mut sorted: Vec<&Point> = model.points.iter().collect();
+    sorted.sort_by_key(order);
+    for (n, p) in sorted.iter().enumerate() {
+        let c = to_screen(p.x, p.z);
+        if !full.expand(20.0).contains(c) { continue; }
+        let dim = if p.floor == "same" { 1.0 } else { 0.45 };
+        let al = a * dim;
+        match p.row.state {
+            "available" | "partial" => {
+                let tw = 0.725 + 0.275 * ((t / 2.8 + n as f32 * 0.21) * std::f32::consts::TAU).cos();
+                let col = if p.row.state == "partial" { st::AMBER } else { st::GREEN };
+                painter.circle_filled(c, 16.0, st::alpha(col, 0.16 * al * tw));
+                painter.circle(c, 8.0, st::alpha(col, al * tw), Stroke::new(2.5, st::alpha(st::BG, al)));
+            }
+            "done" => { painter.circle(c, 6.5, st::alpha(st::BG, 0.5 * al), Stroke::new(2.5, st::alpha(st::DONE.lerp_to_gamma(Color32::WHITE, 0.25), al))); }
+            _ => {
+                painter.circle(c, 6.5, st::alpha(st::LOCKED, al), Stroke::new(2.0, st::alpha(st::BG, al)));
+                if let (Some(need), "same") = (&p.row.need, p.floor) { pills.push((c, need.clone())); }
+            }
+        }
+        if p.row.night && p.row.state != "done" {
+            dashed_circle(&painter, c, 13.0, Stroke::new(1.5, st::alpha(st::NIGHT, al)), 3.0);
+            painter.text(c + Vec2::new(-13.0, -12.0), Align2::CENTER_CENTER, "☾", st::text(12.0), st::alpha(st::NIGHT, al));
+        }
+        if p.floor != "same" { painter.text(c + Vec2::new(10.0, -10.0), Align2::CENTER_CENTER, if p.floor == "above" { "▲" } else { "▼" }, st::text(9.0), st::alpha(st::TEXT, al)); }
+        let r = Rect::from_center_size(c, Vec2::splat(20.0));
+        if c.x < area_right && c.y > full.top() + if main { 90.0 } else { 0.0 } {
+            let resp = ui.interact(r, egui::Id::new(("gm-pt", main, &p.row.id, n)), egui::Sense::click());
+            if resp.hovered() {
+                let mut lines = vec![(state_text(&p.row), state_color(&p.row))];
+                if let Some(nd) = &p.row.need { if p.row.state != "done" { lines.push((format!("Il te faut : {nd}"), st::GOLD)); } }
+                if p.row.night && p.row.state != "done" { lines.push(("☾ Visible seulement la nuit".into(), st::NIGHT)); }
+                if let Some(sh) = &p.shop { lines.push((sh.clone(), st::MUTED)); }
+                if p.floor != "same" { lines.push((if p.floor == "above" { "À un étage au-dessus".into() } else { "À un étage en dessous".into() }, st::MUTED)); }
+                if let Some(l) = model.link { lines.push((format!("À {} m de Link", p.distance(&l).round()), st::MUTED)); }
+                hovered = Some((p.row.name.clone(), lines, c));
+            }
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { clicked = Some(p.row.clone()); }
+        }
+    }
+    // What blocks the closest checks: gold pills (at most 6, nearest to Link or the centre first).
+    let centre = model.link.map(|l| to_screen(l[0], l[2])).unwrap_or(goal);
+    pills.sort_by(|x, y| x.0.distance(centre).total_cmp(&y.0.distance(centre)));
+    for (c, need) in pills.into_iter().take(6) {
+        let g = painter.layout_no_wrap(need, st::extra(11.0), st::alpha(st::GOLD, a));
+        let pill = Rect::from_min_size(c + Vec2::new(11.0, -10.0), Vec2::new(g.size().x + 16.0, 20.0));
+        painter.rect(pill, 10.0, st::alpha(st::BG, 0.92 * a), Stroke::new(1.0, st::alpha(st::GOLD, a)), egui::StrokeKind::Inside);
+        painter.galley(pill.center() - g.size() / 2.0, g, st::GOLD);
+    }
+    // Link.
+    if let Some(l) = model.link {
+        let c = to_screen(l[0], l[2]);
+        let ph = (t / 2.0).fract();
+        let la = if model.link_other_floor { a * 0.5 } else { a };
+        painter.circle_filled(c, 26.0 * (0.6 + 1.8 * ph) * 0.5, st::alpha(st::GOLD, la * 0.25 * (1.0 - ph)));
+        let ang = app.tracker.as_ref().and_then(|s| s.snapshot().heading).map(|h| h as f32 + std::f32::consts::FRAC_PI_2).unwrap_or(0.0);
+        // Turn the short way round, quickly.
+        let rid = egui::Id::new(("gm-link-rot", main));
+        let last: f32 = ctx.data(|d| d.get_temp(rid)).unwrap_or(ang);
+        let mut goal_a = ang;
+        while goal_a - last > std::f32::consts::PI { goal_a -= std::f32::consts::TAU; }
+        while last - goal_a > std::f32::consts::PI { goal_a += std::f32::consts::TAU; }
+        let k = (ui.input(|i| i.stable_dt) / 0.06).clamp(0.0, 1.0);
+        let ang = last + (goal_a - last) * k;
+        if (goal_a - ang).abs() > 0.01 { ctx.request_repaint(); }
+        ctx.data_mut(|d| d.insert_temp(rid, ang));
+        let rot = |d: Vec2| { let (sn, cs) = ang.sin_cos(); c + Vec2::new(d.x * cs - d.y * sn, d.x * sn + d.y * cs) * 1.5 };
+        let arrow = [rot(Vec2::new(0.0, -12.0)), rot(Vec2::new(9.0, 8.0)), rot(Vec2::new(0.0, 3.0)), rot(Vec2::new(-9.0, 8.0))];
+        painter.add(Shape::convex_polygon(vec![arrow[0], arrow[1], arrow[2]], st::alpha(st::GOLD, la), Stroke::NONE));
+        painter.add(Shape::convex_polygon(vec![arrow[0], arrow[2], arrow[3]], st::alpha(st::GOLD, la), Stroke::NONE));
+        let mut o = arrow.to_vec(); o.push(arrow[0]);
+        painter.add(Shape::line(o, Stroke::new(2.0, st::alpha(st::BG, la))));
+        ctx.request_repaint_after(std::time::Duration::from_millis(16));
+    }
+    // Tooltip.
+    if let Some((title, lines, c)) = hovered {
+        let tp = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new(("gm-tip", main))));
+        let mut gs = vec![tp.layout_no_wrap(title, st::extra(13.0), st::TEXT)];
+        for (l, col) in lines { gs.push(tp.layout_no_wrap(l, st::semi(12.0), col)); }
+        let w = gs.iter().map(|g| g.size().x).fold(0.0, f32::max) + 24.0;
+        let h = gs.iter().map(|g| g.size().y + 2.0).sum::<f32>() + 16.0;
+        let mut tip = Rect::from_min_size(c + Vec2::new(18.0, -h / 2.0), Vec2::new(w, h));
+        if tip.right() > full.right() - 8.0 { tip = tip.translate(Vec2::new(-w - 36.0, 0.0)); }
+        tp.rect(tip, 10.0, st::alpha(st::BG, 0.96), Stroke::new(1.0, st::alpha(st::NIGHT, 0.6)), egui::StrokeKind::Inside);
+        let mut y = tip.top() + 8.0;
+        for g in gs { let hh = g.size().y; tp.galley(Pos2::new(tip.left() + 12.0, y), g, st::TEXT); y += hh + 2.0; }
+    }
+    // Drag, wheel, double-click to recentre.
+    let area = Rect::from_min_max(Pos2::new(full.left(), full.top() + if main { 90.0 } else { 0.0 }), Pos2::new(area_right, full.bottom()));
+    let resp = ui.interact(area, egui::Id::new(("gm-drag", main)), egui::Sense::click_and_drag());
+    if resp.dragged() { cam.pan += resp.drag_delta(); }
+    if resp.hovered() {
+        let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+        if scroll != 0.0 { cam.zoom = (user_zoom * (1.0 + scroll * 0.002)).clamp(0.4, 4.0); }
+    }
+    if resp.double_clicked() { cam.pan = Vec2::ZERO; cam.zoom = 0.0; }
+    ctx.data_mut(|d| d.insert_temp(id, cam));
+    if let Some(r) = clicked {
+        app.tracker_page.query = r.name.clone();
+        app.tracker_page.filter = 0;
+        app.tracker_page.tab = 0;
+    }
+}
+
+/// Floor buttons of a dungeon map (top right of the map area).
+pub fn floor_bar(app: &mut App, ui: &mut egui::Ui, model: &Model, at: Pos2) {
+    if model.floors.len() < 2 { return; }
+    let mut x = at.x;
+    for f in model.floors.iter().rev() {
+        let on = model.floor.as_deref() == Some(f.as_str());
+        let r = Rect::from_min_size(Pos2::new(x - 44.0, at.y), Vec2::new(44.0, 32.0));
+        let resp = ui.interact(r, egui::Id::new(("floor", f)), egui::Sense::click());
+        ui.painter().rect(r, 16.0, if on { st::GOLD } else { st::alpha(st::SURFACE, 0.92) }, Stroke::new(1.0, st::LINE), egui::StrokeKind::Inside);
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, f, st::extra(12.0), if on { st::GOLD_INK } else { st::TEXT });
+        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { app.tracker_page.floor = Some((model.key.clone(), f.clone())); }
+        x -= 50.0;
+    }
+}
+
+pub fn state_text(r: &CheckRow) -> String {
+    if r.manual { return "Coché à la main".into(); }
+    match r.state { "done" => "Fait", "available" => "Accessible", "partial" => "En partie accessible", "blocked" => "Pas encore accessible", _ => "Accès inconnu" }.into()
+}
+pub fn state_color(r: &CheckRow) -> Color32 {
+    match r.state { "available" => st::GREEN, "partial" => st::AMBER, "done" => st::DONE, _ => st::MUTED }
+}
+
+fn shadow_text(p: &egui::Painter, at: Pos2, s: &str, font: egui::FontId, c: Color32) {
+    p.text(at + Vec2::new(1.0, 1.0), Align2::CENTER_CENTER, s, font.clone(), st::alpha(Color32::BLACK, c.a() as f32 / 255.0 * 0.85));
+    p.text(at, Align2::CENTER_CENTER, s, font, c);
+}
+
+fn dashed_circle(p: &egui::Painter, c: Pos2, r: f32, stroke: Stroke, dash: f32) {
+    let n = ((std::f32::consts::TAU * r) / dash).max(8.0) as usize;
+    for i in (0..n).step_by(2) {
+        let a0 = i as f32 / n as f32 * std::f32::consts::TAU;
+        let a1 = (i + 1) as f32 / n as f32 * std::f32::consts::TAU;
+        p.line_segment([c + Vec2::angled(a0) * r, c + Vec2::angled(a1) * r], stroke);
+    }
+}
+
+fn marching(p: &egui::Painter, pts: &[Pos2], stroke: Stroke, dash: f32, phase: f32) {
+    let mut s = -phase;
+    for w in pts.windows(2) {
+        let len = (w[1] - w[0]).length();
+        let mut u = 0.0;
+        while u < len {
+            let cycle = (s + u).rem_euclid(2.0 * dash);
+            let step = if cycle < dash { dash - cycle } else { 2.0 * dash - cycle }.min(len - u).max(0.01);
+            if cycle < dash { p.line_segment([w[0] + (w[1] - w[0]) * (u / len), w[0] + (w[1] - w[0]) * ((u + step) / len)], stroke); }
+            u += step;
+        }
+        s += len;
+    }
+}

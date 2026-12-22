@@ -1,0 +1,2403 @@
+{
+ "options": [
+  {
+   "name": "logic_rules",
+   "tab": "Logic",
+   "label": "Logic rules",
+   "values": [
+    [
+     "glitchless",
+     "Glitchless (AP glitchless)",
+     null
+    ],
+    [
+     "glitched",
+     "Glitched",
+     "The N64 glitched rules do not describe the remake."
+    ],
+    [
+     "no_logic",
+     "No logic",
+     "Refused: may block the game."
+    ]
+   ],
+   "default": "glitchless",
+   "help": "Built-in glitchless logic (remake world).",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "logic_tricks",
+   "tab": "Logic",
+   "label": "Tricks",
+   "values": [
+    [
+     "none",
+     "None (AP default)",
+     null
+    ],
+    [
+     "custom",
+     "Custom list",
+     "N64 tricks are not checked in the remake."
+    ]
+   ],
+   "default": "none",
+   "help": "",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "accessibility",
+   "tab": "Logic",
+   "label": "Accessibility",
+   "values": [
+    [
+     "full",
+     "Every location reachable",
+     null
+    ],
+    [
+     "minimal",
+     "Only victory guaranteed",
+     null
+    ]
+   ],
+   "default": "full",
+   "help": "Always checked by a second, independent solver after placement.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "logic_no_night_tokens_without_suns_song",
+   "tab": "Logic",
+   "label": "Night skulltulas without Sun's Song out of logic",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Night skulltulas count only with the Ocarina and Sun's Song.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "open_kakariko",
+   "tab": "World",
+   "label": "Kakariko gate",
+   "values": [
+    [
+     "closed",
+     "Closed (Zelda's Letter)",
+     null
+    ],
+    [
+     "zelda",
+     "Open after the letter",
+     "No proven game adapter for this value."
+    ],
+    [
+     "open",
+     "Open",
+     null
+    ]
+   ],
+   "default": "closed",
+   "help": "Open: the gate and the Death Mountain part of the Fire Stone quest start as after the guard read Zelda's Letter. The castle visit and the Door of Time quest are unchanged. The letter has no use left: with the quest rewards shuffled it leaves the item pool and Zelda gives a shuffled item instead. To be confirmed in game.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "open"
+   ]
+  },
+  {
+   "name": "open_door_of_time",
+   "tab": "World",
+   "label": "Door of Time open",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "The Door of Time stands open and the sword can be pulled without the Spiritual Stones or the Song of Time. Zelda's escape still gives the Ocarina of Time and the Song of Time. To be confirmed in game.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "door_of_time_requirement",
+   "tab": "World",
+   "label": "Door of Time requirements",
+   "values": [
+    [
+     "all",
+     "Ocarina + Song of Time + three stones",
+     null
+    ],
+    [
+     "vanilla",
+     "Ocarina + Song of Time + Ruby and Sapphire",
+     null
+    ],
+    [
+     "song",
+     "Ocarina + Song of Time",
+     null
+    ]
+   ],
+   "default": "song",
+   "help": "Play the Song of Time with an ocarina at the door. Three stones also requires the Kokiri Emerald, Goron Ruby and Zora Sapphire; Ruby and Sapphire only requires the latter two. Door of Time open overrides this requirement. Independent of the stones for Zelda's escape. To be confirmed in game.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "all",
+    "vanilla",
+    "song"
+   ]
+  },
+  {
+   "name": "spiritual_stones",
+   "tab": "World",
+   "label": "Require Spiritual Stones",
+   "values": [
+    [
+     "door",
+     "Follow Door of Time requirements (legacy seed)",
+     null
+    ],
+    [
+     "all",
+     "Require all",
+     null
+    ],
+    [
+     "vanilla",
+     "Vanilla",
+     null
+    ]
+   ],
+   "default": "all",
+   "help": "Which stones Zelda's escape asks for to give the Ocarina of Time and the Song of Time. Require all: the Kokiri Emerald, the Goron Ruby and the Zora Sapphire. Vanilla: the Goron Ruby and the Zora Sapphire only, as in the original game. Door of Time requirements are separate.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "zora_fountain",
+   "tab": "World",
+   "label": "King Zora",
+   "values": [
+    [
+     "closed",
+     "Ruto's Letter required",
+     null
+    ],
+    [
+     "adult",
+     "Moved for adult",
+     "No proven game adapter for this value."
+    ],
+    [
+     "open",
+     "Always moved",
+     null
+    ]
+   ],
+   "default": "closed",
+   "help": "Always moved: King Zora starts aside, so Zora's Fountain needs no Ruto's Letter, and no later scene moves him back. The letter can no longer be delivered, so it never turns into a bottle. To be confirmed in game.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "open"
+   ]
+  },
+  {
+   "name": "gerudo_fortress",
+   "tab": "World",
+   "label": "Gerudo Fortress",
+   "values": [
+    [
+     "normal",
+     "Four carpenters",
+     null
+    ],
+    [
+     "fast",
+     "One carpenter",
+     null
+    ],
+    [
+     "open",
+     "Open",
+     "The Gerudo Membership Card is handed over by the rescue of the last carpenter: with every carpenter free from the start its check would be lost."
+    ]
+   ],
+   "default": "normal",
+   "help": "One carpenter: the first carpenter freed, in any cell, ends the fortress and brings the rescue reward, then frees the remaining carpenters and opens every cell; the keys of the thieves not yet defeated lie in their cells. To be confirmed in game.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "fast"
+   ]
+  },
+  {
+   "name": "open_gerudo_valley_bridge",
+   "tab": "World",
+   "label": "Gerudo Valley bridge repaired",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "The adult crosses the repaired Gerudo Valley bridge on foot from the start. The carpenters stay in their cells and the last rescue still brings the Gerudo Membership Card. To be confirmed in game.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "starting_age",
+   "tab": "World",
+   "label": "Starting age",
+   "values": [
+    [
+     "child",
+     "Child",
+     null
+    ],
+    [
+     "adult",
+     "Adult",
+     null
+    ],
+    [
+     "random",
+     "Random",
+     "No proven game adapter for this value."
+    ]
+   ],
+   "default": "child",
+   "help": "Adult: a new game begins as adult Link in the Temple of Time, with the Door of Time open (the \"Door of Time open\" option is forced on) and time travel possible both ways at the pedestal. Link holds the Master Sword (needed to travel back) and the starting inventory you choose, nothing else. New save required. To be confirmed in game.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "adult"
+   ]
+  },
+  {
+   "name": "bridge",
+   "tab": "Goal",
+   "label": "Rainbow Bridge",
+   "values": [
+    [
+     "vanilla",
+     "Shadow and Spirit medallions (vanilla)",
+     null
+    ],
+    [
+     "open",
+     "Open",
+     "No proven game adapter for this value."
+    ],
+    [
+     "stones",
+     "Stones",
+     "No proven game adapter for this value."
+    ],
+    [
+     "medallions",
+     "Medallions",
+     "No proven game adapter for this value."
+    ],
+    [
+     "dungeons",
+     "Dungeons",
+     "No proven game adapter for this value."
+    ],
+    [
+     "tokens",
+     "Skulltulas",
+     "No proven game adapter for this value."
+    ],
+    [
+     "hearts",
+     "Hearts",
+     "No proven game adapter for this value."
+    ]
+   ],
+   "default": "vanilla",
+   "help": "",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "trials",
+   "tab": "Goal",
+   "label": "Ganon's Castle trials",
+   "values": null,
+   "default": 6,
+   "help": "The remake keeps all six trials.",
+   "kind": "int",
+   "minimum": 0,
+   "maximum": 6,
+   "supported_ints": [
+    6
+   ],
+   "experimental": []
+  },
+  {
+   "name": "medallion_locked_trials",
+   "tab": "Goal",
+   "label": "Medallion locked trials",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Each trial door stays shut until its medallion is held (Forest Medallion for the Forest Trial...); entering a trial is needed for its chests and to complete it. To be confirmed in game.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "shuffle_ganon_bosskey",
+   "tab": "Goal",
+   "label": "Ganon's Boss Key",
+   "values": [
+    [
+     "vanilla",
+     "Vanilla",
+     null
+    ],
+    [
+     "remove",
+     "Removed",
+     "No proven game adapter for this value."
+    ],
+    [
+     "dungeon",
+     "In the castle",
+     "No proven game adapter for this value."
+    ],
+    [
+     "medallions",
+     "Medallions",
+     "No proven game adapter for this value."
+    ],
+    [
+     "stones",
+     "Stones",
+     "No proven game adapter for this value."
+    ],
+    [
+     "dungeons",
+     "Dungeons",
+     "No proven game adapter for this value."
+    ],
+    [
+     "tokens",
+     "Skulltulas",
+     "No proven game adapter for this value."
+    ]
+   ],
+   "default": "vanilla",
+   "help": "",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "triforce_hunt",
+   "tab": "Goal",
+   "label": "Triforce hunt",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     "No proven game adapter for this value."
+    ]
+   ],
+   "default": false,
+   "help": "",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "blue_fire_arrows",
+   "tab": "Items",
+   "label": "Ice arrows melt red ice",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Usable ice arrows melt red ice like bottled blue fire. Requires the bow and magic. To be confirmed in game.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "shuffle_chests",
+   "tab": "Items",
+   "label": "Content of every chest (major items included)",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": true,
+   "help": "Drop__DropActor mechanism already validated in game on four chests.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "chest_matching",
+   "tab": "Items",
+   "label": "Remake ↔ AP chest matching",
+   "values": [
+    [
+     "strict",
+     "Strict (safe)",
+     null
+    ],
+    [
+     "scene",
+     "By zone (heuristic)",
+     null
+    ]
+   ],
+   "default": "strict",
+   "help": "Strict: progression only goes into identified chests. By zone: more chests, with the strictest access rule of the zone.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "scene"
+   ]
+  },
+  {
+   "name": "shuffle_kokiri_sword",
+   "tab": "Items",
+   "label": "Shuffle the Kokiri Sword",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": true,
+   "help": "",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "shuffle_remake_items",
+   "tab": "Items",
+   "label": "Shuffle remake-only Deku seeds and jars",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": true,
+   "help": "Items absent from the AP logic: moved as filler.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "progressive_order",
+   "tab": "Items",
+   "label": "Progressive items in order (hookshot before longshot…)",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": true,
+   "help": "Always the case: each copy found gives the level above the one held. No effect, kept for older settings.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "progressive_strict",
+   "tab": "Items",
+   "label": "Strict order: the higher level requires the previous one",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Always the case: a level is only given above the previous one. No effect, kept for older settings.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "shuffle_song_items",
+   "tab": "Items",
+   "label": "Songs",
+   "values": [
+    [
+     "song",
+     "Vanilla",
+     null
+    ],
+    [
+     "shuffled",
+     "Shuffled among song locations",
+     null
+    ],
+    [
+     "dungeon",
+     "Song locations and dungeon rewards",
+     null
+    ],
+    [
+     "any",
+     "Anywhere a cutscene can give them",
+     null
+    ],
+    [
+     "everywhere",
+     "Anywhere, chests and pickups too",
+     null
+    ]
+   ],
+   "default": "song",
+   "help": "A song is given with its text only (\"You learned …\"), nothing in Link's hands; the song cutscenes no longer teach their melody when they give another item. \"Anywhere a cutscene\": song locations, dungeon rewards, great fairies and story rewards (the matching options must be on). \"Chests and pickups too\": also chests, freestanding spots, pots, crates and gold skulltulas when those are shuffled; there the song shows Sheik's harp in its colour of the ocarina menu. Not validated in game.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "shuffled",
+    "dungeon",
+    "any",
+    "everywhere"
+   ]
+  },
+  {
+   "name": "shopsanity",
+   "tab": "Items",
+   "label": "Shops (items shuffled per shop)",
+   "values": [
+    [
+     "off",
+     "Vanilla",
+     null
+    ],
+    [
+     "1",
+     "1 item per shop",
+     null
+    ],
+    [
+     "2",
+     "2 items",
+     null
+    ],
+    [
+     "3",
+     "3 items",
+     null
+    ],
+    [
+     "4",
+     "4 items",
+     null
+    ],
+    [
+     "5",
+     "5 items",
+     null
+    ],
+    [
+     "6",
+     "6 items",
+     null
+    ],
+    [
+     "7",
+     "7 items",
+     null
+    ],
+    [
+     "8",
+     "8 items",
+     null
+    ],
+    [
+     "all",
+     "Whole shops (refills too)",
+     null
+    ],
+    [
+     "random",
+     "1 to 4 random items",
+     null
+    ]
+   ],
+   "default": "off",
+   "help": "Adapter built and checked statically; in-game behaviour still to be confirmed by a pilot. Every ticked category is shuffled together. Counted per shop (the Market bazaar, potion shop and bombchu shop are three shops). Fixed price of 10 rupees; a shuffled slot is sold once. From 1 to 8 items, one copy of each purchase the logic uses (shields, tunics, bottle refills, bombchus, nuts, sticks) stays on sale, so a shop may keep a few vanilla items. \"Whole shops\" shuffles every slot: the logic then counts on the world for refills (Blue Fire, bugs, fish, fairies, Deku Baba drops). Masks not included.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "all",
+    "random"
+   ]
+  },
+  {
+   "name": "tokensanity",
+   "tab": "Items",
+   "label": "Gold Skulltulas",
+   "values": [
+    [
+     "off",
+     "Vanilla",
+     null
+    ],
+    [
+     "dungeons",
+     "Dungeons",
+     null
+    ],
+    [
+     "overworld",
+     "Overworld",
+     null
+    ],
+    [
+     "all",
+     "All",
+     null
+    ]
+   ],
+   "default": "off",
+   "help": "Adapter built and checked statically; in-game behaviour still to be confirmed by a pilot. Every ticked category is shuffled together. The skulltula drops the placed item; tokens may come from other sources.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "dungeons",
+    "overworld",
+    "all"
+   ]
+  },
+  {
+   "name": "shuffle_scrubs",
+   "tab": "Items",
+   "label": "Business Scrubs",
+   "values": [
+    [
+     "off",
+     "Vanilla",
+     null
+    ],
+    [
+     "low",
+     "Low price (10 rupees)",
+     null
+    ],
+    [
+     "regular",
+     "Remake price",
+     null
+    ],
+    [
+     "random",
+     "Random prices (10 to 99 rupees)",
+     null
+    ]
+   ],
+   "default": "off",
+   "help": "Adapter built and checked statically; in-game behaviour still to be confirmed by a pilot. Every ticked category is shuffled together. Single-sale remake scrubs: stick upgrade (Lost Woods bridge), nut upgrade (Lost Woods), field and crater heart pieces. \"Remake price\": 40 and 100 rupees (100 needs the Adult's Wallet). The scrub still announces its vanilla item; the item given is the placed one. Refill scrubs (3 items) and Dream World scrubs not included.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "low",
+    "regular",
+    "random"
+   ]
+  },
+  {
+   "name": "shuffle_cows",
+   "tab": "Items",
+   "label": "Cows",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     "Event or NPC: reward adapter still to be written and proven in game."
+    ]
+   ],
+   "default": false,
+   "help": "",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "shuffle_ocarinas",
+   "tab": "Items",
+   "label": "Ocarinas",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     "Event or NPC: reward adapter still to be written and proven in game."
+    ]
+   ],
+   "default": false,
+   "help": "",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "shuffle_child_trade",
+   "tab": "Items",
+   "label": "Child trade quest",
+   "values": [
+    [
+     "vanilla",
+     "Vanilla",
+     null
+    ],
+    [
+     "shuffle",
+     "Shuffled",
+     null
+    ],
+    [
+     "skip_child_zelda",
+     "Skip Zelda",
+     "Event or NPC: reward adapter still to be written and proven in game."
+    ]
+   ],
+   "default": "vanilla",
+   "help": "Vanilla: Malon gives the Weird Egg, which hatches into the chicken, and Zelda gives her letter. Shuffled: the Weird Egg and Zelda's Letter are shuffled (Malon and Zelda give random items); the egg still hatches into the chicken. The masks stay vanilla. To be validated in game.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "shuffle"
+   ]
+  },
+  {
+   "name": "shuffle_master_sword",
+   "tab": "Items",
+   "label": "Master Sword",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Shuffle the Master Sword and the reward at its pedestal. Time travel remains available at the pedestal. To be validated in game.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "shuffle_gerudo_card",
+   "tab": "Items",
+   "label": "Gerudo Membership Card",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Shuffle the Gerudo Membership Card and the reward for rescuing the carpenters. Rescuing the carpenters still completes their quest. The card grants membership, including before the rescues, for the gate, the training ground and horseback archery. To be validated in game.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "shuffle_beans",
+   "tab": "Items",
+   "label": "Magic beans",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     "Event or NPC: reward adapter still to be written and proven in game."
+    ]
+   ],
+   "default": false,
+   "help": "",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "shuffle_medigoron_carpet_salesman",
+   "tab": "Items",
+   "label": "Medigoron and carpet salesman",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     "Event or NPC: reward adapter still to be written and proven in game."
+    ]
+   ],
+   "default": false,
+   "help": "",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "shuffle_freestanding_items",
+   "tab": "Items",
+   "label": "Freestanding items (heart pieces, rupees, hearts)",
+   "values": [
+    [
+     "off",
+     "Vanilla",
+     null
+    ],
+    [
+     "dungeons",
+     "Dungeons",
+     null
+    ],
+    [
+     "overworld",
+     "Overworld",
+     null
+    ],
+    [
+     "all",
+     "All",
+     null
+    ]
+   ],
+   "default": "off",
+   "help": "Adapter built and checked statically; in-game behaviour still to be confirmed by a pilot. Every ticked category is shuffled together.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "dungeons",
+    "overworld",
+    "all"
+   ]
+  },
+  {
+   "name": "shuffle_npc_gifts",
+   "tab": "Items",
+   "label": "NPC gifts and minigames",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Adapter built and checked statically; in-game behaviour still to be confirmed by a pilot. Every ticked category is shuffled together. Out of scope: trades up to the Biggoron Sword, songs, boss rewards, child trade, cows, masks, great fairies.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "shuffle_boss_rewards",
+   "tab": "Items",
+   "label": "Bosses and dungeon rewards",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Spiritual stones, medallions (Rauru's included) and boss heart containers. Vanilla cutscene kept, only the item given changes. To be validated in game. The shuffled heart container is placed as soon as the boss room is entered.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "shuffle_great_fairies",
+   "tab": "Items",
+   "label": "Great Fairies",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Spells (Din, Farore, Nayru), magic, double magic and double defense. Vanilla cutscene kept, only the item given changes. To be validated in game.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "shuffle_quest_rewards",
+   "tab": "Items",
+   "label": "Quest rewards",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Fairy Ocarina (Saria), Ocarina of Time, Zelda's Letter, Light Arrows, Fire Arrows (Lake Hylia sun), Biggoron Sword, Ruto's Letter. Zelda's Letter stays Zelda's gift while the child trade quest is vanilla: it takes the Weird Egg's slot, and Talon could no longer be woken. Vanilla cutscene kept, only the item given changes. To be validated in game. Out of scope: trade items, songs.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "shuffle_pots",
+   "tab": "Items",
+   "label": "Pots (as checks)",
+   "values": [
+    [
+     "off",
+     "Vanilla",
+     null
+    ],
+    [
+     "all",
+     "All",
+     null
+    ]
+   ],
+   "default": "off",
+   "help": "Adapter built and checked statically; in-game behaviour still to be confirmed by a pilot. Every ticked category is shuffled together. Only pots with an explicit drop; a pot respawns as in the game; once its check is collected, it drops nothing more.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "all"
+   ]
+  },
+  {
+   "name": "shuffle_crates",
+   "tab": "Items",
+   "label": "Crates (as checks)",
+   "values": [
+    [
+     "off",
+     "Vanilla",
+     null
+    ],
+    [
+     "all",
+     "All",
+     null
+    ]
+   ],
+   "default": "off",
+   "help": "Adapter built and checked statically; in-game behaviour still to be confirmed by a pilot. Every ticked category is shuffled together.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "all"
+   ]
+  },
+  {
+   "name": "shuffle_beehives",
+   "tab": "Items",
+   "label": "Beehives",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Adapter built and checked statically; in-game behaviour still to be confirmed by a pilot. Every ticked category is shuffled together.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "shuffle_bushes",
+   "tab": "Items",
+   "label": "Bushes and grass (as checks)",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Adapter built and checked statically; in-game behaviour still to be confirmed by a pilot. Every ticked category is shuffled together. Only grass with an explicit drop; regrowing variants excluded.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "shuffle_rocks",
+   "tab": "Items",
+   "label": "Rocks and stones (as checks)",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Adapter built and checked statically; in-game behaviour still to be confirmed by a pilot. Every ticked category is shuffled together.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "shuffle_trees",
+   "tab": "Items",
+   "label": "Trees (as checks)",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Adapter built and checked statically; in-game behaviour still to be confirmed by a pilot. Every ticked category is shuffled together. About 50 trees without a drop of their own (Hyrule Field, Kokiri Forest, castle, Kakariko): the first reward falls when Link rolls into the tree.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "shuffle_frog_song_rupees",
+   "tab": "Items",
+   "label": "Frog song rupees",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     "Event or NPC: reward adapter still to be written and proven in game."
+    ]
+   ],
+   "default": false,
+   "help": "",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "start_inventory_from_pool",
+   "tab": "Items",
+   "label": "Starting inventory",
+   "values": null,
+   "default": {},
+   "help": "Items held from the start (copies taken out of the item pool). Hearts: \"Heart Container\" or \"Piece of Heart\"; songs by name (\"Sarias Song\"). Tunics are not available yet.",
+   "kind": "items",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "item_pool_value",
+   "tab": "Items",
+   "label": "Item pool",
+   "values": [
+    [
+     "balanced",
+     "Balanced",
+     null
+    ],
+    [
+     "plentiful",
+     "Plentiful (one extra copy of the major items)",
+     null
+    ],
+    [
+     "scarce",
+     "Scarce (fewer bottles and hearts)",
+     null
+    ],
+    [
+     "minimal",
+     "Minimal (one bottle, no extra hearts)",
+     null
+    ]
+   ],
+   "default": "balanced",
+   "help": "Applies to the shuffled locations only (their count never changes): extra copies replace rupees and other filler, removed copies become rupees.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "fake_item_traps",
+   "tab": "Items",
+   "label": "Fake item traps",
+   "values": [
+    [
+     "none",
+     "None",
+     null
+    ],
+    [
+     "some",
+     "Some (one per major item)",
+     null
+    ],
+    [
+     "plentiful",
+     "Plentiful (two per major item, plus dungeon rewards and songs)",
+     null
+    ]
+   ],
+   "default": "none",
+   "help": "Fake copies of items (hookshot, bow, boots…), in chests and on the ground (freestanding, skulltulas, pots, rocks…), never NPC gifts or shops. Some: one per major item of the pool. Plentiful: two per major item, plus one per medallion, spiritual stone and song. A trap looks like the real item, but its text says it is a trap and Link is frozen. Replaces filler. Not available for Archipelago. To be confirmed in game.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "some",
+    "plentiful"
+   ]
+  },
+  {
+   "name": "shuffle_mapcompass",
+   "tab": "Dungeons",
+   "label": "Maps and compasses",
+   "values": [
+    [
+     "vanilla",
+     "Vanilla",
+     null
+    ],
+    [
+     "dungeon",
+     "In their dungeon",
+     null
+    ],
+    [
+     "remove",
+     "Removed",
+     null
+    ],
+    [
+     "startwith",
+     "Start with",
+     null
+    ],
+    [
+     "any_dungeon",
+     "Any dungeon",
+     null
+    ],
+    [
+     "overworld",
+     "Overworld",
+     null
+    ],
+    [
+     "keysanity",
+     "Anywhere",
+     null
+    ]
+   ],
+   "default": "dungeon",
+   "help": "\"Start with\": every map and compass is held from the start; their chests hold other items. Outside their dungeon, each map and compass becomes a dungeon-specific item (\"Map: …\").",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "startwith",
+    "any_dungeon",
+    "overworld",
+    "keysanity"
+   ]
+  },
+  {
+   "name": "shuffle_smallkeys",
+   "tab": "Dungeons",
+   "label": "Small keys",
+   "values": [
+    [
+     "vanilla",
+     "Vanilla",
+     null
+    ],
+    [
+     "dungeon",
+     "In their dungeon (key rings)",
+     null
+    ],
+    [
+     "remove",
+     "Removed (all keys from the start)",
+     null
+    ],
+    [
+     "any_dungeon",
+     "Any dungeon (key rings)",
+     null
+    ],
+    [
+     "overworld",
+     "Overworld (key rings)",
+     null
+    ],
+    [
+     "keysanity",
+     "Anywhere (key rings)",
+     null
+    ]
+   ],
+   "default": "vanilla",
+   "help": "Except for \"Vanilla\", small keys become one key ring per dungeon (Key rings option = All dungeons): remake keys are generic, only a dungeon-specific key ring can be placed elsewhere. Small key chests receive other items.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "dungeon",
+    "remove",
+    "any_dungeon",
+    "overworld",
+    "keysanity"
+   ]
+  },
+  {
+   "name": "shuffle_hideoutkeys",
+   "tab": "Dungeons",
+   "label": "Gerudo hideout keys",
+   "values": [
+    [
+     "vanilla",
+     "Guards",
+     null
+    ],
+    [
+     "overworld",
+     "Overworld",
+     "Event or NPC: reward adapter still to be written and proven in game."
+    ],
+    [
+     "keysanity",
+     "Anywhere",
+     "Event or NPC: reward adapter still to be written and proven in game."
+    ]
+   ],
+   "default": "vanilla",
+   "help": "",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "shuffle_bosskeys",
+   "tab": "Dungeons",
+   "label": "Boss keys",
+   "values": [
+    [
+     "vanilla",
+     "Vanilla",
+     null
+    ],
+    [
+     "dungeon",
+     "In their dungeon",
+     null
+    ],
+    [
+     "remove",
+     "Removed (boss keys from the start)",
+     null
+    ],
+    [
+     "any_dungeon",
+     "Any dungeon",
+     null
+    ],
+    [
+     "keysanity",
+     "Anywhere",
+     null
+    ]
+   ],
+   "default": "vanilla",
+   "help": "Outside their dungeon, each boss key becomes a dungeon-specific item (\"Boss Key: …\") that opens the boss door of that dungeon wherever it is found. Ganon's key: option of the Goal tab.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "dungeon",
+    "remove",
+    "any_dungeon",
+    "keysanity"
+   ]
+  },
+  {
+   "name": "key_rings",
+   "tab": "Dungeons",
+   "label": "Key rings",
+   "values": [
+    [
+     "off",
+     "None",
+     null
+    ],
+    [
+     "all",
+     "All dungeons",
+     null
+    ],
+    [
+     "choose",
+     "Chosen dungeons",
+     null
+    ],
+    [
+     "random",
+     "Random dungeons",
+     null
+    ]
+   ],
+   "default": "off",
+   "help": "One key ring per dungeon (Forest, Fire, Water, Shadow, Spirit, Well, Gerudo Training Ground, Ganon's Castle): all its small keys at once, wherever it is found. Required as soon as small keys leave their place. With chosen or random dungeons, the other dungeons keep their small keys in place (remake keys are generic).",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "all",
+    "choose",
+    "random"
+   ]
+  },
+  {
+   "name": "key_rings_list",
+   "tab": "Dungeons",
+   "label": "Key ring dungeons",
+   "values": [
+    [
+     "Forest Temple",
+     "Forest Temple",
+     null
+    ],
+    [
+     "Fire Temple",
+     "Fire Temple",
+     null
+    ],
+    [
+     "Water Temple",
+     "Water Temple",
+     null
+    ],
+    [
+     "Shadow Temple",
+     "Shadow Temple",
+     null
+    ],
+    [
+     "Spirit Temple",
+     "Spirit Temple",
+     null
+    ],
+    [
+     "Bottom of the Well",
+     "Bottom of the Well",
+     null
+    ],
+    [
+     "Gerudo Training Ground",
+     "Gerudo Training Ground",
+     null
+    ],
+    [
+     "Ganons Castle",
+     "Ganons Castle",
+     null
+    ]
+   ],
+   "default": [],
+   "help": "Dungeons with a key ring when \"Key rings\" is \"Chosen dungeons\".",
+   "kind": "list",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "dungeon_shortcuts",
+   "tab": "Dungeons",
+   "label": "Dungeon shortcuts",
+   "values": [
+    [
+     "off",
+     "None",
+     null
+    ],
+    [
+     "all",
+     "All",
+     "No proven game adapter for this value."
+    ]
+   ],
+   "default": "off",
+   "help": "",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "shuffle_enemy_spawns",
+   "tab": "Souls",
+   "label": "Enemy souls",
+   "values": [
+    [
+     "off",
+     "Off",
+     null
+    ],
+    [
+     "bosses",
+     "Bosses only",
+     null
+    ],
+    [
+     "regional",
+     "One soul per region",
+     null
+    ],
+    [
+     "all",
+     "One soul per enemy type",
+     null
+    ]
+   ],
+   "default": "off",
+   "help": "An enemy only appears once its soul is obtained (OoTR Dev-Rob). Logic: each dungeon or boss room requires the souls present there. A new save is required.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "bosses",
+    "regional",
+    "all"
+   ]
+  },
+  {
+   "name": "skip_child_zelda",
+   "tab": "Quality of life",
+   "label": "Skip child Hyrule Castle",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "A new game starts as if Malon, Talon, Zelda and Impa had already been met: Zelda's Letter and Zelda's Lullaby are shuffled elsewhere (the lullaby anywhere a song can be given). The castle grounds become optional: every shuffled check there (pots, crates, skulltulas, Zelda, Impa) holds a green rupee, except the Great Fairy. What comes after the castle keeps its own conditions (Kokiri Forest exit after the Deku Tree, Kakariko gate with the letter...). New save required. To be validated in game.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    true
+   ]
+  },
+  {
+   "name": "no_escape_sequence",
+   "tab": "Quality of life",
+   "label": "Skip the castle escape",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     "Event or NPC: reward adapter still to be written and proven in game."
+    ]
+   ],
+   "default": false,
+   "help": "",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "no_guard_stealth",
+   "tab": "Quality of life",
+   "label": "Skip the castle stealth section",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     "Event or NPC: reward adapter still to be written and proven in game."
+    ]
+   ],
+   "default": false,
+   "help": "",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "no_epona_race",
+   "tab": "Quality of life",
+   "label": "Epona without the race",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     "Event or NPC: reward adapter still to be written and proven in game."
+    ]
+   ],
+   "default": false,
+   "help": "",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "fast_chests",
+   "tab": "Quality of life",
+   "label": "Fast chest opening",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     null
+    ]
+   ],
+   "default": false,
+   "help": "Same patch as \"Chests without cutscene\" in the setup: the lid opens and Link holds the item up.",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "free_scarecrow",
+   "tab": "Quality of life",
+   "label": "Free scarecrow",
+   "values": [
+    [
+     false,
+     null,
+     null
+    ],
+    [
+     true,
+     null,
+     "Event or NPC: reward adapter still to be written and proven in game."
+    ]
+   ],
+   "default": false,
+   "help": "",
+   "kind": "bool",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": []
+  },
+  {
+   "name": "big_poe_count",
+   "tab": "Quality of life",
+   "label": "Big Poes to bring back",
+   "values": null,
+   "default": 10,
+   "help": "The collector gives his reward after this many Big Poes. Not validated in game.",
+   "kind": "int",
+   "minimum": 1,
+   "maximum": 10,
+   "supported_ints": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "experimental": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ]
+  },
+  {
+   "name": "chicken_count",
+   "tab": "Quality of life",
+   "label": "Cuccos to bring back",
+   "values": null,
+   "default": 7,
+   "help": "The cucco lady in Kakariko gives her reward after this many cuccos. Not validated in game.",
+   "kind": "int",
+   "minimum": 0,
+   "maximum": 7,
+   "supported_ints": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "experimental": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ]
+  },
+  {
+   "name": "fill_hardness",
+   "tab": "Items",
+   "label": "Placement difficulty",
+   "values": [
+    [
+     "easy",
+     "Easy (standard placement)",
+     null
+    ],
+    [
+     "medium",
+     "Medium (major items deeper)",
+     null
+    ],
+    [
+     "hard",
+     "Hard (major items much deeper)",
+     null
+    ]
+   ],
+   "default": "easy",
+   "help": "Port of OotrR of 13 December 2026. Not available for Archipelago (its own fill places the items).",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "medium",
+    "hard"
+   ]
+  },
+  {
+   "name": "shuffle_boss_hearts",
+   "tab": "Items",
+   "label": "Boss heart containers",
+   "values": [
+    [
+     "follow",
+     "Like the dungeon rewards",
+     null
+    ],
+    [
+     "shuffled",
+     "Shuffled",
+     null
+    ],
+    [
+     "vanilla",
+     "Vanilla",
+     null
+    ]
+   ],
+   "default": "follow",
+   "help": "Own option since OotrR of 13 December 2026; \"follow\" is what seeds made before it do.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "shuffled",
+    "vanilla"
+   ]
+  },
+  {
+   "name": "shuffle_freestanding_hearts",
+   "tab": "Items",
+   "label": "Freestanding pieces of heart",
+   "values": [
+    [
+     "follow",
+     "Like the freestanding items",
+     null
+    ],
+    [
+     "shuffled",
+     "Shuffled",
+     null
+    ],
+    [
+     "vanilla",
+     "Vanilla",
+     null
+    ]
+   ],
+   "default": "follow",
+   "help": "Own option since OotrR of 13 December 2026; \"follow\" is what seeds made before it do.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "shuffled",
+    "vanilla"
+   ]
+  }
+ ],
+ "tabs": [
+  "Logic",
+  "World",
+  "Goal",
+  "Items",
+  "Dungeons",
+  "Souls",
+  "Quality of life"
+ ],
+ "out_of_scope": "Entrance shuffle, Master Quest, multiworld and gossip stone hints: out of scope for this version, AP default values enforced (no shuffling).",
+ "unrecorded": {
+  "spiritual_stones": "all",
+  "door_of_time_requirement": "song",
+  "blue_fire_arrows": false,
+  "fake_item_traps": "none",
+  "fill_hardness": "easy",
+  "shuffle_boss_hearts": "follow",
+  "shuffle_freestanding_hearts": "follow",
+  "medallion_locked_trials": false
+ },
+ "startable": [
+  "Kokiri Sword",
+  "Biggoron Sword",
+  "Deku Shield",
+  "Hylian Shield",
+  "Mirror Shield",
+  "Slingshot",
+  "Bow",
+  "Boomerang",
+  "Progressive Hookshot",
+  "Megaton Hammer",
+  "Lens of Truth",
+  "Bomb Bag",
+  "Bombchus (10)",
+  "Fire Arrows",
+  "Ice Arrows",
+  "Light Arrows",
+  "Dins Fire",
+  "Farores Wind",
+  "Nayrus Love",
+  "Iron Boots",
+  "Hover Boots",
+  "Progressive Strength Upgrade",
+  "Progressive Scale",
+  "Progressive Wallet",
+  "Deku Nut Capacity",
+  "Deku Stick Capacity",
+  "Magic Meter",
+  "Double Defense",
+  "Ocarina",
+  "Bottle",
+  "Bottle with Milk",
+  "Zeldas Letter",
+  "Stone of Agony",
+  "Heart Container",
+  "Piece of Heart",
+  "Gold Skulltula Token",
+  "Kokiri Emerald",
+  "Goron Ruby",
+  "Zora Sapphire",
+  "Forest Medallion",
+  "Fire Medallion",
+  "Water Medallion",
+  "Spirit Medallion",
+  "Shadow Medallion",
+  "Light Medallion",
+  "Zeldas Lullaby",
+  "Eponas Song",
+  "Sarias Song",
+  "Suns Song",
+  "Song of Time",
+  "Song of Storms",
+  "Minuet of Forest",
+  "Bolero of Fire",
+  "Serenade of Water",
+  "Requiem of Spirit",
+  "Nocturne of Shadow",
+  "Prelude of Light"
+ ],
+ "max_start": 100,
+ "key_ring_dungeons": [
+  "Forest Temple",
+  "Fire Temple",
+  "Water Temple",
+  "Shadow Temple",
+  "Spirit Temple",
+  "Bottom of the Well",
+  "Gerudo Training Ground",
+  "Ganons Castle"
+ ],
+ "presets": {
+  "ap_defaults": {
+   "label": "AP glitchless — defaults",
+   "values": {}
+  },
+  "everything": {
+   "label": "Everything shuffled (available values)",
+   "values": {
+    "shuffle_chests": true,
+    "shuffle_kokiri_sword": true,
+    "shuffle_remake_items": true,
+    "shuffle_mapcompass": "dungeon",
+    "shuffle_smallkeys": "keysanity",
+    "key_rings": "all",
+    "shuffle_bosskeys": "keysanity",
+    "shuffle_enemy_spawns": "all",
+    "chest_matching": "scene",
+    "progressive_order": true,
+    "tokensanity": "all",
+    "shopsanity": "4",
+    "shuffle_freestanding_items": "all",
+    "shuffle_npc_gifts": true,
+    "shuffle_boss_rewards": true,
+    "shuffle_great_fairies": true,
+    "shuffle_quest_rewards": true,
+    "shuffle_master_sword": true,
+    "shuffle_gerudo_card": true,
+    "shuffle_song_items": "everywhere",
+    "blue_fire_arrows": true,
+    "shuffle_pots": "all",
+    "shuffle_crates": "all",
+    "shuffle_beehives": true,
+    "shuffle_bushes": true,
+    "shuffle_rocks": true,
+    "shuffle_trees": true,
+    "shuffle_scrubs": "low"
+   }
+  },
+  "prudent": {
+   "label": "Prudent (chests except keys, no souls)",
+   "values": {
+    "shuffle_chests": true,
+    "shuffle_kokiri_sword": false,
+    "shuffle_mapcompass": "vanilla",
+    "shuffle_smallkeys": "vanilla",
+    "shuffle_bosskeys": "vanilla",
+    "shuffle_enemy_spawns": "off"
+   }
+  }
+ },
+ "remake_only": [
+  "shuffle_chests",
+  "chest_matching",
+  "shuffle_remake_items",
+  "progressive_order",
+  "progressive_strict",
+  "shuffle_enemy_spawns",
+  "shuffle_npc_gifts",
+  "shuffle_bushes",
+  "shuffle_rocks",
+  "shuffle_trees",
+  "shuffle_boss_rewards",
+  "shuffle_great_fairies",
+  "shuffle_quest_rewards"
+ ],
+ "category_options": {
+  "world_chests": [
+   [
+    "shuffle_chests",
+    true,
+    false
+   ]
+  ],
+  "pots": [
+   [
+    "shuffle_pots",
+    "all",
+    "off"
+   ]
+  ],
+  "bushes": [
+   [
+    "shuffle_bushes",
+    true,
+    false
+   ]
+  ],
+  "crates": [
+   [
+    "shuffle_crates",
+    "all",
+    "off"
+   ]
+  ],
+  "rocks": [
+   [
+    "shuffle_rocks",
+    true,
+    false
+   ]
+  ],
+  "trees": [
+   [
+    "shuffle_trees",
+    true,
+    false
+   ]
+  ],
+  "beehives": [
+   [
+    "shuffle_beehives",
+    true,
+    false
+   ]
+  ],
+  "npc_gifts": [
+   [
+    "shuffle_npc_gifts",
+    true,
+    false
+   ]
+  ],
+  "minigames": [
+   [
+    "shuffle_npc_gifts",
+    true,
+    false
+   ]
+  ],
+  "quest_rewards": [
+   [
+    "shuffle_quest_rewards",
+    true,
+    false
+   ]
+  ],
+  "boss_rewards": [
+   [
+    "shuffle_boss_rewards",
+    true,
+    false
+   ]
+  ],
+  "fairies": [
+   [
+    "shuffle_great_fairies",
+    true,
+    false
+   ]
+  ],
+  "skulltulas": [
+   [
+    "tokensanity",
+    "all",
+    "off"
+   ]
+  ],
+  "shops": [
+   [
+    "shopsanity",
+    "4",
+    "off"
+   ]
+  ],
+  "loose_items": [
+   [
+    "shuffle_freestanding_items",
+    "all",
+    "off"
+   ]
+  ],
+  "dungeon_items": [
+   [
+    "shuffle_mapcompass",
+    "dungeon",
+    "vanilla"
+   ],
+   [
+    "shuffle_bosskeys",
+    "dungeon",
+    "vanilla"
+   ]
+  ],
+  "scrubs": [
+   [
+    "shuffle_scrubs",
+    "low",
+    "off"
+   ]
+  ]
+ },
+ "categories": {
+  "world_chests": "Ordinary rupee chests",
+  "pots": "Pots and jars",
+  "trees": "Reward trees",
+  "bushes": "Bushes and grass",
+  "crates": "Crates",
+  "rocks": "Rocks and stones",
+  "beehives": "Beehives",
+  "quest_rewards": "Quest rewards",
+  "npc_gifts": "NPC gifts",
+  "songs": "Songs",
+  "boss_rewards": "Bosses and dungeon rewards",
+  "dungeon_items": "Keys, maps and compasses",
+  "skulltulas": "Skulltulas and token rewards",
+  "shops": "Shops",
+  "scrubs": "Business Scrubs",
+  "cows": "Cows",
+  "fairies": "Fairies and Great Fairies",
+  "loose_items": "Freestanding items",
+  "enemies": "Enemy drops",
+  "minigames": "Minigames and fishing",
+  "trades": "Trades",
+  "other_sources": "Other reward sources"
+ },
+ "no_adapter": "No proven game adapter for this value."
+}

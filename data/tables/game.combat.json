@@ -1,0 +1,17 @@
+{
+"DEATH_OUTPUTS": [
+"AllDestroyed",
+"Dead",
+"IsDeadNotDelay",
+"IsDeadPerforming",
+"Request_Event_BossOut"
+],
+"PASSAGE_REGIONS": {
+"RoyalFamilyTomb_Common_eea8": [
+"Graveyard Royal Familys Tomb"
+],
+"Gimmick_DefeatEnemy_Open_03_c235": [
+"Sacred Forest Meadow"
+]
+}
+}

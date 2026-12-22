@@ -1,0 +1,35 @@
+{
+"SEED_ID": "vanilla-100",
+"OPTIONS": {
+"tokensanity": "all",
+"shuffle_freestanding_items": "all",
+"shuffle_npc_gifts": true,
+"shuffle_boss_rewards": true,
+"shuffle_great_fairies": true,
+"shuffle_quest_rewards": true,
+"shuffle_scrubs": "low",
+"shuffle_song_items": "everywhere",
+"shuffle_master_sword": true,
+"shuffle_gerudo_card": true
+},
+"LEFT_OUT": [
+"vanilla_shop",
+"full_shop"
+],
+"ABSENT": {
+"Gerudo Training Ground Freestanding Key": "its nine keys are all in chests",
+"Ice Cavern Freestanding PoH": "no heart piece in the remake Ice Cavern",
+"GV Crate Freestanding PoH": "the heart piece is in the ledge chest (GV Ledge Chest)"
+},
+"MERGED": [
+"vanilla_chest",
+"vanilla_collectable",
+"vanilla_npc"
+],
+"OWN_FLAG": [
+"GV Waterfall Freestanding PoH",
+"GC Pot Freestanding PoH",
+"ZR Frogs in the Rain"
+],
+"MARKER_PREFIX": "VanillaCheck."
+}
