@@ -1,4 +1,4 @@
-//! What the Configuration preferences do: map at launch, close at launch, sound on unlock, F9,
+//! What the Configuration preferences do: close at launch, sound on unlock, F9,
 //! save backups before launch, and what the in-game notifications say (drawn by `ingame`, shown by `ingame_window`).
 use super::app::App;
 use super::ingame::{Kind, Msg, Notice};
@@ -19,6 +19,7 @@ pub struct Prefs {
     opened: Option<(String, usize)>,
     contents: Option<(Option<std::path::PathBuf>, std::collections::HashMap<String, String>)>,
     pub overlay: super::ingame_window::Overlay,
+    pub minimap: super::minimap::Minimap,
 }
 
 /// More checks than this in one turn come from a save being loaded.
@@ -43,7 +44,8 @@ pub fn tick(app: &mut App) {
     if running != app.ext.prefs.was_running {
         app.ext.prefs.was_running = running;
         if running {
-            if app.pref("pref_detached_map", true) { app.ext.map_window = true; }
+            // The game runs: what went wrong with an earlier start no longer matters.
+            app.notices.retain(|n| n.kind != super::app::NoticeKind::Error);
             if app.pref("pref_close_on_launch", false) { app.ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)); app.ext.prefs.minimized = true; }
         } else {
             app.ext.prefs.overlay.send(super::ingame::Msg::Clear);
@@ -69,13 +71,12 @@ pub fn tick(app: &mut App) {
         }
     }
     notify_game(app, view.as_ref());
-    // F9 shows / hides the map.
-    if app.pref("pref_f9", true) {
-        let down = f9_pressed();
-        if down && !app.ext.prefs.f9_down { app.ext.map_window = !app.ext.map_window; }
-        app.ext.prefs.f9_down = down;
-        if running { app.ctx.request_repaint_after(Duration::from_millis(120)); }
-    }
+    // F9 shows / hides the checks on the game's minimap.
+    let down = running && f9_pressed();
+    if down && !app.ext.prefs.f9_down { let on = !app.pref("pref_minimap", true); app.write_state("pref_minimap", serde_json::Value::Bool(on)); }
+    app.ext.prefs.f9_down = down;
+    super::minimap::tick(app, view.as_ref());
+    if running { app.ctx.request_repaint_after(Duration::from_millis(120)); }
 }
 
 /// What the seed put in each check, read once per seed. Only asked for checks already done.

@@ -154,7 +154,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                             ui.set_width(ui.available_width());
                             ui.spacing_mut().item_spacing.y = 8.0;
                             st::cut(ui, e.get("name").and_then(|v| v.as_str()).unwrap_or(""), st::extra(16.0), st::TEXT);
-                            st::small(ui, &format!("Joueur {} · en attente du patch de l'hôte", e.get("player").and_then(|v| v.as_str()).unwrap_or("?")));
+                            st::small(ui, &format!("Joueur {} · en attente de ton patch (.aprmk)", e.get("player").and_then(|v| v.as_str()).unwrap_or("?")));
                             ui.horizontal(|ui| {
                                 if st::pill(ui, Btn::Gold, "Ajouter le patch…", true).clicked() { super::ext_seed::generate_from_patch(app, Some(id.clone())); }
                                 if st::pill(ui, Btn::Ghost, "Retirer", true).clicked() {

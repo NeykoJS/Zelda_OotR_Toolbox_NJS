@@ -931,8 +931,10 @@ impl Logic {
             let waived = |item: &str| item == "Scarecrow Song" && self.settings.get("free_scarecrow") == Some(&Value::Bool(true));
             return rest.split('|').all(|item| state.count(item) >= 1 || waived(item));
         }
-        if let Some(region) = location.strip_prefix("Region|") { return state.reached.iter().any(|r| r.contains(region)); }
         let (only, location) = split_age_member(location);
+        if let Some(region) = location.strip_prefix("Region|") {
+            return Age::BOTH.iter().any(|a| only.map(|o| o == a.name()).unwrap_or(true) && state.reached[a.idx()].contains(region));
+        }
         for (region_name, rule) in self.location_rules.get(location).map(|v| v.as_slice()).unwrap_or(&[]) {
             let ages: Vec<Age> = match only { Some(a) => vec![Age::from(a).unwrap()], None => Age::BOTH.to_vec() };
             for age in ages {

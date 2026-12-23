@@ -2,6 +2,7 @@
 //! category (only the values the game supports), and a summary with the creation button.
 use super::app::{App, Page};
 use super::style as st;
+use crate::archipelago::bridge;
 use crate::logic::rando_options as ro;
 use crate::randomizer::mods_folder::{seed_folder_name, validate_mod_directory};
 use crate::randomizer::new_seed::{self, Extras};
@@ -9,6 +10,8 @@ use egui::{Align, Align2, Color32, Layout, Rect, RichText, Sense, Stroke, Stroke
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
+/// State key of the player's name in Archipelago games.
+const PLAYER_KEY: &str = "ap_player";
 const ORANGE: Color32 = Color32::from_rgb(0xF2, 0xA6, 0x5A);
 
 /// Cards in the maquette order: (name, text, tint).
@@ -219,6 +222,7 @@ fn apply_preset(app: &mut App, i: usize) {
 fn ensure(app: &mut App) {
     if app.ext.seed_text.is_empty() { app.ext.seed_text = new_seed::random_seed(); }
     if app.ext.seed_values.is_none() || app.ext.seed_extras.is_none() { apply_preset(app, app.ext.seed_preset.min(5)); }
+    if app.ext.ap_player.is_empty() { app.ext.ap_player = saved_player(app); }
     if !app.ext.ap_balance_set { app.ext.ap_balance = 50; app.ext.ap_balance_set = true; }
     if app.ext.seed_mode == 0 && app.ext.seed_cat == 7 { app.ext.seed_cat = 0; }
 }
@@ -322,7 +326,9 @@ pub fn warnings(v: &Map<String, Value>) -> Vec<&'static str> {
     let kr = v.get("key_rings").and_then(|x| x.as_str()).unwrap_or("off");
     let moved = sk != "vanilla" && sk != "remove";
     let mut w = vec![];
-    if moved && kr == "off" { w.push("Petites clés déplacées : choisis des trousseaux (Donjons)."); }
+    // No seed comes out of it, with or without the other choices: each dungeon has too few places before its first door.
+    if sk == "dungeon" { w.push("Petites clés « Dans leur donjon » : pas assez de lieux avant les portes. Choisis « N'importe quel donjon » (Donjons)."); }
+    else if moved && kr == "off" { w.push("Petites clés déplacées : choisis des trousseaux (Donjons)."); }
     if !moved && kr != "off" { w.push("Trousseaux : déplace aussi les petites clés (Donjons)."); }
     if kr == "choose" && v.get("key_rings_list").and_then(|x| x.as_array()).map(|a| a.is_empty()).unwrap_or(true) { w.push("Trousseaux : choisis au moins un donjon."); }
     // Settings no seed can be made with (checked with `--dev sim options`).
@@ -331,9 +337,12 @@ pub fn warnings(v: &Map<String, Value>) -> Vec<&'static str> {
     if (is("shuffle_enemy_spawns", "regional") || is("shuffle_enemy_spawns", "all")) && !is("chest_matching", "scene") {
         w.push("Âmes d'ennemis : choisis « Accès par zone » (Objets), sinon il n'y a pas assez de lieux.");
     }
-    if is("shuffle_song_items", "dungeon") && !on("shuffle_boss_rewards") { w.push("Chants dans les donjons : mélange aussi les récompenses de donjon (Objets)."); }
-    if !on("shuffle_chests") && !(on("shuffle_boss_rewards") && on("shuffle_great_fairies") && on("shuffle_quest_rewards")) {
-        w.push("Sans les coffres : mélange aussi récompenses de donjon, grandes fées et récompenses de quête (Objets).");
+    if (is("shuffle_song_items", "dungeon") || is("shuffle_song_items", "any")) && !on("shuffle_boss_rewards") {
+        w.push("Chants hors de leurs lieux : mélange aussi les récompenses de donjon (Objets).");
+    }
+    let many = ["4", "5", "6", "7", "8", "all"].iter().any(|n| is("shopsanity", n)) || is("shuffle_crates", "all");
+    if !on("shuffle_chests") && !(on("shuffle_boss_rewards") && many) {
+        w.push("Sans les coffres : mélange aussi les récompenses de donjon, et les caisses ou au moins 4 objets par boutique (Objets).");
     }
     w
 }
@@ -613,9 +622,9 @@ fn options(app: &mut App, ui: &mut egui::Ui, ap: bool) {
                 });
             }
             Row::ApName => {
-                row_ui(ui, "Nom du joueur", "Ton nom dans la partie (lettres, chiffres, _ et -)", false, |ui| {
+                row_ui(ui, "Nom du joueur", "Demandé aussi au moment de créer les fichiers (lettres, chiffres, _ et -)", false, |ui| {
                     let r = st::field_sized(ui, &mut app.ext.ap_player, "Ton nom", Vec2::new(200.0, 36.0), 18.0, 14.0, false);
-                    if r.changed() { app.ext.ap_player = app.ext.ap_player.chars().filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-').take(16).collect(); }
+                    if r.changed() { app.ext.ap_player = bridge::clean_player(&app.ext.ap_player); }
                 });
             }
             Row::ApBalance => {
@@ -828,7 +837,7 @@ fn summary(app: &mut App, ui: &mut egui::Ui, ap: bool, h: f32) {
         let v = values(app).clone();
         ui.label(RichText::new("Résumé").font(st::text(13.0)).color(st::MUTED));
         ui.label(RichText::new(CARDS[app.ext.seed_preset.min(5)].0).font(st::title(22.0)).color(st::TEXT));
-        let mode = if ap { "Archipelago : crée ton fichier YAML et l'apworld « OoT Remake » à donner à l'hôte. L'hôte te renverra ton patch .aprmk, à glisser dans la page Archipelago." }
+        let mode = if ap { "Archipelago : crée ton fichier YAML et l'apworld « OoT Remake » à donner à l'hôte. Une fois la partie en ligne, tu télécharges ton patch .aprmk sur sa page et tu le glisses dans la page Archipelago." }
             else { "Randomizer solo : la seed est créée et rangée dans Parties, prête à lancer." };
         let mut job = egui::text::LayoutJob::default();
         job.append(mode, 0.0, egui::TextFormat { font_id: st::text(13.0), color: st::MUTED, line_height: Some(19.5), extra_letter_spacing: -0.12, ..Default::default() });
@@ -883,7 +892,7 @@ fn summary(app: &mut App, ui: &mut egui::Ui, ap: bool, h: f32) {
         if status { st::cut(ui, app.status.clone(), st::text(12.0), st::GOLD); }
         let label = if ap { "Créer les fichiers" } else { "Créer la seed" };
         if st::wide_button_h(ui, label, !busy && warns.is_empty(), button_h).clicked() {
-            if ap { prepare_archipelago(app); } else { create(app); }
+            if ap { ask_player(app, None); } else { create(app); }
         }
     });
 }
@@ -957,7 +966,7 @@ fn import_yaml(app: &mut App) {
         Ok((v, ignored)) => {
             let (_, mut ex) = preset_pick(0);
             if let Ok(doc) = serde_yaml::from_str::<serde_yaml::Value>(&text) {
-                if let Some(n) = doc.get("name").and_then(|n| n.as_str()) { app.ext.ap_player = n.chars().filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-').take(16).collect(); }
+                if let Some(n) = doc.get("name").and_then(|n| n.as_str()) { app.ext.ap_player = bridge::clean_player(n); }
                 if let Some(sec) = doc.get(ro::AP_GAME) {
                     if let Some(b) = sec.get("progression_balancing").and_then(|b| b.as_i64()) { app.ext.ap_balance = b.clamp(0, 99); }
                     app.ext.seed_ap_lists.clear();
@@ -1022,7 +1031,32 @@ fn create(app: &mut App) {
     let seed = app.ext.seed_text.trim().to_string();
     let settings = match current_settings(app, &seed) { Ok(s) => s, Err(e) => return app.error(e) };
     let name = { let n = app.party_name.trim(); if n.is_empty() { format!("Seed {seed}") } else { n.to_string() } };
-    install(app, settings, name, None);
+    install(app, settings, name, None, None);
+}
+
+/// The player name of the last Archipelago files made.
+pub fn saved_player(app: &App) -> String { app.state.get(PLAYER_KEY).and_then(|v| v.as_str()).map(bridge::clean_player).unwrap_or_default() }
+
+/// « Créer les fichiers »: the player name first, then the files. `refused`: the name just typed,
+/// when Archipelago would not take it as it is.
+fn ask_player(app: &mut App, refused: Option<String>) {
+    if app.busy() { return app.notify("Une opération est déjà en cours."); }
+    // What would stop the files is said before asking anything.
+    if app.active_library().is_none() || nup_path(app).is_none() { return prepare_archipelago(app); }
+    let mut text = "C'est le nom que verront les autres joueurs. Il doit être différent du leur. La page Archipelago le remplira toute seule.".to_string();
+    let value = match refused {
+        Some(typed) => {
+            text = format!("« {typed} » ne passe pas : seulement des lettres, des chiffres, _ et -, {} caractères au plus.", bridge::MAX_PLAYER);
+            bridge::clean_player(&typed)
+        }
+        None => app.ext.ap_player.clone(),
+    };
+    app.dialog = Some(super::app::Dialog::Prompt { title: "Ton pseudo dans la partie".into(), text, value, on_ok: Some(Box::new(|app, typed| {
+        if bridge::clean_player(&typed) != typed { return ask_player(app, Some(typed)); }
+        app.write_state(PLAYER_KEY, Value::from(typed.clone()));
+        app.ext.ap_player = typed;
+        prepare_archipelago(app);
+    })) });
 }
 
 /// Archipelago: the YAML of these settings and the apworld, in one folder for the host; the
@@ -1031,7 +1065,7 @@ fn prepare_archipelago(app: &mut App) {
     if app.busy() { return app.notify("Une opération est déjà en cours."); }
     let Some(lib) = app.active_library() else { return app.error("Les parties Archipelago ont besoin des Parties : active-les dans la page Configuration.") };
     let Some(nup) = nup_path(app) else { return app.error("Le fichier du jeu (.nup) n'est pas trouvé. Choisis-le dans la page Configuration.") };
-    let player: String = app.ext.ap_player.chars().filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-').take(16).collect();
+    let player = bridge::clean_player(&app.ext.ap_player);
     if player.is_empty() { return app.error("Entre ton nom de joueur : lettres, chiffres, _ ou -."); }
     let settings = match current_settings(app, "archipelago") { Ok(s) => s, Err(e) => return app.error(e) };
     let text = match crate::archipelago::bridge::player_yaml(settings.full.as_ref().unwrap(), settings.open_forest, &player) { Ok(t) => t, Err(e) => return app.error(format!("Ce réglage n'est pas pris en charge par Archipelago : {e}")) };
@@ -1071,16 +1105,18 @@ pub fn nup_path(app: &App) -> Option<PathBuf> {
 
 /// Generate `settings` and install the seed as a new party (or straight in the mods folder when
 /// parties are off). `pending`: the Archipelago game waiting in Saves that this seed replaces.
-pub fn install(app: &mut App, settings: crate::randomizer::randomizer_core::Settings, name: String, pending: Option<String>) {
+/// `server`: the address of its Archipelago server, when the patch says it.
+pub fn install(app: &mut App, settings: crate::randomizer::randomizer_core::Settings, name: String, pending: Option<String>, server: Option<String>) {
     let Some(nup) = nup_path(app) else { return app.error("Le fichier du jeu (.nup) n'est pas trouvé. Choisis-le dans la page Configuration.") };
     let mods = match validate_mod_directory(Path::new(&app.mods)) { Ok(m) => m, Err(_) => return app.error("Le dossier des mods de Longshot n'est pas trouvé. Vérifie la page Configuration.") };
     if let Err(e) = crate::randomizer::save_patch::ensure_closed() { return app.error(e); }
-    let Some(lib) = app.active_library() else { return create_plain(app, nup, mods, settings) };
+    let Some(lib) = app.active_library() else { return create_plain(app, nup, mods, settings, server) };
     match super::saves::ensure_party_destination(app, &lib, &mods) { Ok(true) => {}, Ok(false) => return, Err(e) => return app.error(e) }
     let saves = match super::saves::party_destination(app, &lib, &mods) { Ok(Some(s)) => s, Ok(None) => return, Err(e) => return app.error(e) };
     let (mods, saves) = match lib.preflight_generation(&name, &mods, &saves, &settings, false) { Ok(r) => r, Err(e) => return app.error(e) };
     let address = super::ext_seed::ap_address(app);
     let outgoing = if app.party_context.is_some() { Some(address.clone()) } else { None };
+    let address = server.unwrap_or(address);
     let longshot_nup = app.longshot.as_ref().and_then(|l| l.nup.clone());
     super::saves::pause_party_services(app);
     let shown = name.clone();
@@ -1114,7 +1150,7 @@ pub fn install(app: &mut App, settings: crate::randomizer::randomizer_core::Sett
 }
 
 /// Parties turned off: the seed goes straight into the mods folder (Python generate_plain).
-fn create_plain(app: &mut App, nup: PathBuf, mods: PathBuf, settings: crate::randomizer::randomizer_core::Settings) {
+fn create_plain(app: &mut App, nup: PathBuf, mods: PathBuf, settings: crate::randomizer::randomizer_core::Settings, server: Option<String>) {
     let longshot_nup = app.longshot.as_ref().and_then(|l| l.nup.clone());
     let shown = format!("Seed {}", settings.seed);
     app.run_job(move |pr| {
@@ -1127,7 +1163,9 @@ fn create_plain(app: &mut App, nup: PathBuf, mods: PathBuf, settings: crate::ran
         crate::randomizer::mods_folder::archive_previous_seeds(&mods, &archive, Some(&crate::fsutil::name_of(&destination)))?;
         if crate::longshot4::is_v4_mods_dir(&mods) { crate::longshot4::sync_profile(&mods, longshot_nup.as_deref())?; }
         Ok(destination)
-    }, |app, destination: PathBuf| {
+    }, move |app, destination: PathBuf| {
+        app.ext.ap_slot.clear();
+        if let Some(s) = server { app.ext.ap_server = s; }
         app.ext.artifact_manifest = Some(crate::randomizer::artifact::manifest_of(&destination));
         app.ext.artifact = Some(destination.clone());
         reset_form(app);
@@ -1152,7 +1190,7 @@ mod tests {
             assert!(ro::LOCAL_ONLY.iter().all(|k| !yaml.contains(k)), "unknown to the apworld");
         }
         // Settings that leave too few places are said before anything is generated.
-        for (k, x) in [("shuffle_enemy_spawns", json!("all")), ("shuffle_enemy_spawns", json!("regional")), ("shuffle_song_items", json!("dungeon")), ("shuffle_chests", json!(false))] {
+        for (k, x) in [("shuffle_enemy_spawns", json!("all")), ("shuffle_enemy_spawns", json!("regional")), ("shuffle_song_items", json!("dungeon")), ("shuffle_song_items", json!("any")), ("shuffle_smallkeys", json!("dungeon")), ("shuffle_chests", json!(false))] {
             let mut v = preset_pick(0).0;
             v.insert(k.into(), x);
             assert_eq!(warnings(&v).len(), 1, "{k}");

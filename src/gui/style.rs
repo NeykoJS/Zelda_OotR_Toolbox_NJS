@@ -456,6 +456,21 @@ pub fn state_dot(painter: &egui::Painter, c: Pos2, state: &str, manual: bool) {
     }
 }
 
+/// The name of a small picture, shown as soon as the mouse is over it. egui's own tooltips wait for
+/// a perfectly still mouse and stay hidden while a press is not seen released.
+pub fn hover_name(ui: &Ui, rect: Rect, name: &str) {
+    if !ui.rect_contains_pointer(rect) { return; }
+    let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("hover-name")));
+    let g = p.layout(name.to_string(), semi(13.0), TEXT, 300.0);
+    let room = ui.ctx().content_rect().shrink(6.0);
+    let size = g.size() + Vec2::new(20.0, 12.0);
+    let mut tip = Rect::from_min_size(Pos2::new(rect.center().x - size.x / 2.0, rect.top() - size.y - 6.0), size);
+    if tip.top() < room.top() { tip = tip.translate(Vec2::new(0.0, rect.bottom() + 6.0 - tip.top())); }
+    tip = tip.translate(Vec2::new((room.left() - tip.left()).max(0.0) - (tip.right() - room.right()).max(0.0), 0.0));
+    p.rect(tip, 9.0, alpha(BG, 0.97), Stroke::new(1.0, alpha(GOLD, 0.55)), egui::StrokeKind::Inside);
+    p.galley(tip.min + Vec2::new(10.0, 6.0), g, TEXT);
+}
+
 /// Drawn tick (24×24 icon scaled to `w`).
 pub fn check(p: &egui::Painter, c: Pos2, w: f32, stroke: f32, color: Color32) {
     let k = w / 24.0;
@@ -502,6 +517,18 @@ pub fn bar_pill(ui: &mut Ui, label: &str, color: Color32, dot: Option<Color32>, 
     if let Some(c) = dot { glow_dot(ui.painter(), Pos2::new(x + 4.5, rect.center().y), 4.5, c); x += 17.0; }
     ui.painter().galley(Pos2::new(x, rect.center().y - g.size().y / 2.0), g, color);
     if clickable { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp }
+}
+
+/// One of the tracker's view buttons: gold when it is the view on screen.
+pub fn view_pill(ui: &mut Ui, label: &str, on: bool) -> Response {
+    let c = if on { GOLD_INK } else { TEXT };
+    let g = ui.painter().layout_no_wrap(label.to_string(), extra(13.0), c);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new((g.size().x + 32.0).ceil(), 36.0), Sense::click());
+    let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.15);
+    let fill = if on { GOLD } else { alpha(SURFACE, 0.92).lerp_to_gamma(hex(0x1C3429), h) };
+    ui.painter().rect(rect, 18.0, fill, Stroke::new(1.0, if on { GOLD } else { alpha(GOLD, 0.35 + 0.3 * h) }), egui::StrokeKind::Inside);
+    ui.painter().galley(rect.center() - g.size() / 2.0, g, c);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// Moving dashes along the outline of a triforce (the maquette's « shine »).

@@ -42,6 +42,10 @@ const JAILS: &[(&str, &str)] = &[
 /// Zones drawn on their own picture although they are part of another map of the game.
 const INSIDE: &[(&str, &str)] = &[("LakeHylia", "HyruleField"), ("LonLonRanch", "HyruleField"), ("TempleOfTime", "Market")];
 
+/// The ranch inside the plain: its yard and its pasture (min x, min z, max x, max z). The game's
+/// own area only covers the tower.
+const RANCH: [[f64; 4]; 2] = [[-112.0, 174.0, -32.0, 210.0], [-161.0, 205.0, -16.0, 303.0]];
+
 /// One spot of a check. `real` is where the game has it, when the pin was moved to the door.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place { pub map: String, pub x: f64, pub y: f64, pub z: f64, pub real: Option<(f64, f64)> }
@@ -145,6 +149,10 @@ pub fn build(index: &Value, rows: &[Row]) -> Places {
 pub fn zone_inside(index: &Value, banc: &str, pos: Option<[f32; 3]>) -> Option<(String, String)> {
     let p = pos?;
     let (base, _, _) = mi::split_banc(banc);
+    if base == "HyruleField" && RANCH.iter().any(|r| (r[0]..=r[2]).contains(&(p[0] as f64)) && (r[1]..=r[3]).contains(&(p[2] as f64))) {
+        let map = own_map(index, banc, "LonLonRanch");
+        if map != banc { return Some(("LonLonRanch".into(), map)); }
+    }
     for a in index["areas"].get(&base)?.as_array()? {
         let zone = a[0].as_str()?;
         let inside = (0..3).all(|i| (p[i] as f64 - a[1 + i].as_f64().unwrap_or(f64::NAN)).abs() <= a[4 + i].as_f64().unwrap_or(0.0));
@@ -203,6 +211,11 @@ mod tests {
         let i = index();
         assert_eq!(zone_inside(&i, "HyruleField_Adult", Some([-190.0, 0.0, 510.0])), Some(("LakeHylia".into(), "LakeHylia_Adult".into())));
         assert_eq!(zone_inside(&i, "HyruleField_Adult", Some([0.0, 0.0, 0.0])), None);
+        // The gate of the ranch, where the game already shows the ranch's own map.
+        let mut i = i;
+        i["layouts"]["LonLonRanch_Child"] = i["layouts"]["LakeHylia_Child"].clone();
+        assert_eq!(zone_inside(&i, "HyruleField_Child", Some([-60.0, 152.0, 190.0])), Some(("LonLonRanch".into(), "LonLonRanch_Child".into())));
+        assert_eq!(zone_inside(&i, "HyruleField_Child", Some([-60.0, 152.0, 160.0])), None);
     }
     /// The 383 checks of the 100 % game: whatever the game does not place by itself has a place.
     #[test]

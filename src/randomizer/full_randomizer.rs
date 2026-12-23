@@ -363,6 +363,17 @@ pub fn shop_count(value: &Value, rng: &mut DetRandom) -> i64 {
 #[derive(Clone, Copy, PartialEq)]
 pub enum NativeFrom { Matches, Extra }
 
+/// Places the generator opens sooner than the game does, as far as the newest findings say: filler
+/// only. The logic itself (and the fingerprint of the seeds made with it) does not change.
+pub static CAREFUL: once_cell::sync::Lazy<Map<String, Value>> = once_cell::sync::Lazy::new(|| {
+    let doc: Value = serde_json::from_str(include_str!("../../data/tables/careful_checks.json")).expect("careful checks");
+    doc["checks"].as_object().cloned().unwrap_or_default()
+});
+
+/// Songs shuffled among their own places: a careful place must take a song all the same, one that
+/// opens nothing Link cannot reach on foot (the same list is in the apworld's bridge.py).
+const QUIET_SONGS: [&str; 2] = ["Prelude of Light", "Serenade of Water"];
+
 // ------------------------------------------------------------------ prepare
 pub struct FillContext<'a> {
     pub data: &'static World,
@@ -907,6 +918,15 @@ pub fn plan_within(attempts: usize, data: &'static World, options: &Map<String, 
             body = noisy.into_iter().map(|x| x.1).collect();
         }
         ordered.extend(body);
+        if opt_str(&c.options, "shuffle_song_items") == "shuffled" {
+            for g in c.logic_locations.iter().filter(|g| g.starts_with("song#") && CAREFUL.contains_key(*g)) {
+                let quiet: Vec<String> = ordered.iter().filter(|i| QUIET_SONGS.contains(&i.as_str())).cloned().collect();
+                if quiet.is_empty() { break; }
+                let song = rng.choice(&quiet).clone();
+                ordered.remove(ordered.iter().position(|i| *i == song).unwrap());
+                placed.insert(g.clone(), song);
+            }
+        }
         let mut remaining: Counter = HashMap::new();
         for i in &ordered { *remaining.entry(i.clone()).or_insert(0) += 1; }
         for item in &ordered {
@@ -914,7 +934,7 @@ pub fn plan_within(attempts: usize, data: &'static World, options: &Map<String, 
             let (_, collected, _) = c.sweep(&placed, Some(&plus(&remaining)), false);
             let mut options_here = vec![];
             for g in &c.logic_locations {
-                if !placed.contains_key(g) && collected.contains(&vname(g)) && c.allowed(item, g)? { options_here.push(g.clone()); }
+                if !placed.contains_key(g) && collected.contains(&vname(g)) && !CAREFUL.contains_key(g) && c.allowed(item, g)? { options_here.push(g.clone()); }
             }
             if options_here.is_empty() { last_error = format!("no reachable chest for {item}"); continue 'attempts; }
             if attempt % 4 != 3 && remaining.values().sum::<i64>() != 0 {

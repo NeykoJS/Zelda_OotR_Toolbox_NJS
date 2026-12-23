@@ -20,6 +20,13 @@ pub fn zone(code: &str) -> String {
     TABLE.zones.iter().find(|(k, _)| crate::game::remake_world::zone_label(k) == english).map(|(_, v)| v.clone()).unwrap_or(english)
 }
 
+/// The zone a map arrow leads to: « Vers Forêt Kokiri » → `KokiriForest`.
+pub fn zone_of_arrow(label: &str) -> Option<&'static str> {
+    let name = label.strip_prefix("Vers ")?;
+    // The remake's own spelling of the Wasteland comes with a corrected twin: the shorter list wins.
+    TABLE.zones.iter().filter(|(k, v)| v.as_str() == name && k.as_str() != "HauntedWasteland").map(|(k, _)| k.as_str()).next()
+}
+
 pub fn item(name: &str) -> String { TABLE.items.get(name).cloned().unwrap_or_else(|| name.to_string()) }
 pub fn item_names() -> impl Iterator<Item = (&'static String, &'static String)> { TABLE.items.iter() }
 pub fn dungeon(name: &str) -> String { TABLE.dungeons.get(name).cloned().unwrap_or_else(|| name.to_string()) }

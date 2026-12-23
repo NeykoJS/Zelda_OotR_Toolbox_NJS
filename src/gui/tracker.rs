@@ -7,7 +7,7 @@ use crate::tracker::auto_tracker::TrackerSession;
 use crate::tracker::live_memory::{split_banc, LiveGameData};
 use egui::{RichText, Vec2};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -70,6 +70,10 @@ pub struct View {
     pub card: Option<crate::tracker::auto_tracker::SaveCard>,
     /// Where each check is drawn, interiors included (once the game's maps are read).
     pub places: Option<Arc<crate::tracker::places::Places>>,
+    /// What the asked blocked checks still need (French); empty when items alone do not open them.
+    pub needs: Arc<HashMap<String, Vec<String>>>,
+    /// Counts the tracker's turns: what is worked out from the checks is kept until it changes.
+    pub turn: u64,
 }
 
 /// The check positions and map pictures, made in the background from the game file.
@@ -78,7 +82,7 @@ pub struct MapShared {
     pub index: Option<Arc<Value>>,
     pub error: String,
     pub status: String,
-    pub pictures: std::collections::HashMap<String, PathBuf>,
+    pub pictures: HashMap<String, PathBuf>,
     pub failed: HashSet<String>,
     asked: HashSet<String>,
 }
@@ -112,25 +116,27 @@ fn is_ghost(check: &Value, chests: bool) -> bool {
 fn plain_count(mixed: &HashSet<String>, total: usize) -> usize { if mixed.is_empty() { 0 } else { total - mixed.len() } }
 
 /// Missing items and what they open, most useful first, among the checks kept by `keep`.
-fn blockers_of(unlocks: &[(String, Vec<String>)], zone_of: &std::collections::HashMap<String, String>, keep: impl Fn(&str) -> bool) -> Vec<(String, usize, Vec<String>)> {
+fn blockers_of(unlocks: &[(String, Vec<String>)], zone_of: &HashMap<String, String>, keep: impl Fn(&str) -> bool) -> Vec<(String, usize, Vec<String>)> {
     let mut out: Vec<(String, usize, Vec<String>)> = unlocks.iter().filter_map(|(item, gids)| {
         let kept: Vec<&String> = gids.iter().filter(|g| keep(g)).collect();
         if kept.is_empty() { return None; }
         let mut zones: Vec<String> = kept.iter().filter_map(|g| zone_of.get(*g).cloned()).collect();
         zones.sort(); zones.dedup();
-        Some((labels::item(item), kept.len(), zones))
+        Some((super::item_names::name(item), kept.len(), zones))
     }).collect();
     out.sort_by_key(|b| std::cmp::Reverse(b.1));
     out.truncate(12);
     out
 }
 
-enum Cmd { Tick(String, bool), Stop }
+enum Cmd { Tick(String, bool), Needs(String), Stop }
 
 pub struct Service { pub key: String, pub view: Arc<Mutex<View>>, tx: Sender<Cmd>, pub maps: Arc<Mutex<MapShared>>, map_tx: Sender<(String, Option<String>)>,
     pub live: Arc<Mutex<LivePos>>, live_stop: Arc<std::sync::atomic::AtomicBool>,
     /// Show the places the seed did not shuffle too.
-    pub show_all: Arc<std::sync::atomic::AtomicBool> }
+    pub show_all: Arc<std::sync::atomic::AtomicBool>,
+    /// Checks whose needs were asked, and when.
+    needs_asked: Mutex<HashMap<String, Instant>> }
 
 impl Drop for Service { fn drop(&mut self) { let _ = self.tx.send(Cmd::Stop); self.live_stop.store(true, std::sync::atomic::Ordering::Relaxed); } }
 
@@ -144,6 +150,15 @@ fn position_worker(live: Arc<Mutex<LivePos>>, stop: Arc<std::sync::atomic::Atomi
     let mut heading = crate::tracker::map_index::Heading::default();
     let mut last_check = Instant::now() - Duration::from_secs(10);
     let mut running = false;
+    // Developer aid for screenshots (OOT_TOOLBOX_FAKELINK=HyruleField_Child,x,y,z): Link stands there.
+    if let Some((b, p)) = std::env::var("OOT_TOOLBOX_FAKELINK").ok().as_ref().and_then(|v| v.split_once(',')) {
+        let p: Vec<f32> = p.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+        let (zone, age) = split_banc(b);
+        if let (Ok(mut l), &[x, y, z]) = (live.lock(), &p[..]) {
+            *l = LivePos { banc: Some(b.into()), map_key: Some(crate::tracker::map_index::map_key(b)), zone: Some(zone), age, pos: Some([x, y, z]), heading: Some(0.6), running: true };
+        }
+        return;
+    }
     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
         if !running {
             if last_check.elapsed() < Duration::from_millis(1000) { std::thread::sleep(Duration::from_millis(100)); continue; }
@@ -180,10 +195,11 @@ pub fn catalogue_path() -> PathBuf { crate::paths::state_dir().join("vanilla_cat
 /// The checks of a standard 100 % game: names, zones and save flags, no game asset.
 pub const BUNDLED_CATALOGUE: &str = include_str!("../../assets/vanilla_catalogue.json");
 
-/// The catalogue file, written from the tool's own copy when the player has none.
+/// The catalogue file, written from the tool's own copy when it is missing or different.
 pub fn ensure_catalogue() {
     let p = catalogue_path();
-    if p.is_file() { return; }
+    // The file of an older version stays when only the exe is replaced: it must follow the exe.
+    if std::fs::read(&p).is_ok_and(|old| old == BUNDLED_CATALOGUE.as_bytes()) { return; }
     if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); }
     if let Err(e) = std::fs::write(&p, BUNDLED_CATALOGUE) { crate::paths::write_error_log(&format!("catalogue: {e}")); }
 }
@@ -216,7 +232,7 @@ impl Service {
         let show_all = Arc::new(std::sync::atomic::AtomicBool::new(show_all));
         let a2 = show_all.clone();
         std::thread::spawn(move || run(source, slot, mods, v2, rx, c2, l3, m3, a2));
-        Service { key, view, tx, maps, map_tx, live, live_stop, show_all }
+        Service { key, view, tx, maps, map_tx, live, live_stop, show_all, needs_asked: Default::default() }
     }
     /// The decoded picture of a map, or None while it is being made (asked once).
     pub fn picture(&self, member: &str, back: Option<&str>) -> Option<PathBuf> {
@@ -224,6 +240,21 @@ impl Service {
         let mut m = self.maps.lock().ok()?;
         if let Some(p) = m.pictures.get(&k) { return Some(p.clone()); }
         if !m.failed.contains(&k) && m.asked.insert(k) { let _ = self.map_tx.send((member.to_string(), back.map(String::from))); }
+        None
+    }
+    /// Map pictures asked and not made yet.
+    pub fn pictures_pending(&self) -> usize { self.maps.lock().map(|m| m.asked.iter().filter(|k| !m.pictures.contains_key(*k) && !m.failed.contains(*k)).count()).unwrap_or(0) }
+    /// The picture of a map if it is already made.
+    pub fn picture_ready(&self, member: &str, back: Option<&str>) -> Option<PathBuf> { self.maps.lock().ok()?.pictures.get(&picture_key(member, back)).cloned() }
+    /// What a blocked check still needs; worked out by the tracker's thread, None meanwhile.
+    pub fn needs(&self, v: &View, r: &CheckRow) -> Option<Vec<String>> {
+        if matches!(r.state, "done" | "available") { return None; }
+        if let Some(n) = v.needs.get(&r.id) { return Some(n.clone()); }
+        let mut asked = self.needs_asked.lock().ok()?;
+        if asked.get(&r.id).map(|t| t.elapsed() > Duration::from_secs(5)).unwrap_or(true) {
+            asked.insert(r.id.clone(), Instant::now());
+            let _ = self.tx.send(Cmd::Needs(r.id.clone()));
+        }
         None
     }
     pub fn index(&self) -> Option<Arc<Value>> { self.maps.lock().ok().and_then(|m| m.index.clone()) }
@@ -310,19 +341,24 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<View>>, rx: R
     let mut unlocked: Vec<Unlocked> = vec![];
     let mut last_zone: Option<String> = None;
     let mut prev_zone: Option<String> = None;
-    let zone_of: std::collections::HashMap<String, String> = names.iter().map(|(id, _, z)| (id.clone(), z.clone())).collect();
-    let hash_of: std::collections::HashMap<String, String> = session.metadata.as_ref().and_then(|m| m["checks"].as_object()).into_iter().flatten()
+    let zone_of: HashMap<String, String> = names.iter().map(|(id, _, z)| (id.clone(), z.clone())).collect();
+    let hash_of: HashMap<String, String> = session.metadata.as_ref().and_then(|m| m["checks"].as_object()).into_iter().flatten()
         .filter_map(|(id, r)| Some((id.clone(), r["collection"]["hash"].as_str()?.to_string()))).collect();
     // Seeds made with the night Skulltulas out by day have none to wait for.
     let always_out = session.manifest["settings"]["skulltulas_always_present"].as_bool().unwrap_or(false);
     let mut places: Option<Arc<crate::tracker::places::Places>> = None;
     let mut night_hashes: Option<HashSet<String>> = None;
+    let mut needs: HashMap<String, Vec<String>> = HashMap::new();
+    let mut needs_for: Option<(HashMap<String, i64>, usize)> = None;
+    let mut wanted: Vec<String> = vec![];
+    let mut turn = 0u64;
     loop {
         let mut stop = false;
         while let Ok(cmd) = rx.try_recv() {
             match cmd {
                 Cmd::Stop => stop = true,
                 Cmd::Tick(id, value) => { let _ = session.set_completed(&id, value); session_force(&mut session); }
+                Cmd::Needs(id) => wanted.push(id),
             }
         }
         if stop { return; }
@@ -357,7 +393,7 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<View>>, rx: R
         let told = |id: &str| all || mixed.contains(id);
         let auto: HashSet<String> = names.iter().filter(|(id, _, _)| session.check_state(id).source == "save").map(|(id, _, _)| id.clone()).collect();
         let unlocks = session.unlocks();
-        let mut need: std::collections::HashMap<&str, &str> = std::collections::HashMap::new();
+        let mut need: HashMap<&str, &str> = HashMap::new();
         for (item, gids) in &unlocks { for g in gids { need.entry(g.as_str()).or_insert(item.as_str()); } }
         let rows: Vec<CheckRow> = names.iter().map(|(id, name, zone)| {
             let s = session.check_state(id);
@@ -365,11 +401,16 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<View>>, rx: R
             let state = if s.completed { "done" } else { match s.access.as_str() { "available" => "available", "blocked" => "blocked", "partial" => "partial", _ => "unknown" } };
             CheckRow { id: id.clone(), name: fr, en: name.clone(), zone: zone.clone(), zone_fr: labels::zone(zone), age, state, manual: s.source == "manual",
                 night: night(id), minigame: is_minigame(name), mixed: mixed.contains(id),
-                need: if state == "done" || state == "available" { None } else { need.get(id.as_str()).map(|i| labels::item(i)) } }
+                need: if state == "done" || state == "available" { None } else { need.get(id.as_str()).map(|i| super::item_names::name(i)) } }
         }).collect();
         let blockers = blockers_of(&unlocks, &zone_of, |g| zone_of.contains_key(g));
         let blockers_mixed = blockers_of(&unlocks, &zone_of, |g| mixed.contains(g));
         let (counts, _, _) = session.inventory();
+        // What a check needs is worked out again once an item or a check has changed.
+        let now = (counts.clone(), rows.iter().filter(|r| r.state == "available" || r.state == "done").count());
+        if needs_for.as_ref() != Some(&now) { needs.clear(); needs_for = Some(now); }
+        for id in std::mem::take(&mut wanted) { if !needs.contains_key(&id) { let n = needs_of(&session, &id); needs.insert(id, n); } }
+        turn += 1;
         // An item found that opened checks: remembered for the tracker's message.
         let owned: HashSet<String> = counts.iter().filter(|(_, n)| **n > 0).map(|(i, _)| i.clone()).collect();
         let open: HashSet<String> = rows.iter().filter(|r| r.state == "available" || r.state == "partial").map(|r| r.id.clone()).collect();
@@ -377,7 +418,7 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<View>>, rx: R
             let gained: Vec<&String> = owned.iter().filter(|i| !prev_owned.contains(*i)).collect();
             let opened: Vec<String> = open.iter().filter(|g| !prev_open.contains(*g) && told(g)).filter_map(|g| zone_of.get(g).cloned()).collect();
             if let (Some(item), false) = (gained.first(), opened.is_empty()) {
-                unlocked.push(Unlocked { item: labels::item(item), zones: opened });
+                unlocked.push(Unlocked { item: super::item_names::name(item), zones: opened });
                 if unlocked.len() > 5 { unlocked.remove(0); }
             }
         }
@@ -399,11 +440,29 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<View>>, rx: R
                 ready: true, error: String::new(), status: french_status(&summary.status), live: summary.status.starts_with("Real time"),
                 game_running: running, rows, zone, age, inventory, keys, updated: summary.updated_at.clone(), newly_done,
                 completed: session.completed(), goal: session.goal_reached(), blockers, blockers_mixed, plain, hidden: vec![], unlocked: unlocked.clone(), prev_zone: prev_zone.clone(), banc, pos, heading, card: session.card.clone().or_else(fake_card), places: places.clone(),
+                needs: Arc::new(needs.clone()), turn,
             };
         }
         ctx.request_repaint();
-        std::thread::sleep(Duration::from_millis(1000));
+        // A second between two turns; a question about a check is answered at once.
+        let next = Instant::now() + Duration::from_millis(1000);
+        while let Ok(cmd) = rx.recv_timeout(next.saturating_duration_since(Instant::now())) {
+            match cmd {
+                Cmd::Stop => return,
+                Cmd::Tick(id, value) => { let _ = session.set_completed(&id, value); session_force(&mut session); break; }
+                Cmd::Needs(id) => if !needs.contains_key(&id) {
+                    let n = needs_of(&session, &id);
+                    needs.insert(id, n);
+                    if let Ok(mut v) = view.lock() { v.needs = Arc::new(needs.clone()); }
+                    ctx.request_repaint();
+                },
+            }
+        }
     }
+}
+
+fn needs_of(session: &TrackerSession, id: &str) -> Vec<String> {
+    session.requirements(id).unwrap_or_default().into_iter().map(|(i, n)| if n > 1 { format!("{} ×{n}", super::item_names::name(&i)) } else { super::item_names::name(&i) }).collect()
 }
 
 fn is_minigame(name: &str) -> bool {
@@ -437,7 +496,77 @@ fn french_status(s: &str) -> String {
 
 // ------------------------------------------------------------------ page state
 #[derive(Default)]
-pub struct PageState { pub tab: usize, pub filter: usize, pub query: String, pub zone_pick: Option<String>, pub floor: Option<(String, String)> }
+pub struct PageState { pub tab: usize, pub filter: usize, pub query: String, pub zone_pick: Option<String>, pub floor: Option<(String, String)>,
+    /// « Tout Hyrule »: every map at once instead of one zone.
+    pub global: bool,
+    /// The check the player chose as next objective, in the game followed as `target_key`.
+    pub target: Option<String>,
+    pub target_key: String,
+    /// The check last pointed at from the list, ringed on the map.
+    pub pointed: Option<String>,
+    /// Bring this check into view at the next drawing of the map.
+    pub look_at: Option<String>,
+    pub atlas: super::atlas::State }
+
+impl PageState {
+    /// Back to the live map, on Link.
+    pub fn follow(&mut self) { self.global = false; self.zone_pick = None; self.floor = None; self.pointed = None; self.look_at = None; }
+    pub fn open_zone(&mut self, zone: &str) { self.global = false; self.zone_pick = Some(crate::tracker::places::picture_zone(zone).to_string()); self.floor = None; }
+}
+
+/// The objective chosen by the player, while it is still to do.
+pub fn target<'a>(app: &App, v: &'a View) -> Option<&'a CheckRow> {
+    let id = app.tracker_page.target.as_ref()?;
+    v.rows.iter().chain(&v.hidden).find(|r| r.id == *id && r.state != "done")
+}
+
+/// Show a check on the map: its zone and floor, or its place on the map of all Hyrule.
+pub fn show_check(app: &mut App, v: &View, r: &CheckRow) {
+    app.tracker_page.pointed = Some(r.id.clone());
+    app.tracker_page.look_at = Some(r.id.clone());
+    if app.tracker_page.global { return; }
+    let Some(index) = app.tracker.as_ref().and_then(|t| t.index()) else { app.tracker_page.zone_pick = Some(r.zone.clone()); return; };
+    let spots = v.places.as_ref().and_then(|p| p.get(&r.id)).cloned().unwrap_or_default();
+    let shown = super::gamemap::shown_key(app, v, &index);
+    // Already on the map on screen (Link's own, most often): stay there.
+    if !shown.as_ref().is_some_and(|k| spots.iter().any(|p| p.map == *k)) && !shown.as_ref().is_some_and(|k| on_zone(k, &r.zone)) {
+        app.tracker_page.open_zone(&r.zone);
+    }
+    let Some(key) = super::gamemap::shown_key(app, v, &index) else { return };
+    if let Some(p) = spots.iter().find(|p| p.map == key) {
+        if let Some(f) = crate::tracker::map_index::floor_at(&index["layouts"][&key], Some(p.y)) { app.tracker_page.floor = Some((key, f)); }
+    }
+}
+
+fn on_zone(key: &str, zone: &str) -> bool { crate::tracker::map_index::split_banc(key).0 == crate::tracker::places::picture_zone(zone) }
+
+/// Make a check the next objective and show where it is. A check already done is only shown.
+pub fn aim_at(app: &mut App, v: &View, r: &CheckRow) {
+    if r.state != "done" {
+        app.tracker_page.target = Some(r.id.clone());
+        app.tracker_page.target_key = app.tracker.as_ref().map(|t| t.key.clone()).unwrap_or_default();
+    }
+    show_check(app, v, r);
+}
+
+/// The objective is dropped once done, or when another game is followed.
+fn follow_target(app: &mut App) {
+    let Some(id) = app.tracker_page.target.clone() else { return };
+    let done = match &app.tracker {
+        Some(t) => t.key != app.tracker_page.target_key || t.view.lock().map(|v| v.ready && v.rows.iter().any(|r| r.id == id && r.state == "done")).unwrap_or(false),
+        None => false,
+    };
+    if done { app.tracker_page.target = None; }
+}
+
+/// Ticking by hand is asked first: in an Archipelago game the server is told at once.
+fn ask_tick(app: &mut App, r: &CheckRow) {
+    let id = r.id.clone();
+    let mut text = format!("« {} » ({}) sera compté comme fait, sans que le jeu l'ait confirmé.", r.name, r.zone_fr);
+    if app.ext.ap_client.is_some() { text += " Il part aussi tout de suite au serveur Archipelago, et cet envoi ne s'annule pas."; }
+    app.dialog = Some(super::app::Dialog::Confirm { title: "Cocher ce check à la main ?".into(), text, ok: "Oui, le cocher".into(),
+        on_ok: Some(Box::new(move |app: &mut App| if let Some(t) = &app.tracker { t.tick(&id, true); })) });
+}
 
 /// Keep the service in line with the active game; called every frame.
 pub fn ensure_service(app: &mut App) {
@@ -467,6 +596,7 @@ fn set_show_all(app: &mut App, all: bool) {
 
 /// Unlocked checks become toasts on every page.
 pub fn drain_events(app: &mut App) {
+    follow_target(app);
     let Some(t) = &app.tracker else { return };
     let news: Vec<String> = t.view.lock().map(|mut v| std::mem::take(&mut v.newly_done)).unwrap_or_default();
     if let Some(last) = news.last() {
@@ -502,23 +632,28 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     }
     let win = window_of(ui.max_rect());
     let t = ui.input(|i| i.time) as f32;
-    let mut ticks: Vec<(String, bool)> = vec![];
+    let mut untick: Option<String> = None;
+    let mut tick: Option<CheckRow> = None;
+    let mut aim: Option<CheckRow> = None;
+    let mut show: Option<CheckRow> = None;
     let total = v.rows.len();
     let done = v.done();
-    let model = super::map::game_model(app, Some(&v));
-    let here = model.as_ref().map(|m| app.tracker_page.zone_pick.clone().unwrap_or_else(|| crate::tracker::map_index::split_banc(&m.key).0))
-        .or_else(|| super::map::focus_zone(app, &v));
+    let global = app.tracker_page.global;
+    let model = if global { None } else { super::map::game_model(app, Some(&v)) };
+    let here = if global { None } else { model.as_ref().map(|m| app.tracker_page.zone_pick.clone().unwrap_or_else(|| crate::tracker::map_index::split_banc(&m.key).0))
+        .or_else(|| super::map::focus_zone(app, &v)) };
     let ap = app.ext.ap_client.is_some();
     if let Some(m) = &model { super::gamemap::floor_bar(app, ui, m, egui::pos2(win.right() - 426.0, win.top() + 104.0)); }
     if let Some(s) = app.tracker.as_ref().map(|s| s.maps.lock().map(|m| (m.status.clone(), m.error.clone())).unwrap_or_default()) {
         let msg = if !s.0.is_empty() { s.0 } else if !s.1.is_empty() { format!("Carte du jeu indisponible : {}", s.1) } else { String::new() };
-        if !msg.is_empty() { ui.painter().text(egui::pos2(win.left() + 56.0, win.bottom() - 84.0), egui::Align2::LEFT_BOTTOM, msg, st::text(12.0), st::MUTED); }
+        if !msg.is_empty() { ui.painter().text(egui::pos2(win.left() + 56.0, win.bottom() - 126.0), egui::Align2::LEFT_BOTTOM, msg, st::text(12.0), st::MUTED); }
     }
 
     // ---- top left: where Link comes from, where he is
     {
         let p = ui.painter().with_clip_rect(win);
-        let from = if app.tracker_page.zone_pick.is_some() { "Zone choisie".to_string() }
+        let from = if global { "Carte globale".to_string() }
+            else if app.tracker_page.zone_pick.is_some() { "Zone choisie".to_string() }
             else if let Some(z) = v.prev_zone.as_ref().filter(|p| Some(*p) != here.as_ref()) { labels::zone(z) }
             else if let Some(r) = here.as_deref().and_then(super::map::region_name) { r.to_string() }
             else if v.game_running { "Jeu lancé".into() } else { "Jeu fermé".into() };
@@ -546,11 +681,11 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     let in_here = |z: &String| here.as_ref().map(|h| super::gamemap::on_map(h, z)).unwrap_or(false);
     let (title, sub) = match v.unlocked.last() {
         Some(u) => (format!("{} trouvé : {} débloqué{}", u.item, plural(u.zones.len(), "check", "checks"), if u.zones.len() > 1 { "s" } else { "" }),
-                    format!("Dont {} dans cette zone", u.zones.iter().filter(|z| in_here(z)).count())),
+                    if global { "Dans tout Hyrule".into() } else { format!("Dont {} dans cette zone", u.zones.iter().filter(|z| in_here(z)).count()) }),
         None => {
             let open = v.rows.iter().filter(|r| r.state == "available").count();
             let local = v.rows.iter().filter(|r| r.state == "available" && in_here(&r.zone)).count();
-            (format!("{} accessible{}", plural(open, "check", "checks"), if open > 1 { "s" } else { "" }), format!("Dont {local} dans cette zone"))
+            (format!("{} accessible{}", plural(open, "check", "checks"), if open > 1 { "s" } else { "" }), if global { "Dans tout Hyrule".into() } else { format!("Dont {local} dans cette zone") })
         }
     };
     let (op, dy) = st::loop_card(t);
@@ -573,14 +708,25 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     }
     ui.ctx().request_repaint_after(Duration::from_millis(40));
 
-    // ---- bottom left pills
+    // ---- bottom left: which map, then the pills
+    let mut views = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(egui::pos2(win.left() + 56.0, win.bottom() - 116.0), Vec2::new(win.width() - 470.0, 36.0))));
+    views.set_clip_rect(win);
+    views.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let live = !global && app.tracker_page.zone_pick.is_none();
+        if st::view_pill(ui, "Suivre Link", live).clicked() { app.tracker_page.follow(); }
+        if st::view_pill(ui, "Tout Hyrule", global).clicked() { app.tracker_page.global = true; app.tracker_page.look_at = None; }
+    });
     let mut bar = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(egui::pos2(win.left() + 56.0, win.bottom() - 72.0), Vec2::new(win.width() - 470.0, 36.0))));
     bar.set_clip_rect(win);
     let mut spoiler = false;
     bar.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        st::bar_pill(ui, "Accessible", st::TEXT, Some(st::GREEN), false);
-        st::bar_pill(ui, "☾ Nuit seulement", st::NIGHT, None, false);
+        // The legend leaves its place to the buttons in a small window.
+        if ui.available_width() > 700.0 {
+            st::bar_pill(ui, "Accessible", st::TEXT, Some(st::GREEN), false);
+            st::bar_pill(ui, "☾ Nuit seulement", st::NIGHT, None, false);
+        }
         st::bar_pill(ui, &format!("{done} / {total}"), st::MUTED, None, false);
         if let Some(a) = v.age { st::bar_pill(ui, if a == "child" { "Link : enfant" } else { "Link : adulte" }, st::TEXT, None, false); }
         let sound = app.ext.sound.unwrap_or_else(|| app.pref("pref_sound", true));
@@ -614,15 +760,15 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
         let d = in_zone.iter().filter(|r| r.state == "done").count();
         let p = ui.painter().clone();
         let base = head.top() + 15.0;
-        let label = p.text(egui::pos2(head.left() + 4.0, base + 3.5), egui::Align2::LEFT_CENTER, if here.is_some() { "Dans cette zone" } else { "Partout" }, st::text(14.0), st::MUTED);
+        let label = p.text(egui::pos2(head.left() + 4.0, base + 3.5), egui::Align2::LEFT_CENTER, if here.is_some() { "Dans cette zone" } else { "Dans tout Hyrule" }, st::text(14.0), st::MUTED);
         let all = p.text(egui::pos2(head.right() - 4.0, base), egui::Align2::RIGHT_CENTER, format!(" / {}", in_zone.len()), st::title(24.0), st::TEXT);
         p.text(egui::pos2(all.left(), base), egui::Align2::RIGHT_CENTER, d.to_string(), st::title(24.0), st::GOLD);
-        if app.tracker_page.zone_pick.is_some() {
+        if app.tracker_page.zone_pick.is_some() || global {
             let r = egui::Rect::from_min_size(egui::pos2(label.right() + 10.0, label.center().y - 12.0), Vec2::new(88.0, 24.0));
             let resp = ui.interact(r, egui::Id::new("follow-link"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             p.rect(r, 12.0, st::alpha(st::GOLD, if resp.hovered() { 0.18 } else { 0.08 }), egui::Stroke::new(1.0, st::alpha(st::GOLD, 0.4)), egui::StrokeKind::Inside);
             p.text(r.center(), egui::Align2::CENTER_CENTER, "Suivre Link", st::extra(11.0), st::GOLD);
-            if resp.clicked() { app.tracker_page.zone_pick = None; }
+            if resp.clicked() { app.tracker_page.follow(); }
         }
     }
     app.tracker_page.tab = st::segmented(ui, &["Checks", "Inventaire", "Clés"], app.tracker_page.tab, 28.0);
@@ -640,23 +786,35 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     });
                 });
             }
-            let near = model.as_ref().and_then(|m| super::gamemap::nearest(m).map(|(p, d)| (p.row.clone(), d)));
-            let next = near.as_ref().map(|n| &n.0).or_else(|| super::map::next_check(&v, v.zone.as_deref().or(here.as_deref())));
+            let target = target(app, &v).cloned();
+            let near = if target.is_some() { None } else { model.as_ref().and_then(|m| super::gamemap::nearest(m).map(|(p, d)| (p.row.clone(), d))) };
+            let next = target.as_ref().or(near.as_ref().map(|n| &n.0)).or_else(|| super::map::next_check(&v, v.zone.as_deref().or(here.as_deref())));
             if let Some(next) = next {
-                let place = if let Some((_, d)) = &near { format!("à {} m", d.round()) } else if v.zone.as_deref() == Some(next.zone.as_str()) { "dans cette zone".to_string() } else { format!("à {}", next.zone_fr) };
-                let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 48.0), egui::Sense::click());
+                let far = target.as_ref().and_then(|t| model.as_ref().and_then(|m| super::gamemap::distance_to(m, &t.id))).or(near.as_ref().map(|n| n.1));
+                let place = if let Some(d) = far { format!("à {} m", d.round()) } else if !global && in_here(&next.zone) { "dans cette zone".to_string() } else { format!("à {}", next.zone_fr) };
+                let needs = if target.is_some() { app.tracker.as_ref().and_then(|t| t.needs(&v, next)).filter(|n| !n.is_empty()) } else { None };
+                let needs = needs.map(|n| ui.painter().layout(format!("Il te faut : {}", n.join(" + ")), st::text(12.0), st::GOLD, ui.available_width() - 88.0));
+                let h_needs = needs.as_ref().map(|g| g.size().y + 5.0).unwrap_or(0.0);
+                let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 48.0 + h_needs), egui::Sense::click());
                 let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.15);
                 ui.painter().rect(rect, 14.0, st::alpha(st::GOLD, 0.1 + 0.06 * h), egui::Stroke::new(1.0, st::alpha(st::GOLD, 0.4)), egui::StrokeKind::Inside);
-                let c = egui::pos2(rect.left() + 25.0, rect.center().y);
+                let c = egui::pos2(rect.left() + 25.0, rect.top() + 24.0);
                 ui.painter().circle_filled(c, 13.0, st::GOLD);
                 ui.painter().text(c, egui::Align2::CENTER_CENTER, "➜", st::extra(13.0), st::GOLD_INK);
-                ui.painter().text(egui::pos2(rect.left() + 48.0, rect.top() + 9.0), egui::Align2::LEFT_TOP, format!("Prochain check conseillé · {place}"), st::extra(11.0), st::GOLD);
-                let name: String = next.name.chars().take(40).collect();
-                ui.painter().text(egui::pos2(rect.left() + 48.0, rect.top() + 25.0), egui::Align2::LEFT_TOP, name, st::extra(13.0), st::TEXT);
-                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    app.tracker_page.zone_pick = Some(next.zone.clone());
-                    app.tracker_page.filter = 1;
-                    app.tracker_page.query.clear();
+                let one = |s: String, f: egui::FontId, col: egui::Color32| {
+                    let mut job = egui::text::LayoutJob::simple_singleline(s, f, col);
+                    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - if target.is_some() { 84.0 } else { 58.0 });
+                    ui.painter().layout_job(job)
+                };
+                ui.painter().galley(egui::pos2(rect.left() + 48.0, rect.top() + 9.0), one(format!("{} · {place}", if target.is_some() { "Ton objectif" } else { "Prochain check conseillé" }), st::extra(11.0), st::GOLD), st::GOLD);
+                ui.painter().galley(egui::pos2(rect.left() + 48.0, rect.top() + 25.0), one(next.name.clone(), st::extra(13.0), st::TEXT), st::TEXT);
+                if let Some(g) = needs { ui.painter().galley(egui::pos2(rect.left() + 48.0, rect.top() + 45.0), g, st::GOLD); }
+                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { show = Some(next.clone()); }
+                if target.is_some() {
+                    let x = egui::Rect::from_center_size(egui::pos2(rect.right() - 18.0, rect.top() + 24.0), Vec2::splat(26.0));
+                    let resp = ui.interact(x, egui::Id::new("target-off"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                    ui.painter().text(x.center(), egui::Align2::CENTER_CENTER, "✕", st::extra(12.0), if resp.hovered() { st::TEXT } else { st::MUTED });
+                    if resp.on_hover_text("Revenir au check conseillé").clicked() { app.tracker_page.target = None; }
                 }
             }
             st::field_sized(ui, &mut app.tracker_page.query, "Chercher un check…", Vec2::new(ui.available_width(), 30.0), 15.0, 12.0, false);
@@ -696,6 +854,10 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                 if let Some(h) = &here { b.sort_by_key(|x| !x.2.contains(h)); }
                 b.into_iter().take(3).collect()
             };
+            // In a low window the list keeps the room.
+            let mut blockers = blockers;
+            let room = ui.available_height() - 50.0 - 190.0;
+            blockers.truncate((room / 27.0).max(0.0) as usize);
             let box_h = if blockers.is_empty() { 0.0 } else { 50.0 + 27.0 * blockers.len() as f32 };
             let list_h = (ui.available_height() - box_h).max(80.0);
             egui::ScrollArea::vertical().id_salt("checks").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
@@ -704,7 +866,11 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                 for r in shown {
                     let row_id = egui::Id::new(("check-row", &r.id));
                     let row_h: f32 = ui.ctx().data(|d| d.get_temp(row_id)).unwrap_or(37.0);
-                    let row = egui::Frame::new().fill(st::alpha(st::LINE, 0.45)).corner_radius(14).inner_margin(egui::Margin::symmetric(14, 7)).show(ui, |ui| {
+                    // Rows out of sight only keep their place: the whole game is over a thousand checks.
+                    let seen = egui::Rect::from_min_size(ui.cursor().min, Vec2::new(ui.available_width(), row_h + 14.0));
+                    if !ui.is_rect_visible(seen) && ui.ctx().data(|d| d.get_temp::<f32>(row_id)).is_some() { ui.allocate_space(seen.size()); continue; }
+                    let chosen = app.tracker_page.target.as_deref() == Some(r.id.as_str());
+                    let row = egui::Frame::new().fill(if chosen { st::alpha(st::GOLD, 0.12) } else { st::alpha(st::LINE, 0.45) }).corner_radius(14).inner_margin(egui::Margin::symmetric(14, 7)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.spacing_mut().interact_size.y = 0.0;
                         ui.horizontal_top(|ui| {
@@ -715,26 +881,35 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                             st::state_dot(ui.painter(), dot.center(), r.state, r.manual);
                             let tip = if r.manual { "Décocher" } else if r.state == "done" { "Fait (lu dans le jeu)" } else { "Cocher à la main" };
                             if resp.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                                if r.manual { ticks.push((r.id.clone(), false)); } else if r.state != "done" { ticks.push((r.id.clone(), true)); }
+                                if r.manual { untick = Some(r.id.clone()); } else if r.state != "done" { tick = Some((**r).clone()); }
                             }
                             let badge = ap && r.state == "done";
                             ui.vertical(|ui| {
                                 ui.set_width(ui.available_width() - if badge { 24.0 } else { 0.0 });
                                 ui.spacing_mut().item_spacing.y = 2.0;
-                                ui.add(egui::Label::new(RichText::new(&r.name).font(st::semi(14.0)).color(if r.state == "done" { st::DONE } else { st::TEXT })).wrap());
+                                let color = if r.state == "done" { st::DONE } else { st::TEXT };
+                                let g = ui.painter().layout(r.name.clone(), st::semi(14.0), egui::Color32::PLACEHOLDER, ui.available_width());
+                                let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), g.size().y), egui::Sense::click());
+                                ui.painter().galley(rect.min, g, if resp.hovered() || chosen { st::GOLD } else { color });
+                                let tip = if r.state == "done" { "Voir sur la carte" } else { "En faire le prochain objectif et le voir sur la carte" };
+                                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() { aim = Some((**r).clone()); }
                                 ui.horizontal_wrapped(|ui| {
                                     ui.spacing_mut().item_spacing.x = 6.0;
                                     let (txt, c) = if r.manual { ("Coché à la main".to_string(), st::MUTED) }
                                         else if r.state == "done" { ("Fait".to_string(), st::MUTED) }
                                         else if let Some(n) = &r.need { (format!("Il te faut : {n}"), st::GOLD) }
-                                        else if here.is_some() { (match r.state { "available" => "Accessible", "partial" => "En partie accessible", "blocked" => "Pas encore accessible", _ => "Accès inconnu" }.to_string(),
-                                            match r.state { "available" | "partial" => st::GREEN, _ => st::MUTED }) }
-                                        else { (r.zone_fr.clone(), match r.state { "available" | "partial" => st::GREEN, _ => st::MUTED }) };
+                                        // Several items missing: worked out for the rows on screen only.
+                                        else if let Some(n) = if r.state == "blocked" { app.tracker.as_ref().and_then(|t| t.needs(&v, r)) } else { None } {
+                                            if n.is_empty() { ("Pas encore accessible · condition non connue".to_string(), st::MUTED) } else { (format!("Il te faut : {}", n.join(" + ")), st::GOLD) }
+                                        }
+                                        else { (match r.state { "available" => "Accessible", "partial" => "En partie accessible", "blocked" => "Pas encore accessible", _ => "Accès inconnu" }.to_string(),
+                                            match r.state { "available" | "partial" => st::GREEN, _ => st::MUTED }) };
                                     ui.label(RichText::new(txt).font(if c == st::GREEN { st::semi(12.0) } else { st::text(12.0) }).color(c));
                                     if r.night { st::tag(ui, "☾ Nuit", st::NIGHT); }
                                     if let Some(a) = r.age { st::tag(ui, a, st::MUTED); }
                                     if r.minigame { st::tag(ui, "Mini-jeu", st::GOLD); }
                                 });
+                                if here.is_none() { ui.label(RichText::new(&r.zone_fr).font(st::text(11.0)).color(st::MUTED)); }
                                 if r.state != "done" && v.places.as_ref().map(|p| !p.contains_key(&r.id)).unwrap_or(false) && !model.as_ref().map(|m| m.points.iter().any(|p| p.row.id == r.id)).unwrap_or(false) {
                                     ui.label(RichText::new("Pas de point précis sur la carte").font(st::text(11.0)).color(st::MUTED));
                                 }
@@ -771,7 +946,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                 super::savecard::quest(ui, v.card.as_ref(), ui.available_width());
                 if let Some(c) = &v.card {
                     ui.add_space(6.0);
-                    ui.label(RichText::new(format!("{} cœurs · {} Skulltulas d'or", c.hearts, c.skulltulas)).font(st::semi(13.0)).color(st::MUTED));
+                    super::savecard::counters(ui, c);
                 }
             });
         }
@@ -817,18 +992,21 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             });
         }
     }
-    if let Some(t) = &app.tracker { for (id, val) in ticks { t.tick(&id, val); } }
+    if let (Some(t), Some(id)) = (&app.tracker, untick) { t.tick(&id, false); }
+    if let Some(r) = tick { ask_tick(app, &r); }
+    if let Some(r) = aim { aim_at(app, &v, &r); }
+    if let Some(r) = show { show_check(app, &v, &r); }
     if let Some(all) = switch { set_show_all(app, all); }
 }
 
 /// Developer aid for screenshots (OOT_TOOLBOX_FAKECARD=1): a sample save card.
 pub fn fake_card() -> Option<crate::tracker::auto_tracker::SaveCard> {
     std::env::var("OOT_TOOLBOX_FAKECARD").ok()?;
-    let mut counts = std::collections::HashMap::new();
+    let mut counts = HashMap::new();
     for (k, v) in [("Kokiri Sword", 1), ("Deku Shield", 1), ("Hylian Shield", 1), ("Progressive Strength Upgrade", 2), ("Slingshot", 2), ("Bow", 1), ("Bomb Bag", 1),
         ("Progressive Hookshot", 2), ("Boomerang", 1), ("Ocarina", 2), ("Bottle", 2), ("Magic Meter", 1), ("Dins Fire", 1), ("Kokiri Emerald", 1), ("Goron Ruby", 1),
         ("Forest Medallion", 1), ("Zeldas Lullaby", 1), ("Sarias Song", 1), ("Song of Time", 1), ("Minuet of Forest", 1), ("Eponas Song", 1)] { counts.insert(k.to_string(), v); }
-    Some(crate::tracker::auto_tracker::SaveCard { counts, hearts: 7, skulltulas: 14, slot: "1".into() })
+    Some(crate::tracker::auto_tracker::SaveCard { counts, hearts: 7, skulltulas: 14, rupees: Some(87), slot: "1".into() })
 }
 
 #[cfg(test)]

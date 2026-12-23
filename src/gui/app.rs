@@ -74,8 +74,6 @@ pub struct App {
     pub job: Option<Job>,
     pub status: String,
     pub qol_options: [(&'static str, bool); 3],
-    pub check_updates: bool,
-    pub experimental_updates: bool,
     pub turbo_enabled: bool,
     pub ext: super::ext::Ext,
     pub longshot: Option<crate::longshot4::Install>,
@@ -84,6 +82,8 @@ pub struct App {
     pub show_trash: bool,
     pub faq_open: Option<usize>,
     pub page_opened_at: f64,
+    /// Last size of the window when it is neither full screen nor minimized.
+    window_size: Option<Vec2>,
     started: bool,
 }
 
@@ -121,11 +121,9 @@ impl App {
             library: None, library_error: String::new(), party_context: None, party_search: String::new(), party_name: String::new(),
             notices: vec![], toast: None, dialog: None, job: None, status: String::new(),
             qol_options: [("intro_skip", true), ("fast_chests", true), ("tracking_markers", true)],
-            check_updates: state.get("check_updates").and_then(|v| v.as_bool()) == Some(true),
-            experimental_updates: state.get("experimental_updates").and_then(|v| v.as_bool()) == Some(true),
             turbo_enabled: state.get("turbo_a").and_then(|v| v.as_bool()) != Some(false),
             ext: Default::default(), longshot, tracker: None, tracker_page: Default::default(), show_trash: false, faq_open: Some(0),
-            page_opened_at: 0.0, state, started: false,
+            page_opened_at: 0.0, window_size: None, state, started: false,
         };
         super::tracker::ensure_catalogue();
         app.write_state("game_file", Value::from(app.nup.clone()));
@@ -276,6 +274,7 @@ impl App {
     /// Start the game directly with Longshot's builder (no launcher window): it brings the profile's
     /// game folder up to date with the mods, then runs the game.
     pub fn launch_game(&mut self) {
+        self.clear_notices();
         super::prefs::before_launch(self);
         match &self.longshot {
             Some(ls) => {
@@ -455,9 +454,55 @@ impl App {
     }
 }
 
+/// The pages are drawn for at least this size; a smaller window shows them smaller, never cut.
+const PAGE_SIZE: Vec2 = Vec2::new(1060.0, 660.0);
+/// Smallest and first window sizes.
+pub const MIN_WINDOW: [f32; 2] = [720.0, 450.0];
+pub const FIRST_WINDOW: [f32; 2] = [1080.0, 680.0];
+
+fn zoom_for(window: Vec2) -> f32 { (window.x / PAGE_SIZE.x).min(window.y / PAGE_SIZE.y).clamp(0.5, 1.0) }
+
+fn fit_window(ctx: &egui::Context) {
+    let size = ctx.content_rect().size() * ctx.zoom_factor();
+    if size.x < 1.0 || size.y < 1.0 { return; }
+    let zoom = zoom_for(size);
+    if (zoom - ctx.zoom_factor()).abs() > 0.002 { ctx.set_zoom_factor(zoom); }
+}
+
+/// The window size of the last time, when it makes sense.
+pub fn first_window() -> [f32; 2] {
+    let state = read_app_state();
+    let side = |i: usize| state.get("window_size").and_then(|v| v.get(i)).and_then(|v| v.as_f64()).map(|v| v as f32).filter(|v| (300.0..8000.0).contains(v));
+    match (side(0), side(1)) { (Some(w), Some(h)) => [w.max(MIN_WINDOW[0]), h.max(MIN_WINDOW[1])], _ => FIRST_WINDOW }
+}
+
+impl App {
+    fn remember_size(&mut self, ctx: &egui::Context) {
+        let v = ctx.input(|i| i.viewport().clone());
+        if v.maximized == Some(true) || v.fullscreen == Some(true) || v.minimized == Some(true) { return; }
+        let size = ctx.content_rect().size() * ctx.zoom_factor();
+        if size.x >= 300.0 && size.y >= 300.0 { self.window_size = Some(size); }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn small_windows_show_whole_pages() {
+        assert_eq!(zoom_for(Vec2::new(1920.0, 1040.0)), 1.0);
+        for w in [MIN_WINDOW, FIRST_WINDOW, [900.0, 1000.0], [1600.0, 500.0]] {
+            let z = zoom_for(Vec2::from(w));
+            assert!(w[0] / z >= PAGE_SIZE.x - 0.01 && w[1] / z >= PAGE_SIZE.y - 0.01, "{w:?}");
+        }
+    }
+}
+
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if !self.started { self.started = true; super::ext::started(self); }
+        if !self.started { self.started = true; ctx.options_mut(|o| o.zoom_with_keyboard = false); super::ext::started(self); }
+        fit_window(ctx);
+        self.remember_size(ctx);
         self.poll_job();
         super::ext::tick(self);
         egui::CentralPanel::default().frame(egui::Frame::new().fill(st::BG)).show(ctx, |ui| {
@@ -465,7 +510,8 @@ impl eframe::App for App {
             // Soft vignette, then fireflies drifting over the night forest.
             ui.painter().rect_filled(full, 0.0, st::BG);
             super::map::background(self, ui, full);
-            st::fireflies(ui, full);
+            // Not over the tracker: they would pass for checks on its map.
+            if self.page != Page::Tracker { st::fireflies(ui, full); }
             self.header(ui, full);
             let content = egui::Rect::from_min_max(egui::pos2(full.left() + 64.0, full.top() + 100.0), egui::pos2(full.right() - 48.0, full.bottom() - 24.0));
             let t = ((ui.input(|i| i.time) - self.page_opened_at) as f32 / 0.45).clamp(0.0, 1.0);
@@ -503,5 +549,9 @@ impl eframe::App for App {
         super::smith::ui(self, ctx);
     }
 
-    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) { self.tracker = None; super::ext::closing(self); }
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(s) = self.window_size { self.write_state("window_size", serde_json::json!([s.x.round(), s.y.round()])); }
+        self.tracker = None;
+        super::ext::closing(self);
+    }
 }

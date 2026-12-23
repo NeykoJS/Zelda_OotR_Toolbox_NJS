@@ -65,7 +65,7 @@ pub fn party_ready(app: &mut App, name: &str) {
     finished(app, "La partie est prête !", format!("« {name} » est active. Tu peux lancer le jeu."));
 }
 pub fn files_ready(app: &mut App, player: &str, folder: &std::path::Path, doubt: bool) {
-    let mut text = format!("Envoie {player}.yaml et oot_remake.apworld à l'hôte. Ils sont dans « Archipelago games\\{} ».\nTa partie sera créée quand tu ajouteras le patch (.aprmk) qu'il te renverra.", crate::fsutil::name_of(folder));
+    let mut text = format!("Envoie {player}.yaml et oot_remake.apworld à l'hôte. Ils sont dans « Archipelago games\\{} ».\nUne fois la partie en ligne, télécharge ton patch (.aprmk) sur sa page et ajoute-le ici.", crate::fsutil::name_of(folder));
     if doubt { text.push_str("\nAttention : lis d'abord l'avertissement affiché dans Parties."); }
     finished(app, "Les fichiers sont prêts !", text);
 }

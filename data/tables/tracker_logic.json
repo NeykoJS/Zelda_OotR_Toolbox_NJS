@@ -92,7 +92,8 @@
    "LH Underwater Rupees Reach": "can_use(Iron_Boots) or (Progressive_Scale, 2)",
    "LH Outside ZD Rupees Reach": "is_child and can_dive",
    "LH Scarecrow Rupee Reach": "Scarecrow",
-   "LH South Bank Chest Reach": "is_adult and 'Water Temple Clear'"
+   "LH South Bank Chest Reach": "is_adult and 'Water Temple Clear'",
+   "LH Crawlspace Skulltula": "is_child and can_child_attack"
   },
   "Zoras Fountain": {
    "ZF Scarecrow Chest Reach": "Scarecrow"
@@ -155,7 +156,12 @@
    "HF Redead Grotto": "can_open_storm_grotto and (has_adult_sword or can_use(Sticks) or can_use(Kokiri_Sword) or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
    "HF SE Arch Chest Near LH Reach": "is_adult",
    "HF Redead Grotto Near Kak Reach": "can_open_storm_grotto and (has_adult_sword or can_use(Sticks) or can_use(Kokiri_Sword) or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
-   "HF Ruins Chest East of HC Reach": "is_adult"
+   "HF Ruins Chest East of HC Reach": "is_adult",
+   "HF Adult Crates": "is_adult and can_break_crate",
+   "HF Child Crates": "is_child and can_break_crate",
+   "HF Adult Storms Crates": "is_adult and can_break_crate and can_open_storm_grotto",
+   "HF South Woods Skulltula": "can_blast_or_smash and (can_use(Boomerang) or can_use(Hookshot))",
+   "HF Southeast Tree Skulltula": "can_bonk and (is_adult or can_child_attack)"
   },
   "HC Garden Locations": {
    "Met Zelda": "is_child"
@@ -164,7 +170,8 @@
    "Cojiro Access": "is_adult and at_day and 'Wake Up Adult Talon'",
    "Kak Windmill Top Chest": "is_adult and can_use(Longshot)",
    "Kak Anju Trade Pocket Cucco": "is_adult and at_day and Pocket_Egg and 'Wake Up Adult Talon'",
-   "Kak Top of Windmill Chest Reach": "can_use(Longshot)"
+   "Kak Top of Windmill Chest Reach": "can_use(Longshot)",
+   "Kak Child Crates": "is_child and can_break_crate"
   },
   "King Dodongo Boss Room": {
    "Dodongos Cavern Clear": "((can_use(Megaton_Hammer) and logic_dc_hammer_floor) or has_explosives or king_dodongo_shortcuts) and (((Bombs or Progressive_Strength_Upgrade) and can_jumpslash) or deadly_bonks == 'ohko')"
@@ -250,7 +257,8 @@
    "Kak Granny Trade Odd Mushroom": "is_adult and Odd_Mushroom"
   },
   "Zoras Domain": {
-   "ZD King Zora Trade Prescription": "is_adult and 'King Zora Thawed' and Prescription"
+   "ZD King Zora Trade Prescription": "is_adult and 'King Zora Thawed' and Prescription",
+   "ZD Grotto Rock": "can_blast_or_smash"
   },
   "LH Lab": {
    "LH Scientist Trade Eyeball Frog": "is_adult and Eyeball_Frog"
@@ -452,6 +460,26 @@
   },
   "Gerudo Training Ground Lava Room": {
    "GTG Toilet Chest Reach": "is_adult and can_use(Hookshot) and can_play(Song_of_Time) and can_use(Iron_Boots) and (logic_fewer_tunic_requirements or can_use(Zora_Tunic))"
+  },
+  "Root": {
+   "Shelf Adult Wallet": "Progressive_Wallet",
+   "Shelf Giant Wallet": "(Progressive_Wallet, 2)",
+   "Shelf Bottle": "has_bottle",
+   "Shelf Bombchus": "found_bombchus"
+  },
+  "Gerudo Fortress": {
+   "GF Adult Crates": "is_adult and can_break_crate",
+   "GF Adult Inside Crates": "is_adult and can_break_crate and (has_gerudo_membership or Bow or Hookshot or Hover_Boots)"
+  },
+  "Kak Redead Grotto": {
+   "Kak Child Hives": "is_child and can_break_lower_beehive",
+   "Kak Adult Hives": "is_adult and can_break_lower_beehive"
+  },
+  "Sacred Forest Meadow": {
+   "SFM Bomb Grotto Chest Open": "can_blast_or_smash and can_play(Song_of_Time)"
+  },
+  "Zora River": {
+   "ZR Soft Soil Skulltula": "can_plant_bugs and can_child_attack"
   }
  },
  "location_regions": {
@@ -489,7 +517,7 @@
    "Souls|Well Right Bottom Fake Wall Chest Reach"
   ],
   "BottomOfTheWell#874970148260328653": [
-   "Souls|Well Beamos Pitfall Room Chest"
+   "Souls|Well Beamos Pitfall Room Chest Reach"
   ],
   "BottomOfTheWell#8975637636514249074": [
    "Souls|Well Front Left Fake Wall Chest Reach"
@@ -603,7 +631,7 @@
    "GF Above Jail Crate"
   ],
   "GerudoFortress#pots#12401477347800941236": [
-   "Region|GF Storms Grotto"
+   "Region|GF Entrances Behind Crates"
   ],
   "GerudoTrainingGround#10743352138513225188": [
    "Souls|GTG Maze Path Third Chest Reach"
@@ -660,7 +688,7 @@
    "Souls|GV Storms Grotto Chests"
   ],
   "GerudoValley#18413589940135955604": [
-   "Souls|GV Storms Grotto Chests"
+   "Souls|GV Storms Grotto Hidden Chest Reach"
   ],
   "GerudoValley#6463521162691873710": [
    "Souls|GV Silver Boulder Chest"
@@ -950,6 +978,161 @@
   "BottomOfTheWell#6064359710907908886": [
    "Bottom of the Well Lens of Truth Chest",
    "Bottom of the Well Invisible Chest"
+  ],
+  "KokiriForest#gs#7116603238806634901": [
+   "KF GS House of Twins"
+  ],
+  "LostWood#gs#17796658857969527112": [
+   "LW GS Bean Patch Near Theater"
+  ],
+  "LostWood#gs#4335656213162247230": [
+   "LW GS Above Theater"
+  ],
+  "KakarikoVillage#gs#14107117960174262321": [
+   "Kak GS House Under Construction"
+  ],
+  "KakarikoVillage#gs#15118290503807073158": [
+   "Kak GS Watchtower"
+  ],
+  "KakarikoVillage#gs#11629189455828560791": [
+   "Kak GS Near Gate Guard"
+  ],
+  "KakarikoVillage#gs#3310819903461047792": [
+   "Kak GS Above Impas House"
+  ],
+  "DeathMountainTrail#gs#351345377871782696": [
+   "DMT GS Near Kak"
+  ],
+  "DeathMountainTrail#gs#17669199296215821346": [
+   "DMT GS Above Dodongos Cavern"
+  ],
+  "DeathMountainTrail#gs#832677387023638406": [
+   "DMT GS Falling Rocks Path"
+  ],
+  "GoronCity#gs#18139423190738716302": [
+   "GC GS Center Platform"
+  ],
+  "ZoraRiver#gs#8695975724114049706": [
+   "ZR GS Ladder"
+  ],
+  "ZoraRiver#gs#12370559827741970774": [
+   "Souls|ZR Soft Soil Skulltula"
+  ],
+  "ZoraFountain#gs#7152962033963346563": [
+   "ZF GS Above the Log"
+  ],
+  "ZoraFountain#gs#9537398183107003742": [
+   "ZF GS Hidden Cave"
+  ],
+  "GerudoValley#gs#13584527502619061465": [
+   "GV GS Behind Tent"
+  ],
+  "DodongoCavern#gs#4565265801822094851": [
+   "Dodongos Cavern GS Alcove Above Stairs",
+   "Dodongos Cavern GS Vines Above Stairs"
+  ],
+  "DodongoCavern#gs#8470399761714006011": [
+   "Dodongos Cavern GS Alcove Above Stairs",
+   "Dodongos Cavern GS Vines Above Stairs"
+  ],
+  "GerudoTrainingGround#2436665354602612279": [
+   "Gerudo Training Ground Lobby Left Chest",
+   "Gerudo Training Ground Lobby Right Chest"
+  ],
+  "InsideGanonCastle#7461796063704896255": [
+   "Ganons Castle Light Trial First Left Chest"
+  ],
+  "InsideGanonCastle#14046623154429024571": [
+   "Ganons Castle Light Trial First Left Chest"
+  ],
+  "InsideGanonCastle#1029712040059298120": [
+   "Ganons Castle Light Trial First Left Chest"
+  ],
+  "HyruleField#crates#12081469056021144650": [
+   "Souls|HF Adult Crates"
+  ],
+  "HyruleField#crates#4947448008209653397": [
+   "Souls|HF Adult Crates"
+  ],
+  "HyruleField#crates#4115284299259285529": [
+   "Souls|HF Child Crates"
+  ],
+  "HyruleField#crates#4706627579492125828": [
+   "Souls|HF Adult Storms Crates"
+  ],
+  "HyruleField#crates#13942975907881711341": [
+   "Souls|HF Adult Storms Crates"
+  ],
+  "HyruleField#crates#14654205574115276454": [
+   "Adult|HF Southeast Grotto Chest",
+   "Souls|HF Adult Crates"
+  ],
+  "HyruleCastle#crates#5862372604076992768": [
+   "HC Zeldas Letter"
+  ],
+  "HyruleCastle#crates#5507607260679107783": [
+   "HC Zeldas Letter"
+  ],
+  "KakarikoVillage#crates#610633925189690236": [
+   "Souls|Kak Child Crates"
+  ],
+  "GerudoFortress#crates#9507282379367090849": [
+   "Souls|GF Adult Crates"
+  ],
+  "GerudoFortress#crates#4589862650167016326": [
+   "Souls|GF Adult Inside Crates"
+  ],
+  "GerudoFortress#crates#2299167504535204510": [
+   "Souls|GF Adult Inside Crates"
+  ],
+  "GerudoFortress#crates#8243865802736975992": [
+   "Souls|GF Adult Inside Crates"
+  ],
+  "GerudoFortress#crates#4127942712380630686": [
+   "Souls|GF Adult Inside Crates"
+  ],
+  "GerudoFortress#crates#16214070848493878572": [
+   "Souls|GF Adult Inside Crates"
+  ],
+  "GerudoFortress#crates#2651615114908793933": [
+   "Souls|GF Adult Inside Crates"
+  ],
+  "GerudoFortress#crates#1693186935826757463": [
+   "Souls|GF Adult Inside Crates"
+  ],
+  "GerudoFortress#crates#8713486340033920524": [
+   "Souls|GF Adult Inside Crates"
+  ],
+  "KakarikoVillage#beehives#14822820938445509245": [
+   "Souls|Kak Child Hives"
+  ],
+  "KakarikoVillage#beehives#313487388078450371": [
+   "Souls|Kak Adult Hives"
+  ],
+  "KakarikoVillage#beehives#6909031777249284340": [
+   "Souls|Kak Child Hives"
+  ],
+  "KakarikoVillage#beehives#7122842226382586963": [
+   "Souls|Kak Adult Hives"
+  ],
+  "KakarikoVillage#beehives#15036633555144416666": [
+   "Souls|Kak Child Hives"
+  ],
+  "KakarikoVillage#beehives#11490165347466345300": [
+   "Souls|Kak Adult Hives"
+  ],
+  "HyruleField#gs#9047381233010434881": [
+   "Adult|HF Southeast Grotto Chest",
+   "Souls|HF Adult Crates"
+  ],
+  "HyruleField#gs#12007978132755687032": [
+   "Souls|HF South Woods Skulltula"
+  ],
+  "HyruleField#gs#2177746409373494991": [
+   "Souls|HF Southeast Tree Skulltula"
+  ],
+  "HyruleField#gs#8655370827943125875": [
+   "Souls|LH Crawlspace Skulltula"
   ]
  },
  "same_chests": {
@@ -1194,7 +1377,7 @@
   [
    "^ZD Grotto Rupee \\d$",
    "ZD Storms Grotto",
-   null
+   "ZD Grotto Rock"
   ],
   [
    "^ZF Scarecrow Chest$",
@@ -1213,13 +1396,13 @@
   ],
   [
    "^Fortress Grotto Chest$",
-   "GF Storms Grotto",
+   "GF Entrances Behind Crates",
    null
   ],
   [
    "^SFM Bomb Grotto Chest$",
-   "SFM Wolfos Grotto",
-   null
+   "Sacred Forest Meadow",
+   "SFM Bomb Grotto Chest Open"
   ],
   [
    "^Well Basement Big Rock \\d$",

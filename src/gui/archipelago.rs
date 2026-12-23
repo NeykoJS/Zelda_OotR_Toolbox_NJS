@@ -3,7 +3,7 @@
 //! handed to the running game on their own.
 use super::app::App;
 use super::style::{self as st, Btn};
-use crate::archipelago::client::{archipelago_info, ArchipelagoClient};
+use crate::archipelago::client::{archipelago_info, ArchipelagoClient, PlayerState, Presence};
 use egui::{RichText, Vec2};
 
 fn seed_id(m: &serde_json::Value) -> String { m.get("seed_id").map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).unwrap_or_default() }
@@ -43,6 +43,78 @@ fn feed_line(l: &str, hints: bool) -> (&'static str, String, String) {
 
 const PLAYER_COLORS: [egui::Color32; 5] = [st::GOLD, st::GREEN, egui::Color32::from_rgb(0x6F, 0xB7, 0xD8), egui::Color32::from_rgb(0xE0, 0x8A, 0xB8), egui::Color32::from_rgb(0xB8, 0x9C, 0xF0)];
 
+const CARD_H: f32 = 92.0;
+/// Narrowest player card that still shows « 1027 restants ».
+const CARD_MIN: f32 = 200.0;
+
+/// Whole percentage that says 100 only when everything is done.
+fn percent(done: usize, total: usize) -> usize { if total == 0 { 100 } else { done * 100 / total } }
+
+/// « 3 checks faits », « 1 check fait ».
+fn plural(n: usize, one: &str, many: &str) -> String { format!("{n} {}", if n > 1 { many } else { one }) }
+
+/// The progress of all the worlds together, once the server has counted every player.
+fn team_line(ui: &mut egui::Ui, players: &[PlayerState]) {
+    let counts: Option<Vec<(usize, usize)>> = players.iter().map(|p| p.checks).collect();
+    let text = match counts {
+        Some(c) => {
+            let (done, total) = c.iter().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+            format!("Tous ensemble : {} % · {} · {}", percent(done, total), plural(done, "check fait", "checks faits"), plural(total.saturating_sub(done), "restant", "restants"))
+        }
+        None => "Le serveur compte les checks de chaque joueur…".into(),
+    };
+    st::line(ui, text, st::semi(13.0), st::TEXT);
+    ui.add_space(10.0);
+}
+
+/// One player: name, game, percentage, bar, checks done and left.
+fn player_card(ui: &mut egui::Ui, player: &PlayerState, me: bool, color: egui::Color32, w: f32) {
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(w, CARD_H), egui::Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(r, 18.0, st::alpha(st::LINE, 0.4));
+    let a = r.min + Vec2::new(31.0, 29.0);
+    p.circle_filled(a, 15.0, color);
+    p.text(a, egui::Align2::CENTER_CENTER, player.name.chars().next().unwrap_or('?').to_uppercase().to_string(), st::extra(15.0), st::BG);
+    let (state, dot) = match player.presence {
+        Presence::Finished => (" · objectif atteint", Some(st::GOLD)),
+        Presence::Here => (" · connecté", Some(st::GREEN)),
+        Presence::Away => (" · absent", Some(st::MUTED)),
+        Presence::Unknown => ("", None),
+    };
+    if let Some(d) = dot {
+        p.circle_filled(a + Vec2::new(11.0, 11.0), 5.5, st::SURFACE);
+        p.circle_filled(a + Vec2::new(11.0, 11.0), 4.0, d);
+    }
+    let mut right = r.right() - 16.0;
+    if let Some((done, total)) = player.checks {
+        let g = p.layout_no_wrap(format!("{} %", percent(done, total)), st::title(18.0), color);
+        right -= g.size().x;
+        p.galley(egui::pos2(right, r.top() + 29.0 - g.size().y / 2.0), g, color);
+        right -= 8.0;
+    }
+    let left = r.left() + 56.0;
+    for (y, t, f, col) in [(10.0, &player.name, st::extra(15.0), st::TEXT), (30.0, &player.game, st::text(12.0), st::MUTED)] {
+        let mut job = egui::text::LayoutJob::simple_singleline(t.clone(), f, col);
+        job.wrap = egui::text::TextWrapping::truncate_at_width((right - left).max(20.0));
+        let g = p.layout_job(job);
+        p.galley(egui::pos2(left, r.top() + y), g, col);
+    }
+    let y = r.bottom() - 17.0;
+    let detail = match player.checks {
+        Some((done, total)) => {
+            let bar = egui::Rect::from_min_max(egui::pos2(r.left() + 16.0, y - 18.0), egui::pos2(r.right() - 16.0, y - 12.0));
+            p.rect_filled(bar, 3.0, st::LINE);
+            if done > 0 { let mut f = bar; f.set_width((bar.width() * done as f32 / total.max(1) as f32).clamp(6.0, bar.width())); p.rect_filled(f, 3.0, color); }
+            let left = total.saturating_sub(done);
+            p.text(egui::pos2(bar.left(), y), egui::Align2::LEFT_CENTER, plural(done, "fait", "faits"), st::semi(12.0), st::TEXT);
+            p.text(egui::pos2(bar.right(), y), egui::Align2::RIGHT_CENTER, plural(left, "restant", "restants"), st::text(12.0), st::MUTED);
+            format!("\n{done} checks faits sur {total}, {}", plural(left, "restant", "restants"))
+        }
+        None => { p.text(egui::pos2(r.left() + 16.0, y), egui::Align2::LEFT_CENTER, "Checks pas encore connus", st::text(12.0), st::MUTED); String::new() }
+    };
+    resp.on_hover_text(format!("{}{} · {}{state}{detail}", player.name, if me { " (toi)" } else { "" }, player.game));
+}
+
 pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     st::head(ui, "Archipelago", "Jouer à plusieurs mondes", "Connecte-toi au serveur de la partie, les objets arrivent tout seuls dans ton jeu.");
     ui.add_space(20.0);
@@ -52,6 +124,8 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
         if app.ext.ap_server.is_empty() { app.ext.ap_server = super::ext_seed::ap_address(app); }
         if app.ext.ap_slot.is_empty() { app.ext.ap_slot = archipelago_info(m).map(|i| i.0).unwrap_or_default(); }
     }
+    // No game yet: the name given for the files, so that nothing is left to type.
+    else if app.ext.ap_slot.is_empty() && !app.ext.ap_named { app.ext.ap_slot = super::newseed::saved_player(app); app.ext.ap_named = true; }
     // A patch dropped anywhere on the window.
     let dropped: Option<std::path::PathBuf> = ui.ctx().input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).find(|p| p.extension().map(|e| e.eq_ignore_ascii_case("aprmk") || e.eq_ignore_ascii_case("zip")).unwrap_or(false)));
     if let Some(p) = dropped { super::ext_seed::generate_from_patch_file(app, None, p); }
@@ -99,7 +173,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             let mut job = egui::text::LayoutJob::simple_singleline(title, st::extra(13.0), st::TEXT);
             job.wrap = egui::text::TextWrapping::truncate_at_width(tw);
             let g1 = ui.painter().layout_job(job);
-            let g2 = ui.painter().layout("Glisse ici le fichier reçu de l'hôte : la partie se crée toute seule".into(), st::text(11.0), st::MUTED, tw);
+            let g2 = ui.painter().layout(if ok { "Pour une autre partie, glisse son fichier ici" } else { "Télécharge-le sur la page de la partie, puis glisse-le ici" }.into(), st::text(11.0), st::MUTED, tw);
             let y = r.center().y - (g1.size().y + g2.size().y) / 2.0;
             let gy = g1.size().y;
             ui.painter().galley(egui::pos2(r.left() + 51.0, y), g1, st::TEXT);
@@ -131,7 +205,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             if st::wide_button(&mut b, if connected { "Se déconnecter" } else { "Se connecter" }, true).clicked() {
                 if connected { stop(app); app.ext.ap_error = "Déconnecté.".into(); }
                 else if let Some(m) = manifest.clone() { connect(app, &m); }
-                else { app.notify("Ajoute d'abord le patch de ta partie : le fichier .aprmk reçu de l'hôte."); }
+                else { app.notify("Ajoute d'abord ton patch : le fichier .aprmk à télécharger sur la page de la partie."); }
             }
         }));
         // Right: Joueurs, Anti-blocage, Échanges / Indices.
@@ -149,40 +223,23 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                 });
                 ui.add_space(12.0);
                 let players = summary.as_ref().map(|s| s.players.clone()).unwrap_or_default();
-                let cw = (ui.available_width() - 24.0) / 3.0;
                 if players.is_empty() {
                     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 80.0), egui::Sense::hover());
                     ui.painter().rect_filled(r, 18.0, st::alpha(st::LINE, 0.4));
                     ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "Les joueurs de la partie apparaissent ici une fois connecté.", st::text(13.0), st::MUTED);
                 }
-                egui::ScrollArea::vertical().id_salt("ap-players").max_height(172.0).show(ui, |ui| {
-                    for (row, chunk) in players.chunks(3).enumerate() {
+                if players.len() > 1 { team_line(ui, &players); }
+                let columns = ((ui.available_width() + 12.0) / (CARD_MIN + 12.0)).floor().clamp(1.0, 3.0) as usize;
+                let cw = (ui.available_width() - 12.0 * (columns as f32 - 1.0)) / columns as f32;
+                egui::ScrollArea::vertical().id_salt("ap-players").max_height(2.0 * CARD_H + 12.0).show(ui, |ui| {
+                    for (row, chunk) in players.chunks(columns).enumerate() {
                         if row > 0 { ui.add_space(12.0); }
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 12.0;
-                            for (k, (slot, name, game)) in chunk.iter().enumerate() {
-                                let me = summary.as_ref().and_then(|s| s.slot) == Some(*slot);
-                                let c = if me { st::GOLD } else { PLAYER_COLORS[1 + (row * 3 + k) % (PLAYER_COLORS.len() - 1)] };
-                                let (r, resp) = ui.allocate_exact_size(Vec2::new(cw, 80.0), egui::Sense::hover());
-                                let p = ui.painter();
-                                p.rect_filled(r, 18.0, st::alpha(st::LINE, 0.4));
-                                let a = r.min + Vec2::new(33.0, 33.0);
-                                p.circle_filled(a, 17.0, c);
-                                p.text(a, egui::Align2::CENTER_CENTER, name.chars().next().unwrap_or('?').to_uppercase().to_string(), st::extra(16.0), st::BG);
-                                for (y, t, f, col) in [(13.0, name, st::extra(15.0), st::TEXT), (33.0, game, st::text(12.0), st::MUTED)] {
-                                    let mut job = egui::text::LayoutJob::simple_singleline(t.clone(), f, col);
-                                    job.wrap = egui::text::TextWrapping::truncate_at_width(cw - 76.0);
-                                    let g = p.layout_job(job);
-                                    p.galley(r.min + Vec2::new(60.0, y), g, col);
-                                }
-                                // The server tells only our own progress.
-                                if let Some(s) = summary.as_ref().filter(|s| me && s.total > 0) {
-                                    let bar = egui::Rect::from_min_size(egui::pos2(r.left() + 16.0, r.bottom() - 20.0), Vec2::new(cw - 32.0, 6.0));
-                                    p.rect_filled(bar, 3.0, st::LINE);
-                                    let mut f = bar; f.set_width((bar.width() * s.checks as f32 / s.total as f32).max(6.0));
-                                    if s.checks > 0 { p.rect_filled(f, 3.0, c); }
-                                }
-                                resp.on_hover_text(if me { format!("{name} (toi) · {game}") } else { format!("{name} · {game}") });
+                            for (k, player) in chunk.iter().enumerate() {
+                                let me = summary.as_ref().and_then(|s| s.slot) == Some(player.slot);
+                                let c = if me { st::GOLD } else { PLAYER_COLORS[1 + (row * columns + k) % (PLAYER_COLORS.len() - 1)] };
+                                player_card(ui, player, me, c, cw);
                             }
                         });
                     }
@@ -204,7 +261,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     let (t, c, d) = match (&summary, &manifest) {
                         (Some(s), _) if s.connected => ("Partie vérifiée", st::GREEN, "Seed installée et apworld identiques à celles du serveur"),
                         (_, Some(_)) => ("Partie installée", st::GREEN, "Vérifiée avec le serveur à la connexion"),
-                        _ => ("Pas encore de partie", st::MUTED, "Ajoute le patch de l'hôte, la vérification est automatique"),
+                        _ => ("Pas encore de partie", st::MUTED, "Ajoute ton patch, la vérification est automatique"),
                     };
                     guard(ui, cw, t, c, d);
                 });
@@ -228,19 +285,38 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let send = st::pill_pad(ui, Btn::Gold, if hints { "Demander un indice" } else { "Envoyer" }, true, 32.0, 13.0, 14.0).clicked();
-                        let r = st::field_sized(ui, &mut app.ext.ap_chat, if hints { "Objet (ex. Grappin)" } else { "Message ou commande (!release…)" }, Vec2::new((if hints { 170.0f32 } else { 230.0 }).min(ui.available_width() - 12.0).max(80.0), 32.0), 16.0, 13.0, false);
+                        if hints {
+                            let mut none = Default::default();
+                            let hint = if let Some(m) = &manifest { app.ext.ap_hint.follow(&seed_id(m), m); &mut app.ext.ap_hint } else { &mut none };
+                            let owned = app.ext.ap_client.as_ref().map(|c| c.owned_items()).unwrap_or_default();
+                            let width = 250.0f32.min(ui.available_width() - 12.0).max(80.0);
+                            if send && !connected { app.notify("Connecte-toi d'abord à la partie."); }
+                            else if let Some(item) = hint.ui(ui, width, send, &owned) {
+                                match &app.ext.ap_client { Some(c) => c.say(&format!("!hint {item}")), None => app.notify("Connecte-toi d'abord à la partie.") }
+                            }
+                            return;
+                        }
+                        let r = st::field_sized(ui, &mut app.ext.ap_chat, "Message ou commande (!release…)", Vec2::new(230.0f32.min(ui.available_width() - 12.0).max(80.0), 32.0), 16.0, 13.0, false);
                         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                         if send || enter {
                             let typed = app.ext.ap_chat.trim().to_string();
                             if !connected { app.notify("Connecte-toi d'abord à la partie."); }
                             else if !typed.is_empty() {
-                                if let Some(c) = &app.ext.ap_client { c.say(&if hints { format!("!hint {typed}") } else { typed }); }
+                                if let Some(c) = &app.ext.ap_client { c.say(&typed); }
                                 app.ext.ap_chat.clear();
                             }
                         }
                     });
                 });
                 ui.add_space(12.0);
+                if let Some(s) = summary.as_ref().filter(|s| hints && s.connected) {
+                    let (cost, points) = s.hint;
+                    let text = if cost == 0 { "Les indices sont gratuits dans cette partie.".to_string() }
+                        else if points >= cost { format!("Un indice coûte {cost} points, tu en as {points}.") }
+                        else { format!("Un indice coûte {cost} points, tu en as {points} : fais encore des checks pour en gagner.") };
+                    st::line(ui, text, st::text(12.0), if points >= cost { st::MUTED } else { st::AMBER });
+                    ui.add_space(10.0);
+                }
                 let lines: Vec<String> = summary.as_ref().map(|s| s.log.iter().rev().filter(|l| l.starts_with("[Indice]") == hints).cloned().collect()).unwrap_or_default();
                 if lines.is_empty() {
                     ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top() + 0.5, egui::Stroke::new(1.0, st::LINE));

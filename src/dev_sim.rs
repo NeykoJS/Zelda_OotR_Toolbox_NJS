@@ -45,6 +45,20 @@ pub fn run(args: &[String]) -> Result<()> {
         "options" => options(&scan, &args[3..]),
         // [players] [seed] [preset of the first two players]
         "room" => room(&scan, args.get(5).and_then(|n| n.parse().ok()).unwrap_or(3), args.get(3).and_then(|n| n.parse().ok()).unwrap_or(2), args.get(4).map(|s| s.as_str()).unwrap_or("a")),
+        // [preset indexes]: the tracker beside the generator, item after item.
+        "tracker" => tracker(&scan, &args[3..]),
+        // <preset index> <number of draws> [option=json]…: places the generator opens sooner than the tracker.
+        "careful" => careful(&scan, args[3].parse()?, args[4].parse()?, &args[5..]),
+        // <preset index> <number of seeds> [option=json]…: seeds of the generator finished with the tracker's rules?
+        "finish" => finish(&scan, args[3].parse()?, args[4].parse()?, &args[5..]),
+        // [option=json]… on the « everything » card: what decides every check of the tracker.
+        "needs" => {
+            let (options, forest) = changed(2, &args[3..])?;
+            let plan = plan_within(15, &WORLD, &options, &scan.groups, &scan.enemies, "needs", forest, Some(&scan.extra), &|_| {})?;
+            let names: HashMap<&str, &str> = plan["checks"].as_array().into_iter().flatten().map(|p| (p["id"].as_str().unwrap_or(""), p["name"].as_str().unwrap_or(""))).collect();
+            for (id, members, needs) in session("needs", &plan, &[], &options)?.debug_needs() { println!("{id}\t{}\t{}\t{}", names.get(id.as_str()).unwrap_or(&""), members.join(" + "), needs.join(", ")); }
+            Ok(())
+        }
         // <catalog> <folder>: the apworld and one YAML per Archipelago card, for a real Archipelago.
         "make" => make(&scan, std::path::Path::new(&args[3])),
         // <catalog> <patch>…: the patches of a real Archipelago, imported as the Toolbox does.
@@ -101,6 +115,8 @@ fn options(scan: &Scan, only: &[String]) -> Result<()> {
         let warned = crate::gui::newseed::warnings(v);
         // OOT_SIM_DUMP: the whole plans, to compare two versions.
         if let (Ok(p), Ok(dir)) = (&r, std::env::var("OOT_SIM_DUMP")) { let _ = std::fs::write(std::path::Path::new(&dir).join(format!("{i}.json")), crate::pyjson::dumps(p, Default::default())); }
+        // Finished with the tracker's rules too?
+        let r = r.and_then(|p| { let o = ro::validate(v, true)?; if !replay(scan, &p, &o, name, *forest)?.2 { bail!("stuck with the tracker's rules"); } Ok(p) });
         out.lock().unwrap().push((i, match r {
             Ok(p) => format!("ok\t{name}\t{}\tattempts {}\t{} checks\t{:.1}s", &format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(crate::pyjson::dumps(&p, Default::default()).as_bytes()))[..12], p["attempts"], p["placements"].as_array().map(|a| a.len()).unwrap_or(0), t.elapsed().as_secs_f32()),
             Err(e) => format!("FAIL\t{name}\t{e}\twarned: {warned:?}"),
@@ -110,6 +126,183 @@ fn options(scan: &Scan, only: &[String]) -> Result<()> {
     out.sort();
     for (_, l) in &out { println!("{l}"); }
     println!("{} seeds, {} failed", out.len(), out.iter().filter(|(_, l)| l.starts_with("FAIL")).count());
+    Ok(())
+}
+
+/// What a tracker session needs of a solo plan. One flag per copy of every real item, so that the
+/// tracker knows all that Link holds.
+fn flag(g: &str) -> u32 { crate::catalog::hashing::murmur3(&format!("sim.{g}")) }
+fn owned(item: &str, n: i64) -> u32 { flag(&format!("{item}|{n}")) }
+fn session(name: &str, plan: &Value, real: &[String], options: &Map<String, Value>) -> Result<crate::tracker::auto_tracker::TrackerSession> {
+    let item_of: HashMap<&str, &str> = plan["placements"].as_array().into_iter().flatten().map(|p| (p["id"].as_str().unwrap_or(""), p["item"].as_str().unwrap_or(""))).collect();
+    let rows: Map<String, Value> = plan["checks"].as_array().into_iter().flatten().map(|p| {
+        let g = p["id"].as_str().unwrap_or("");
+        let item = item_of.get(g);
+        (g.to_string(), json!({"collection": item.map(|_| json!({"type": "bool", "hash": flag(g).to_string()})), "item": item.unwrap_or(&""),
+            "reward": "", "logic": p["logic"], "location": plan["matches"].get(g).map(|_| format!("Remake|{g}"))}))
+    }).collect();
+    let inventory: Vec<Value> = real.iter().flat_map(|i| (1..=if i == "Gold Skulltula Token" { 100 } else { 10 }).map(move |n| json!({"item": i, "count": n, "hash": owned(i, n).to_string()}))).collect();
+    let seed = json!({"seed_id": format!("sim{name}"), "checks": plan["checks"], "tracking": {"seed_marker": "100", "checks": rows, "inventory": inventory, "souls": [],
+        "logic": plan["tracking_logic"], "logic_world_sha256": WORLD.fingerprint(), "known_bool64": []}});
+    let mut s = crate::tracker::auto_tracker::TrackerSession::new(&std::env::temp_dir(), "sim", "x", None, Some(&std::env::temp_dir().join(format!("oot-sim-{name}"))), Some(&seed))?;
+    s.manifest["settings"] = json!({"full": options});
+    Ok(s)
+}
+
+/// A card's options with changes « option=json » (open_forest is one of the world's extras).
+fn changed(card: usize, changes: &[String]) -> Result<(Map<String, Value>, bool)> {
+    let (mut v, x) = crate::gui::newseed::preset_pick(card);
+    let mut forest = x.open_forest;
+    for c in changes {
+        let (k, j) = c.split_once('=').ok_or_else(|| anyhow::anyhow!("option=json expected: {c}"))?;
+        let j: Value = serde_json::from_str(j)?;
+        if k == "open_forest" { forest = j == json!(true); } else { v.insert(k.into(), j); }
+    }
+    Ok((ro::validate(&v, true)?, forest))
+}
+
+/// Random inventories, both logics: the places the generator opens although the tracker does not.
+fn careful(scan: &Scan, card: usize, draws: usize, changes: &[String]) -> Result<()> {
+    let (options, forest) = changed(card, changes)?;
+    let key = format!("careful|{card}");
+    let plan = plan_within(15, &WORLD, &options, &scan.groups, &scan.enemies, &key, forest, Some(&scan.extra), &|_| {})?;
+    let names: HashMap<&str, &str> = plan["checks"].as_array().into_iter().flatten().map(|p| (p["id"].as_str().unwrap_or(""), p["name"].as_str().unwrap_or(""))).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let sum: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+    let work = || -> Result<()> {
+        let c = prepare(&WORLD, &options, &scan.groups, &scan.enemies, &key, forest, None, Some(&scan.extra))?;
+        let placed: HashMap<String, String> = c.shuffled.iter().map(|g| (g.clone(), "Rupee (1)".to_string())).collect();
+        let mut s = session(&format!("careful-{card}"), &plan, &[], &options)?;
+        loop {
+            let n = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if n >= draws { return Ok(()); }
+            let mut rng = DetRandom::derived(&format!("{key}|{n}"));
+            // One item in ten to nine in ten.
+            let share = 100 + 100 * (n % 9);
+            let mut counts: Counts = HashMap::new();
+            for i in c.pool.iter().filter(|i| c.relevant.contains(*i)) { if rng.below(1000) < share { *counts.entry(i.clone()).or_insert(0) += 1; } }
+            let open = c.sweep(&placed, Some(&counts), false).1;
+            let mut start = c.starting.clone();
+            for (k, n) in &counts { *start.entry(k.clone()).or_insert(0) += n; }
+            let (_, shut) = s.debug_play(&c.logic, &c.base, &placed, start);
+            let mut sum = sum.lock().unwrap();
+            for g in shut.iter().filter(|g| open.contains(&format!("Remake|{g}"))) { *sum.entry(g.clone()).or_insert(0) += 1; }
+        }
+    };
+    let failed: Vec<String> = std::thread::scope(|t| (0..4).map(|_| t.spawn(work)).collect::<Vec<_>>().into_iter().filter_map(|h| h.join().unwrap().err().map(|e| e.to_string())).collect());
+    if !failed.is_empty() { bail!("{}", failed.join("; ")); }
+    for (g, n) in sum.into_inner().unwrap() { println!("{n}\t{g}\t{}", names.get(g.as_str()).unwrap_or(&"")); }
+    Ok(())
+}
+
+/// A plan played to the end with the tracker's rules: context, items by place, finished?, places left closed.
+#[allow(clippy::type_complexity)]
+fn replay<'a>(scan: &'a Scan, plan: &Value, options: &Map<String, Value>, key: &str, forest: bool) -> Result<(FillContext<'a>, HashMap<String, String>, bool, Vec<String>)> {
+    let c = prepare(&WORLD, options, &scan.groups, &scan.enemies, key, forest, None, Some(&scan.extra))?;
+    let placed: HashMap<String, String> = plan["placements"].as_array().into_iter().flatten().map(|p| (p["id"].as_str().unwrap_or("").to_string(), p["item"].as_str().unwrap_or("").to_string())).collect();
+    let (held, shut) = session("replay", plan, &[], options)?.debug_play(&c.logic, &c.base, &placed, c.starting.clone());
+    Ok((c, placed, held.get("Triforce").copied().unwrap_or(0) > 0, shut))
+}
+
+/// Seeds the generator calls beatable, played with the tracker's rules (the newest in-game findings).
+fn finish(scan: &Scan, card: usize, seeds: usize, changes: &[String]) -> Result<()> {
+    let (options, forest) = changed(card, changes)?;
+    let (next, closed) = (std::sync::atomic::AtomicUsize::new(0), Mutex::new((0usize, BTreeMap::<String, usize>::new())));
+    let one = |n: usize| -> Result<()> {
+        let key = format!("finish|{card}|{n}");
+        let plan = plan_within(15, &WORLD, &options, &scan.groups, &scan.enemies, &key, forest, Some(&scan.extra), &|_| {})?;
+        let (c, placed, won, shut) = replay(scan, &plan, &options, &key, forest)?;
+        let names: HashMap<&str, &str> = plan["checks"].as_array().into_iter().flatten().map(|p| (p["id"].as_str().unwrap_or(""), p["name"].as_str().unwrap_or(""))).collect();
+        // The first places the generator counts on although the tracker keeps them closed.
+        let spheres = c.sweep(&placed, None, false).2;
+        let order: Vec<String> = spheres.iter().flatten().filter_map(|l| l.strip_prefix("Remake|")).filter(|g| shut.iter().any(|x| x == g) && c.relevant.contains(&placed[*g])).take(4).map(String::from).collect();
+        println!("seed {n}: {}\t{} closed\t{}", if won { "won" } else { "STUCK" }, shut.len(),
+            if won { String::new() } else { order.iter().map(|g| format!("{} = {}", names.get(g.as_str()).unwrap_or(&""), placed[g])).collect::<Vec<_>>().join("; ") });
+        let mut l = closed.lock().unwrap();
+        if !won { l.0 += 1; }
+        else { for g in shut { *l.1.entry(names.get(g.as_str()).unwrap_or(&"").to_string()).or_insert(0) += 1; } }
+        Ok(())
+    };
+    let errors: Mutex<Vec<String>> = Mutex::new(vec![]);
+    std::thread::scope(|t| for _ in 0..4 { let (next, one, errors) = (&next, &one, &errors); t.spawn(move || loop {
+        let n = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if n >= seeds { break; }
+        if let Err(e) = one(n) { errors.lock().unwrap().push(format!("{n}: {e}")); }
+    }); });
+    let (stuck, shut) = closed.into_inner().unwrap();
+    println!("card {card}: {stuck} stuck of {seeds}; closed at the end of a won seed: {shut:?}");
+    for e in errors.into_inner().unwrap() { println!("error {e}"); }
+    Ok(())
+}
+
+/// Plays solo seeds of every card a few places at a time and compares, at each step, what the
+/// tracker says with what the generator knows. « strict »: reachable for the generator, not shown as
+/// possible. « loose »: shown as possible although the (more careful) generator does not count on it.
+fn tracker(scan: &Scan, only: &[String]) -> Result<()> {
+    use crate::tracker::auto_tracker::empty_snapshot;
+    let cards: Vec<usize> = if only.is_empty() { (0..6).collect() } else { only.iter().filter_map(|a| a.parse().ok()).collect() };
+    let lines: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+    let failed: Mutex<Vec<String>> = Mutex::new(vec![]);
+    let play = |card: usize| -> Result<String> {
+        let (v, x) = crate::gui::newseed::preset_pick(card);
+        let options = ro::validate(&v, true)?;
+        let key = format!("tracker|{card}");
+        let plan = plan_within(15, &WORLD, &options, &scan.groups, &scan.enemies, &key, x.open_forest, Some(&scan.extra), &|_| {})?;
+        let c = prepare(&WORLD, &options, &scan.groups, &scan.enemies, &key, x.open_forest, None, Some(&scan.extra))?;
+        let item_of: HashMap<String, String> = plan["placements"].as_array().into_iter().flatten().map(|p| (p["id"].as_str().unwrap_or("").to_string(), p["item"].as_str().unwrap_or("").to_string())).collect();
+        let names: HashMap<String, String> = plan["checks"].as_array().into_iter().flatten().map(|p| (p["id"].as_str().unwrap_or("").to_string(), p["name"].as_str().unwrap_or("").to_string())).collect();
+        let real: Vec<String> = c.logic.referenced.iter().filter(|i| WORLD.item_table.get(*i).and_then(|e| e.get("type")).and_then(|v| v.as_str()).is_some_and(|t| !matches!(t, "Event" | "Shop" | "Drop"))).cloned().collect();
+        let mut s = session(&card.to_string(), &plan, &real, &options)?;
+        let nodes: HashMap<String, Vec<String>> = s.debug_needs().into_iter().map(|(g, m, _)| (g, m)).collect();
+        let mut rng = DetRandom::derived(&key);
+        let (mut counts, mut done, mut steps, mut strict, mut loose): (Counts, HashSet<String>, usize, usize, usize) = Default::default();
+        loop {
+            let (state, found, _) = c.sweep(&HashMap::new(), Some(&counts), false);
+            let reach: HashSet<String> = found.into_iter().filter_map(|l| l.strip_prefix("Remake|").map(String::from)).collect();
+            let (held, got, all) = (state.counts.clone(), done.clone(), real.clone());
+            s.loader = Box::new(move |_| {
+                let mut sn = empty_snapshot();
+                sn.bools.insert(100, true);
+                for g in &got { sn.bools.insert(flag(g), true); }
+                for i in &all {
+                    let has = held.get(i).copied().unwrap_or(0) as i64;
+                    for n in 1..=100 { sn.bools.insert(owned(i, n), n <= has); }
+                }
+                sn.sha256 = got.len().to_string();
+                Ok(sn)
+            });
+            let sum = s.refresh();
+            if !s.logic_error().is_empty() || !sum.status.starts_with("Synced") { bail!("{} {}", sum.status, s.logic_error()); }
+            steps += 1;
+            for g in &c.shuffled {
+                if done.contains(g) { continue; }
+                let st = s.check_state(g).access;
+                let (open, shown) = (reach.contains(g), st == "available" || st == "partial");
+                if open == shown { continue; }
+                if open { strict += 1 } else { loose += 1 }
+                *lines.lock().unwrap().entry(format!("{}\t{st}\t{}\t{g}\t{}\t{}", if open { "strict" } else { "loose" }, names.get(g).cloned().unwrap_or_default(),
+                    c.logic.virtual_.get(&format!("Remake|{g}")).map(|m| m.join(" + ")).unwrap_or_default(), nodes.get(g).map(|m| m.join(" + ")).unwrap_or_default())).or_insert(0) += 1;
+            }
+            let mut new: Vec<String> = reach.iter().filter(|g| item_of.contains_key(*g) && !done.contains(*g)).cloned().collect();
+            if new.is_empty() { break; }
+            new.sort();
+            // The items that matter come a few at a time.
+            let mut room = 2;
+            for g in rng.shuffle(&new) {
+                let item = &item_of[&g];
+                let matters = c.relevant.contains(item);
+                if matters && room == 0 { continue; }
+                if matters { room -= 1; }
+                *counts.entry(item.clone()).or_insert(0) += 1;
+                done.insert(g);
+            }
+        }
+        Ok(format!("card {card}: {} places, {} found in {steps} steps, {strict} strict, {loose} loose", c.shuffled.len(), done.len()))
+    };
+    std::thread::scope(|t| for card in &cards { let (play, failed) = (&play, &failed); t.spawn(move || match play(*card) { Ok(l) => println!("{l}"), Err(e) => failed.lock().unwrap().push(format!("card {card}: {e}")) }); });
+    for (l, n) in lines.into_inner().unwrap() { println!("{n}\t{l}"); }
+    let failed = failed.into_inner().unwrap();
+    if !failed.is_empty() { bail!("{}", failed.join("; ")); }
     Ok(())
 }
 
@@ -559,7 +752,8 @@ fn play(scan: &Scan, address: &str, paths: &[String]) -> Result<()> {
         let (s, g) = (p.client.summary(), p.game.0.lock().unwrap());
         println!("{}: {}; {}/{} checks sent, {}/{} items received in the game, {} twice, {} refused at first, goal {}", p.client.slot_name, s.status, p.done.len(), p.c.shuffled.len(),
             g.given.len(), p.records.len(), g.given.values().filter(|n| **n > 1).count(), g.refused, s.goal);
-        for l in s.log.iter().filter(|l| l.contains("refus") || l.contains("Déconnecté")).take(5) { println!("  log: {l}"); }
+        println!("  sees: {}", s.players.iter().map(|x| format!("{} {:?} {:?}", x.name, x.checks, x.presence)).collect::<Vec<_>>().join(", "));
+        for l in s.log.iter().filter(|l| l.contains("refus") || l.contains("Déconnecté") || l.contains("Warning")).take(5) { println!("  log: {l}"); }
         for l in s.log.iter().rev().take(3) { println!("  last: {l}"); }
         if g.given.values().any(|n| *n > 1) { bail!("an item was given twice"); }
     }

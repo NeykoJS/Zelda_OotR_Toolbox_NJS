@@ -43,6 +43,16 @@ fn known_key(index: &Value, key: &str) -> bool {
     index["layouts"].get(key).is_some() || index["maps"].get(key).is_some()
 }
 
+fn folder_of(index: &Value, key: &str) -> String { index["maps"].get(key).and_then(|f| f.as_str()).map(String::from).unwrap_or_else(|| mi::split_banc(key).0) }
+
+/// The maps of a zone, the one of Link's age first.
+pub fn zone_keys(index: &Value, zone: &str, age: Option<&str>) -> Vec<String> {
+    let mut keys: Vec<String> = index["layouts"].as_object().into_iter().flatten().map(|(k, _)| k).filter(|k| folder_of(index, k) == zone && mi::split_banc(k).2.is_empty()).cloned().collect();
+    let first = match age { Some("adult") => "_Adult", _ => "_Child" };
+    keys.sort_by_key(|k| (!k.ends_with(first), k.clone()));
+    keys
+}
+
 /// The map to show: the picked zone's (for Link's age), else Link's own.
 pub fn shown_key(app: &App, v: &View, index: &Value) -> Option<String> {
     let link_key = v.banc.as_ref().map(|b| {
@@ -52,12 +62,8 @@ pub fn shown_key(app: &App, v: &View, index: &Value) -> Option<String> {
         if known_key(index, &plain) { plain } else { b.clone() }
     });
     if let Some(zone) = app.tracker_page.zone_pick.as_deref().map(crate::tracker::places::picture_zone) {
-        let folder_of = |k: &str| index["maps"].get(k).and_then(|f| f.as_str()).map(String::from).unwrap_or_else(|| mi::split_banc(k).0);
-        if let Some(k) = &link_key { if &folder_of(k) == zone && index["layouts"].get(k).is_some() { return Some(k.clone()); } }
-        let mut keys: Vec<String> = index["layouts"].as_object()?.keys().filter(|k| &folder_of(k) == zone && mi::split_banc(k).2.is_empty()).cloned().collect();
-        keys.sort();
-        let age = match v.age { Some("adult") => "_Adult", _ => "_Child" };
-        return keys.iter().find(|k| k.ends_with(age)).or(keys.first()).cloned();
+        if let Some(k) = &link_key { if folder_of(index, k) == zone && index["layouts"].get(k).is_some() { return Some(k.clone()); } }
+        return zone_keys(index, zone, v.age).into_iter().next();
     }
     link_key.filter(|k| index["layouts"].get(k).is_some())
 }
@@ -151,7 +157,66 @@ pub fn nearest(model: &Model) -> Option<(&Point, f64)> {
         .min_by(|a, b| a.1.total_cmp(&b.1))
 }
 
-fn texture(app: &mut App, ctx: &egui::Context, path: &std::path::Path) -> Option<egui::TextureHandle> {
+/// Metres from Link to a check of this map.
+pub fn distance_to(model: &Model, id: &str) -> Option<f64> {
+    let link = model.link?;
+    model.points.iter().filter(|p| p.row.id == id).map(|p| p.distance(&link)).min_by(f64::total_cmp)
+}
+
+/// The checks behind an arrow of the map: (zone, open checks, checks left to do). Open checks are
+/// None while no save tells what Link has.
+pub fn beyond(v: &View, label: &str) -> Option<(&'static str, Option<usize>, usize)> {
+    let zone = super::labels::zone_of_arrow(label)?;
+    let there = || v.rows.iter().filter(|r| r.zone == zone || crate::tracker::places::picture_zone(&r.zone) == zone);
+    there().next()?;
+    let open = there().filter(|r| matches!(r.state, "available" | "partial")).count();
+    let known = open > 0 || there().all(|r| matches!(r.state, "done" | "blocked"));
+    Some((zone, known.then_some(open), there().filter(|r| r.state != "done").count()))
+}
+
+/// « (4 checks disponibles) » under an arrow of the map.
+pub fn beyond_text(open: Option<usize>, left: usize) -> String {
+    let s = |n: usize| if n > 1 { "s" } else { "" };
+    match open {
+        _ if left == 0 => "(tout est fait)".into(),
+        None => format!("({left} check{} à faire)", s(left)),
+        Some(0) => "(aucun check disponible)".into(),
+        Some(n) => format!("({n} check{} disponible{})", s(n), s(n)),
+    }
+}
+
+/// What the mouse over a check says of it, under its name: state, needs, age, night… never what it holds.
+pub fn about(app: &App, v: &View, r: &CheckRow) -> Vec<(String, Color32)> {
+    let mut out = vec![(state_text(r), state_color(r))];
+    if !matches!(r.state, "done" | "available") {
+        match app.tracker.as_ref().and_then(|t| t.needs(v, r)) {
+            Some(n) if !n.is_empty() => out.push((format!("Il te faut : {}", n.join(" + ")), st::GOLD)),
+            Some(_) => out.push(match &r.need { Some(n) => (format!("Il te faut : {n}"), st::GOLD), None => ("Condition non connue".into(), st::MUTED) }),
+            None => out.push((r.need.as_ref().map(|n| format!("Il te faut : {n}")).unwrap_or_else(|| "Prérequis : calcul en cours…".into()), st::GOLD)),
+        }
+    }
+    if let Some(a) = r.age { out.push((format!("Pour Link {}", a.to_lowercase()), st::MUTED)); }
+    if r.minigame { out.push(("Mini-jeu".into(), st::MUTED)); }
+    if r.night && r.state != "done" { out.push(("☾ Visible seulement la nuit".into(), st::NIGHT)); }
+    out
+}
+
+/// A small card beside a point of the map.
+pub fn tip(ctx: &egui::Context, id: egui::Id, full: Rect, at: Pos2, title: String, lines: Vec<(String, Color32)>) {
+    let tp = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, id));
+    let mut gs = vec![tp.layout(title, st::extra(13.0), st::TEXT, 320.0)];
+    for (l, col) in lines { gs.push(tp.layout(l, st::semi(12.0), col, 320.0)); }
+    let w = gs.iter().map(|g| g.size().x).fold(0.0, f32::max) + 24.0;
+    let h = gs.iter().map(|g| g.size().y + 2.0).sum::<f32>() + 16.0;
+    let mut tip = Rect::from_min_size(at + Vec2::new(18.0, -h / 2.0), Vec2::new(w, h));
+    if tip.right() > full.right() - 8.0 { tip = tip.translate(Vec2::new(-w - 36.0, 0.0)); }
+    tip = tip.translate(Vec2::new(0.0, (full.top() + 8.0 - tip.top()).max(0.0) - (tip.bottom() - full.bottom() + 8.0).max(0.0)));
+    tp.rect(tip, 10.0, st::alpha(st::BG, 0.96), Stroke::new(1.0, st::alpha(st::NIGHT, 0.6)), egui::StrokeKind::Inside);
+    let mut y = tip.top() + 8.0;
+    for g in gs { let hh = g.size().y; tp.galley(Pos2::new(tip.left() + 12.0, y), g, st::TEXT); y += hh + 2.0; }
+}
+
+pub fn texture(app: &mut App, ctx: &egui::Context, path: &std::path::Path) -> Option<egui::TextureHandle> {
     if let Some(t) = app.ext.map_textures.get(path) { return Some(t.clone()); }
     let img = image::open(path).ok()?.to_rgba8();
     let ci = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
@@ -165,7 +230,7 @@ pub struct Cam { pub pan: Vec2, pub zoom: f32, pub key: String }
 
 /// Draw the game map in `full` (the window, or the detached map). `progress` 0..1 is the fade-in.
 #[allow(clippy::too_many_arguments)]
-pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, model: &Model, progress: f32, area_right: f32, main: bool) {
+pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Model, progress: f32, area_right: f32, main: bool) {
     let ctx = ui.ctx().clone();
     let painter = ui.painter_at(full);
     let t = ui.input(|i| i.time) as f32;
@@ -189,7 +254,25 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, model: &Model, progres
         (prev.0 + (target.0 - prev.0) * k, prev.1 + (target.1 - prev.1) * k)
     } else { target };
     ctx.data_mut(|d| d.insert_temp(cid, (cx, cz)));
-    let goal = Pos2::new(full.left() + (area_right - full.left()) / 2.0, full.top() + full.height() * if main { 0.54 } else { 0.5 }) + cam.pan;
+    let middle = Pos2::new(full.left() + (area_right - full.left()) / 2.0, full.top() + full.height() * if main { 0.54 } else { 0.5 });
+    // Drag, wheel, double-click to recentre. Taken before the checks, which lie over it.
+    let area = Rect::from_min_max(Pos2::new(full.left(), full.top() + if main { 90.0 } else { 0.0 }), Pos2::new(area_right, full.bottom()));
+    let resp = ui.interact(area, egui::Id::new(("gm-drag", main)), egui::Sense::click_and_drag());
+    if resp.dragged() { cam.pan += resp.drag_delta(); }
+    if resp.contains_pointer() {
+        let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+        if scroll != 0.0 { cam.zoom = (user_zoom * (1.0 + scroll * 0.002)).clamp(0.4, 4.0); }
+    }
+    if resp.double_clicked() { cam.pan = Vec2::ZERO; cam.zoom = 0.0; }
+    // A check picked in the list comes into view.
+    if main && app.tracker_page.look_at.is_some() {
+        if let Some(p) = model.points.iter().find(|p| Some(&p.row.id) == app.tracker_page.look_at.as_ref()) {
+            app.tracker_page.look_at = None;
+            let from_middle = Vec2::new((p.x as f32 - cx) * s, (p.z as f32 - cz) * s);
+            if !area.shrink2(Vec2::new(70.0, 130.0)).contains(middle + cam.pan + from_middle) { cam.pan = -from_middle; }
+        }
+    }
+    let goal = middle + cam.pan;
     let to_screen = |x: f64, z: f64| -> Pos2 { goal + Vec2::new((x as f32 - cx) * s, (z as f32 - cz) * s) };
     // The picture.
     let pic_rect = Rect::from_min_max(to_screen(frame[0], frame[1]), to_screen(frame[2], frame[3]));
@@ -204,6 +287,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, model: &Model, progres
     let _ = fw;
     // Markers: exits and places of the game's map.
     let mut hovered: Option<(String, Vec<(String, Color32)>, Pos2)> = None;
+    let mut go: Option<&'static str> = None;
     for m in &model.markers {
         let p = to_screen(m["x"].as_f64().unwrap_or(0.0), m["z"].as_f64().unwrap_or(0.0));
         if !full.contains(p) { continue; }
@@ -214,7 +298,22 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, model: &Model, progres
                 let dir = Vec2::angled(rot - std::f32::consts::FRAC_PI_2);
                 let pts = vec![p + dir * 8.0, p + dir.rot90() * 6.0 - dir * 4.0, p - dir.rot90() * 6.0 - dir * 4.0];
                 painter.add(Shape::convex_polygon(pts, st::alpha(if m["kind"] == "dungeon" { st::GOLD } else { st::TEXT }, a), Stroke::new(1.5, st::alpha(st::BG, a))));
-                shadow_text(&painter, p + Vec2::new(0.0, 14.0), &label, st::extra(11.0), st::alpha(st::TEXT, a));
+                // The words stay whole beside the edges of the map.
+                let room = (area_right - 78.0).max(full.left() + 78.0);
+                let words = Pos2::new(p.x.clamp(full.left() + 78.0, room), p.y);
+                shadow_text(&painter, words + Vec2::new(0.0, 14.0), &label, st::extra(11.0), st::alpha(st::TEXT, a));
+                // What waits behind it; a click opens that zone's map.
+                if let Some((zone, open, left)) = beyond(v, &label) {
+                    let c = if open.is_some_and(|n| n > 0) { st::GREEN } else { st::MUTED };
+                    shadow_text(&painter, words + Vec2::new(0.0, 27.0), &beyond_text(open, left), st::extra(10.5), st::alpha(c, a));
+                    if main && area.contains(p) {
+                        let r = Rect::from_center_size(words + Vec2::new(0.0, 12.0), Vec2::new(110.0, 42.0)).intersect(area);
+                        let resp = ui.interact(r, egui::Id::new(("gm-exit", &label, m["x"].as_f64().map(f64::to_bits))), egui::Sense::click());
+                        if resp.hovered() { hovered = Some((label.clone(), vec![(open.map(|n| format!("{n} disponible{} · ", if n > 1 { "s" } else { "" })).unwrap_or_default() + &format!("{left} à faire"), c), ("Clique pour voir cette carte".into(), st::MUTED)], p)); }
+                        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { go = Some(zone); }
+                        continue;
+                    }
+                }
             }
             _ => {
                 painter.circle(p, 7.0, st::alpha(Color32::from_rgb(0x6F, 0xB7, 0xD8), a), Stroke::new(1.5, st::alpha(st::BG, a)));
@@ -224,10 +323,20 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, model: &Model, progres
         if ui.rect_contains_pointer(Rect::from_center_size(p, Vec2::splat(18.0))) { hovered = Some((label, vec![], p)); }
     }
     // Next advised check: dashed path from Link.
-    let near = nearest(model);
-    if let (Some(link), Some((p, _))) = (model.link, near) {
+    // The objective the player chose comes first; in another zone, the arrow that leads there.
+    let target = super::tracker::target(app, v);
+    let end = match target {
+        Some(t) => model.points.iter().find(|p| p.row.id == t.id).map(|p| (p.x, p.z)).or_else(|| model.markers.iter()
+            .find(|m| m["label"].as_str().and_then(super::labels::zone_of_arrow) == Some(crate::tracker::places::picture_zone(&t.zone)))
+            .and_then(|m| Some((m["x"].as_f64()?, m["z"].as_f64()?)))),
+        None => nearest(model).map(|(p, _)| (p.x, p.z)),
+    };
+    if let (None, Some(_), Some(e)) = (model.link, target, end) {
+        painter.circle_stroke(to_screen(e.0, e.1), 15.0, Stroke::new(2.0, st::alpha(st::GOLD, a)));
+    }
+    if let (Some(link), Some(e)) = (model.link, end) {
         let p0 = to_screen(link[0], link[2]);
-        let p1 = to_screen(p.x, p.z);
+        let p1 = to_screen(e.0, e.1);
         if (p1 - p0).length() > 6.0 {
             let ctrl = p0.lerp(p1, 0.5) + (p1 - p0).rot90().normalized() * (p1 - p0).length() * 0.2;
             let pts: Vec<Pos2> = (0..=24).map(|i| { let u = i as f32 / 24.0; p0.lerp(ctrl, u).lerp(ctrl.lerp(p1, u), u) }).collect();
@@ -266,11 +375,10 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, model: &Model, progres
         if p.floor != "same" { painter.text(c + Vec2::new(10.0, -10.0), Align2::CENTER_CENTER, if p.floor == "above" { "▲" } else { "▼" }, st::text(9.0), st::alpha(st::TEXT, al)); }
         let r = Rect::from_center_size(c, Vec2::splat(20.0));
         if c.x < area_right && c.y > full.top() + if main { 90.0 } else { 0.0 } {
+            if app.tracker_page.pointed.as_ref() == Some(&p.row.id) { painter.circle_stroke(c, 18.0 + 2.0 * (t * 4.0).sin(), Stroke::new(1.5, st::alpha(st::TEXT, a))); }
             let resp = ui.interact(r, egui::Id::new(("gm-pt", main, &p.row.id, n)), egui::Sense::click());
             if resp.hovered() {
-                let mut lines = vec![(state_text(&p.row), state_color(&p.row))];
-                if let Some(nd) = &p.row.need { if p.row.state != "done" { lines.push((format!("Il te faut : {nd}"), st::GOLD)); } }
-                if p.row.night && p.row.state != "done" { lines.push(("☾ Visible seulement la nuit".into(), st::NIGHT)); }
+                let mut lines = about(app, v, &p.row);
                 if let Some(sh) = &p.shop { lines.push((sh.clone(), st::MUTED)); }
                 if p.floor != "same" { lines.push((if p.floor == "above" { "À un étage au-dessus".into() } else { "À un étage en dessous".into() }, st::MUTED)); }
                 if let Some(l) = model.link { lines.push((format!("À {} m de Link", p.distance(&l).round()), st::MUTED)); }
@@ -294,7 +402,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, model: &Model, progres
         let ph = (t / 2.0).fract();
         let la = if model.link_other_floor { a * 0.5 } else { a };
         painter.circle_filled(c, 26.0 * (0.6 + 1.8 * ph) * 0.5, st::alpha(st::GOLD, la * 0.25 * (1.0 - ph)));
-        let ang = app.tracker.as_ref().and_then(|s| s.snapshot().heading).map(|h| h as f32 + std::f32::consts::FRAC_PI_2).unwrap_or(0.0);
+        let ang = v.heading.map(|h| h as f32 + std::f32::consts::FRAC_PI_2).unwrap_or(0.0);
         // Turn the short way round, quickly.
         let rid = egui::Id::new(("gm-link-rot", main));
         let last: f32 = ctx.data(|d| d.get_temp(rid)).unwrap_or(ang);
@@ -314,33 +422,12 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, model: &Model, progres
         ctx.request_repaint_after(std::time::Duration::from_millis(16));
     }
     // Tooltip.
-    if let Some((title, lines, c)) = hovered {
-        let tp = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new(("gm-tip", main))));
-        let mut gs = vec![tp.layout_no_wrap(title, st::extra(13.0), st::TEXT)];
-        for (l, col) in lines { gs.push(tp.layout_no_wrap(l, st::semi(12.0), col)); }
-        let w = gs.iter().map(|g| g.size().x).fold(0.0, f32::max) + 24.0;
-        let h = gs.iter().map(|g| g.size().y + 2.0).sum::<f32>() + 16.0;
-        let mut tip = Rect::from_min_size(c + Vec2::new(18.0, -h / 2.0), Vec2::new(w, h));
-        if tip.right() > full.right() - 8.0 { tip = tip.translate(Vec2::new(-w - 36.0, 0.0)); }
-        tp.rect(tip, 10.0, st::alpha(st::BG, 0.96), Stroke::new(1.0, st::alpha(st::NIGHT, 0.6)), egui::StrokeKind::Inside);
-        let mut y = tip.top() + 8.0;
-        for g in gs { let hh = g.size().y; tp.galley(Pos2::new(tip.left() + 12.0, y), g, st::TEXT); y += hh + 2.0; }
-    }
-    // Drag, wheel, double-click to recentre.
-    let area = Rect::from_min_max(Pos2::new(full.left(), full.top() + if main { 90.0 } else { 0.0 }), Pos2::new(area_right, full.bottom()));
-    let resp = ui.interact(area, egui::Id::new(("gm-drag", main)), egui::Sense::click_and_drag());
-    if resp.dragged() { cam.pan += resp.drag_delta(); }
-    if resp.hovered() {
-        let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-        if scroll != 0.0 { cam.zoom = (user_zoom * (1.0 + scroll * 0.002)).clamp(0.4, 4.0); }
-    }
-    if resp.double_clicked() { cam.pan = Vec2::ZERO; cam.zoom = 0.0; }
+    if let Some((title, lines, c)) = hovered { tip(&ctx, egui::Id::new(("gm-tip", main)), full, c, title, lines); }
     ctx.data_mut(|d| d.insert_temp(id, cam));
     if let Some(r) = clicked {
-        app.tracker_page.query = r.name.clone();
-        app.tracker_page.filter = 0;
         app.tracker_page.tab = 0;
-    }
+        super::tracker::aim_at(app, v, &r);
+    } else if let Some(z) = go { app.tracker_page.open_zone(z); }
 }
 
 /// Floor buttons of a dungeon map (top right of the map area).
@@ -392,5 +479,26 @@ fn marching(p: &egui::Painter, pts: &[Pos2], stroke: Stroke, dash: f32, phase: f
             u += step;
         }
         s += len;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn row(zone: &str, state: &'static str) -> CheckRow {
+        CheckRow { id: format!("{zone}{state}"), name: String::new(), en: String::new(), zone: zone.into(), zone_fr: String::new(), age: None, state, manual: false, night: false, minigame: false, mixed: true, need: None }
+    }
+    #[test]
+    fn arrows_count_what_is_behind_them() {
+        let v = View { rows: vec![row("KokiriForest", "available"), row("KokiriForest", "partial"), row("KokiriForest", "blocked"), row("KokiriForest", "done"), row("TempleOfTime", "available"), row("Market", "done")], ..Default::default() };
+        assert_eq!(beyond(&v, "Vers Forêt Kokiri"), Some(("KokiriForest", Some(2), 3)));
+        // The Temple of Time is on the town's map.
+        assert_eq!(beyond(&v, "Vers Bourg d'Hyrule"), Some(("Market", Some(1), 1)));
+        assert_eq!(beyond(&v, "Vers Lac Hylia"), None);
+        assert_eq!(beyond(&v, "Sortie"), None);
+        assert_eq!([beyond_text(Some(4), 9), beyond_text(Some(1), 1), beyond_text(Some(0), 3), beyond_text(None, 3), beyond_text(Some(0), 0)],
+            ["(4 checks disponibles)", "(1 check disponible)", "(aucun check disponible)", "(3 checks à faire)", "(tout est fait)"]);
+        let v = View { rows: vec![row("KokiriForest", "unknown"), row("KokiriForest", "done")], ..Default::default() };
+        assert_eq!(beyond(&v, "Vers Forêt Kokiri"), Some(("KokiriForest", None, 1)));
     }
 }

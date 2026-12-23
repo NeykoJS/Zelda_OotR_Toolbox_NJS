@@ -71,6 +71,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(40));
 
     // Left: the adventure (left 72, top 140, 620 wide).
+    super::ext_updates::reminder(app, ui, win.min + Vec2::new(72.0, 98.0));
     let mut left = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(win.min + Vec2::new(72.0, 140.0), Vec2::new(620.0, 400.0))));
     left.spacing_mut().item_spacing.y = 0.0;
     let ready = if app.longshot.is_some() { "prête à lancer" } else if app.ext.first_launcher.is_some() { "Longshot à préparer" } else { "Longshot introuvable" };
@@ -98,7 +99,9 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     left.add_space(22.0);
     let standard = app.ext.artifact.is_none() && app.party_context.as_ref().map(|p| p.is_standard()).unwrap_or(true);
     left.horizontal_wrapped(|ui| {
-        ui.set_max_width(460.0);
+        // One line in a low window, where the games come right under it.
+        let low = win.height() < 760.0;
+        ui.set_max_width(if low { 590.0 } else { 460.0 });
         ui.spacing_mut().item_spacing.x = 4.0;
         match view.as_ref().filter(|v| v.ready) {
             _ if app.ext.first_launcher.is_some() => {
@@ -115,9 +118,13 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     ui.label(RichText::new(z).font(st::text(14.0)).color(st::MUTED));
                 } else {
                     let model = super::map::game_model(app, Some(v));
-                    let near = model.as_ref().and_then(|m| super::gamemap::nearest(m).map(|(p, d)| (p.row.clone(), d)));
-                    let next = near.as_ref().map(|n| n.0.clone()).or_else(|| super::map::next_check(v, v.zone.as_deref()).cloned());
-                    ui.label(RichText::new("Prochain check conseillé :").font(st::extra(14.0)).color(st::GOLD));
+                    let target = super::tracker::target(app, v).cloned();
+                    let near = match &target {
+                        Some(t) => model.as_ref().and_then(|m| super::gamemap::distance_to(m, &t.id)).map(|d| (t.clone(), d)),
+                        None => model.as_ref().and_then(|m| super::gamemap::nearest(m).map(|(p, d)| (p.row.clone(), d))),
+                    };
+                    let next = target.clone().or_else(|| near.as_ref().map(|n| n.0.clone())).or_else(|| super::map::next_check(v, v.zone.as_deref()).cloned());
+                    ui.label(RichText::new(if target.is_some() { "Ton objectif :" } else { "Prochain check conseillé :" }).font(st::extra(14.0)).color(st::GOLD));
                     let txt = match (&next, &near) {
                         (Some(r), Some((_, d))) => format!("{}, à {} ({} m de Link).", r.name, r.zone_fr, d.round()),
                         (Some(r), None) => format!("{}, à {}.", r.name, r.zone_fr),
@@ -139,7 +146,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     let active = app.active_library().and_then(|l| l.active_id().ok().flatten());
     let cards_top = win.bottom() - 40.0 - 146.0;
     let title = ui.painter().text(egui::pos2(win.left() + 72.0, cards_top - 14.0), Align2::LEFT_BOTTOM, "Tes parties", st::title(22.0), st::TEXT);
-    ui.painter().text(egui::pos2(win.right() - 72.0, title.bottom() - 3.0), Align2::RIGHT_BOTTOM, "Clique une carte pour la choisir", st::text(13.0), st::MUTED);
+    if win.height() >= 760.0 { ui.painter().text(egui::pos2(win.right() - 72.0, title.bottom() - 3.0), Align2::RIGHT_BOTTOM, "Clique une carte pour la choisir", st::text(13.0), st::MUTED); }
     let mut b = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(win.left() + 72.0, cards_top), egui::pos2(win.right() - 72.0, win.bottom() - 40.0))));
     let shown: Vec<&crate::parties::Party> = {
         let mut v: Vec<&crate::parties::Party> = parties.iter().collect();

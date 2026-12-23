@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 pub fn new_party(app: &mut App) { super::newseed::reset_form(app); app.ext.seed_preset = 0; app.ext.seed_mode = 0; app.ext.seed_cat = 0; app.show_page(Page::NewSeed); }
 pub fn new_archipelago(app: &mut App) { super::newseed::open_archipelago(app); }
 
-/// This player's .aprmk taken out of the zip Archipelago generated (archipelago.gg rooms offer no
-/// download for OoT Remake: the patch is only in that zip).
+/// This player's .aprmk taken out of the zip Archipelago generated (rooms made with an apworld older
+/// than the Toolbox 1.2.0 offer no download: the patch is only in that zip).
 fn patch_from_zip(archive: &Path, player: Option<&str>) -> anyhow::Result<PathBuf> {
     use crate::archipelago::bridge::PATCH_SUFFIX;
     let mut bundle = zip::ZipArchive::new(std::fs::File::open(archive)?)?;
@@ -32,7 +32,7 @@ fn patch_from_zip(archive: &Path, player: Option<&str>) -> anyhow::Result<PathBu
 /// Saves for it (`pending`, else the one of the same player).
 pub fn generate_from_patch(app: &mut App, pending: Option<String>) {
     if app.busy() { return app.notify("Une opération est déjà en cours."); }
-    let Some(file) = rfd::FileDialog::new().set_title("Le patch Archipelago, ou le zip généré par l'hôte").add_filter("Patch Archipelago ou zip", &["aprmk", "zip"]).pick_file() else { return };
+    let Some(file) = rfd::FileDialog::new().set_title("Ton patch Archipelago (.aprmk), ou le zip généré par l'hôte").add_filter("Patch Archipelago ou zip", &["aprmk", "zip"]).pick_file() else { return };
     generate_from_patch_file(app, pending, file);
 }
 
@@ -41,20 +41,20 @@ pub fn generate_from_patch_file(app: &mut App, pending: Option<String>, file: st
     if app.busy() { return app.notify("Une opération est déjà en cours."); }
     let waiting = app.library.as_ref().map(|l| l.pending_archipelago()).unwrap_or_default();
     let chosen = waiting.iter().find(|e| pending.is_some() && e.get("id").and_then(|v| v.as_str()) == pending.as_deref()).cloned();
-    let result = (|| -> anyhow::Result<(crate::randomizer::randomizer_core::Settings, Option<serde_json::Map<String, serde_json::Value>>)> {
+    let result = (|| -> anyhow::Result<(crate::randomizer::randomizer_core::Settings, Option<serde_json::Map<String, serde_json::Value>>, Option<String>)> {
         let path = if file.extension().map(|e| e.eq_ignore_ascii_case("zip")).unwrap_or(false) {
             patch_from_zip(&file, chosen.as_ref().and_then(|e| e.get("player")).and_then(|v| v.as_str()))?
         } else { file.clone() };
-        let patch = crate::archipelago::bridge::load_patch(&path)?;
+        let (patch, server) = crate::archipelago::bridge::load_patch_server(&path)?;
         let map = patch.as_object().cloned().unwrap_or_default();
         let settings = crate::randomizer::randomizer_core::settings_from_patch(&map, false)?;
         settings.validate_supported()?;
         let slot = patch.get("slot_name").and_then(|v| v.as_str()).unwrap_or("");
         let entry = chosen.clone().or_else(|| waiting.iter().rev().find(|e| e.get("player").and_then(|v| v.as_str()) == Some(slot)).cloned());
-        Ok((settings, entry))
+        Ok((settings, entry, server))
     })();
     match result {
-        Ok((settings, entry)) => {
+        Ok((settings, entry, server)) => {
             let name = entry.as_ref().and_then(|e| e.get("name")).and_then(|v| v.as_str()).map(String::from)
                 .unwrap_or_else(|| format!("Archipelago {}", settings.archipelago.as_ref().and_then(|a| a.get("slot_name")).and_then(|v| v.as_str()).unwrap_or("")));
             let id = entry.as_ref().and_then(|e| e.get("id")).and_then(|v| v.as_str()).map(String::from);
@@ -69,7 +69,7 @@ pub fn generate_from_patch_file(app: &mut App, pending: Option<String>, file: st
                 x.read_comfort(&c["more"]);
                 x.comfort(&mut settings);
             }
-            super::newseed::install(app, settings, name, id);
+            super::newseed::install(app, settings, name, id, server);
         }
         Err(e) => app.error(e),
     }
@@ -107,6 +107,7 @@ pub fn party_opened(app: &mut App, party: &Party) {
     app.ext.ap_address = { let a = party.ap_address(); if a.is_empty() { "archipelago.gg:38281".into() } else { a } };
     app.party_context = Some(party.clone());
     app.ext.ap_slot.clear();
+    app.ext.ap_server.clear();
     if party.is_standard() {
         app.ext.artifact = None;
         app.ext.artifact_manifest = None;

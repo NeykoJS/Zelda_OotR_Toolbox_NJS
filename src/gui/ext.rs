@@ -22,9 +22,12 @@ pub struct Ext {
     pub seed_text: String,
     pub ap_server: String,
     pub ap_slot: String,
+    /// The name of the last files was put in the empty name field once.
+    pub ap_named: bool,
     pub ap_password: String,
     pub ap_player: String,
     pub ap_chat: String,
+    pub ap_hint: super::hint_box::HintBox,
     pub ap_client: Option<crate::archipelago::client::ArchipelagoClient>,
     pub ap_error: String,
     /// seed_id of the seed the client was started for.
@@ -35,6 +38,8 @@ pub struct Ext {
     pub sound: Option<bool>,
     /// Map pictures loaded as textures.
     pub map_textures: std::collections::HashMap<PathBuf, egui::TextureHandle>,
+    /// The same pictures, smaller, for the map of all Hyrule.
+    pub map_thumbs: super::atlas::Thumbs,
     /// Game session under way: (start, checks done at the start).
     pub session: Option<(Instant, usize)>,
     pub progress_seen: Option<(String, usize, usize)>,
@@ -57,6 +62,7 @@ pub struct Ext {
     pub forge: Option<super::forge::Forge>,
     /// The mountain smith: another game chosen, or the Archipelago files made.
     pub smith: Option<super::smith::Smith>,
+    pub updates: crate::updates::Checker,
 }
 
 /// Progress of the active party, kept in the state for the cards and the last session.
@@ -120,6 +126,7 @@ pub fn page_opened(app: &mut App, page: Page) {
 }
 
 pub fn started(app: &mut App) {
+    super::ext_updates::started(app);
     let notice = super::saves::reconcile_longshot_installation(app);
     if super::saves::restore_party(app) {
         if !notice.is_empty() { app.status = notice; }

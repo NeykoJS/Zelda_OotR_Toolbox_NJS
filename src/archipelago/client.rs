@@ -6,6 +6,7 @@
 //! item get the mod prepared (patching/ap_mailbox). The connection runs in one thread,
 //! the hand-over in another; `update` and `say` only queue work for them.
 use super::bridge::GAME;
+use super::deflate::Inflating;
 use crate::catalog::hashing::murmur3;
 use crate::patching::ap_mailbox::record_key;
 use serde_json::{json, Value};
@@ -22,6 +23,11 @@ const CLIENT_GOAL: i64 = 30;
 const RETRY_SECONDS: u64 = 5;
 const FATAL_REFUSALS: [&str; 5] = ["InvalidSlot", "InvalidGame", "IncompatibleVersion", "InvalidPassword", "InvalidItemsHandling"];
 const LOG_LINES: usize = 300;
+/// The one request whose answer counts the checks of every player.
+const STATUS_COMMAND: &str = "!status";
+/// Everyone sees that request in the chat: never more often, even on a line that keeps dropping.
+const STATUS_EVERY: Duration = Duration::from_secs(60);
+const SLOT_GROUP: i64 = 2;
 
 /// Configuration that no retry can fix (wrong seed, slot, password...).
 #[derive(Debug)]
@@ -230,9 +236,53 @@ struct State {
     delivery_status: String,
     waiting: usize,
     encrypted: bool,
+    /// Checks (done, total) of the players: counted once by the server, then kept up to date with
+    /// the items it announces.
+    progress: HashMap<i64, (usize, usize)>,
+    /// Last known state of the players (0 away, 5 connected, 10 ready, 20 playing, 30 finished).
+    presence: HashMap<i64, i64>,
+    status_wanted: bool,
+    status_sent: Option<Instant>,
+    /// Our own request is under way: its answer stays out of the messages.
+    status_waited: bool,
+    hint_points: i64,
+    hint_percent: i64,
+}
+
+/// Checks (done, total) on a line of the server's `!status`: « Neyko has 1 connection. (3/439) ».
+fn status_counts(line: &str) -> Option<(usize, usize)> {
+    let (done, total) = line.trim_end().strip_suffix(')')?.rsplit_once('(')?.1.split_once('/')?;
+    Some((done.parse().ok()?, total.parse().ok()?))
 }
 
 impl State {
+    fn is_group(&self, slot: i64) -> bool { self.slot_info.get(&slot).and_then(|i| i["type"].as_i64()) == Some(SLOT_GROUP) }
+    fn read_status(&mut self, text: &str) {
+        for line in text.lines() {
+            let Some(counts) = status_counts(line) else { continue };
+            // The longest name first: « Link has » must not take the line of « Link has more ».
+            let slot = self.players.iter().filter(|(_, name)| line.strip_prefix(name.as_str()).is_some_and(|r| r.starts_with(" has "))).max_by_key(|(_, name)| name.len()).map(|(s, _)| *s);
+            if let Some(slot) = slot { self.progress.insert(slot, counts); }
+        }
+    }
+    /// An item announced to everyone is one more check done by its finder.
+    fn count_check(&mut self, item: &Value) {
+        if let Some((done, total)) = item["player"].as_i64().and_then(|p| self.progress.get_mut(&p)) { *done = (*done + 1).min(*total); }
+    }
+    fn read_presence(&mut self, key: &str, value: &Value) {
+        let Some(slot) = key.strip_prefix("_read_client_status_").and_then(|k| k.rsplit_once('_')).and_then(|(_, s)| s.parse().ok()) else { return };
+        self.presence.insert(slot, value.as_i64().unwrap_or(0));
+    }
+    fn player_list(&self) -> Vec<PlayerState> {
+        let mut list: Vec<PlayerState> = self.players.iter().filter(|(slot, _)| !self.is_group(**slot)).map(|(slot, name)| PlayerState {
+            slot: *slot, name: name.clone(), game: self.slot_info.get(slot).and_then(|i| i["game"].as_str()).unwrap_or("").to_string(),
+            // Our own count includes what the server is about to learn.
+            checks: if Some(*slot) == self.slot { Some(self.reporter.counts(&self.completed)) } else { self.progress.get(slot).copied() },
+            presence: match self.presence.get(slot) { Some(30) => Presence::Finished, Some(0) => Presence::Away, Some(_) => Presence::Here, None => Presence::Unknown },
+        }).collect();
+        list.sort_by_key(|p| p.slot);
+        list
+    }
     fn log(&mut self, text: impl Into<String>) {
         self.log.push_back(text.into());
         if self.log.len() > LOG_LINES { self.log.pop_front(); }
@@ -282,6 +332,20 @@ impl State {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Presence { Unknown, Away, Here, Finished }
+
+/// A player of the team, as the page shows them.
+#[derive(Clone, PartialEq, Debug)]
+pub struct PlayerState {
+    pub slot: i64,
+    pub name: String,
+    pub game: String,
+    /// Checks (done, total); None until the server has counted them.
+    pub checks: Option<(usize, usize)>,
+    pub presence: Presence,
+}
+
 pub struct Summary {
     pub status: String,
     pub connected: bool,
@@ -294,10 +358,12 @@ pub struct Summary {
     pub goal: bool,
     pub log: Vec<String>,
     pub log_count: usize,
-    /// (slot, name, game) of every player of the team; slot is ours.
-    pub players: Vec<(i64, String, String)>,
+    /// Every player of the team; slot is ours.
+    pub players: Vec<PlayerState>,
     pub slot: Option<i64>,
     pub waiting: usize,
+    /// (points of a hint, points we have).
+    pub hint: (i64, i64),
 }
 
 type Notify = Arc<dyn Fn() + Send + Sync>;
@@ -366,6 +432,14 @@ impl ArchipelagoClient {
         if !text.trim().is_empty() { self.state.lock().unwrap().outbox.push_back(json!({"cmd": "Say", "text": text.trim()})); }
     }
 
+    /// How many copies of each of our items the server has given us (ours included).
+    pub fn owned_items(&self) -> HashMap<String, usize> {
+        let s = self.state.lock().unwrap();
+        let mut owned = HashMap::new();
+        for i in &s.received { *owned.entry(s.name("item", i["item"].as_i64().unwrap_or(0), s.slot)).or_insert(0) += 1; }
+        owned
+    }
+
     /// Reception keys of every item the server has given us so far.
     pub fn received_keys(&self) -> Vec<String> { self.state.lock().unwrap().received_keys() }
 
@@ -376,15 +450,27 @@ impl ArchipelagoClient {
         Summary { status: s.status.clone(), connected: s.connected, fatal: s.fatal, checks, total, received: s.received.len(), from_other_worlds: remote,
             delivery: if cfg!(windows) { s.delivery_status.clone() } else { "les objets ne sont pas donnés au jeu sur ce système".into() },
             goal: s.goal_sent, log: s.log.iter().cloned().collect(), log_count: s.log_count,
-            players: { let mut p: Vec<(i64, String, String)> = s.players.iter().map(|(k, n)| (*k, n.clone(), s.slot_info.get(k).and_then(|i| i["game"].as_str()).unwrap_or("").to_string())).collect(); p.sort(); p },
-            slot: s.slot, waiting: s.waiting }
+            players: s.player_list(),
+            slot: s.slot, waiting: s.waiting,
+            hint: (if s.hint_percent > 0 { (s.hint_percent * total as i64 / 100).max(1) } else { 0 }, s.hint_points) }
     }
 }
 
 impl Drop for ArchipelagoClient { fn drop(&mut self) { self.stop(); } }
 
 // ------------------------------------------------------------------ network
-type Socket = tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<TcpStream>>;
+type Socket = tungstenite::WebSocket<Inflating<Box<dyn Stream>>>;
+trait Stream: std::io::Read + std::io::Write {}
+impl<T: std::io::Read + std::io::Write> Stream for T {}
+
+fn secure(host: &str, tcp: TcpStream) -> Result<rustls::StreamOwned<rustls::ClientConnection, TcpStream>, String> {
+    let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+    #[allow(deprecated)] // The very configuration tungstenite makes for its own TLS connections.
+    let config = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
+    let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| e.to_string())?;
+    let session = rustls::ClientConnection::new(Arc::new(config), name).map_err(|e| e.to_string())?;
+    Ok(rustls::StreamOwned::new(session, tcp))
+}
 
 struct Network {
     state: Arc<Mutex<State>>,
@@ -425,7 +511,8 @@ impl Network {
 
     fn connect(url: &str) -> Result<(Socket, TcpStream), String> {
         use tungstenite::client::IntoClientRequest;
-        let request = url.into_client_request().map_err(|e| e.to_string())?;
+        let mut request = url.into_client_request().map_err(|e| e.to_string())?;
+        request.headers_mut().insert("Sec-WebSocket-Extensions", tungstenite::http::HeaderValue::from_static(super::deflate::OFFER));
         let uri = request.uri().clone();
         let host = uri.host().ok_or("adresse sans hôte")?.trim_start_matches('[').trim_end_matches(']').to_string();
         let port = uri.port_u16().unwrap_or(if uri.scheme_str() == Some("wss") { 443 } else { 80 });
@@ -437,7 +524,8 @@ impl Network {
         let mut config = tungstenite::protocol::WebSocketConfig::default();
         config.max_message_size = Some(MAX_MESSAGE);
         config.max_frame_size = Some(MAX_MESSAGE);
-        let (socket, _) = tungstenite::client_tls_with_config(request, tcp, Some(config), None).map_err(|e| format!("{e:?}|{e}"))?;
+        let stream: Box<dyn Stream> = if uri.scheme_str() == Some("wss") { Box::new(secure(&host, tcp)?) } else { Box::new(tcp) };
+        let (socket, _) = tungstenite::client::client_with_config(request, Inflating::new(stream, MAX_MESSAGE), Some(config)).map_err(|e| format!("{e:?}|{e}"))?;
         Ok((socket, handle))
     }
 
@@ -470,7 +558,7 @@ impl Network {
     fn session(&self) -> Result<(), Failure> {
         let (mut socket, handle) = self.open()?;
         handle.set_read_timeout(Some(Duration::from_millis(250))).ok();
-        { let mut s = self.state.lock().unwrap(); s.reporter.reset_connection([]); s.goal_sent = false; s.first_list = None; }
+        { let mut s = self.state.lock().unwrap(); s.reporter.reset_connection([]); s.goal_sent = false; s.first_list = None; s.status_wanted = false; s.status_waited = false; }
         let result = (|| -> Result<(), Failure> {
             while !self.stop.load(Ordering::Relaxed) {
                 self.flush(&mut socket)?;
@@ -507,6 +595,12 @@ impl Network {
                     packets.push(json!({"cmd": "LocationChecks", "locations": pending}));
                     s.reporter.sent.extend(pending);
                 }
+                if s.status_wanted && s.status_sent.map(|t| t.elapsed() >= STATUS_EVERY).unwrap_or(true) {
+                    packets.push(json!({"cmd": "Say", "text": STATUS_COMMAND}));
+                    s.status_wanted = false;
+                    s.status_waited = true;
+                    s.status_sent = Some(Instant::now());
+                }
                 if s.goal && !s.goal_sent {
                     packets.push(json!({"cmd": "StatusUpdate", "status": CLIENT_GOAL}));
                     s.goal_sent = true;
@@ -521,6 +615,7 @@ impl Network {
     fn handle(&self, socket: &mut Socket, packet: &Value) -> Result<(), Failure> {
         match packet["cmd"].as_str().unwrap_or("") {
             "RoomInfo" => {
+                self.state.lock().unwrap().hint_percent = packet["hint_cost"].as_i64().unwrap_or(0);
                 let mut games: BTreeSet<String> = packet["games"].as_array().map(|a| a.iter().filter_map(|g| g.as_str().map(String::from)).collect()).unwrap_or_default();
                 games.insert(GAME.into());
                 let password = if self.password.is_empty() { Value::Null } else { json!(self.password) };
@@ -546,6 +641,7 @@ impl Network {
                     if mine != theirs { return Err(Failure::Fatal("Ce joueur appartient à un autre multimonde ou à un autre patch : installe le mod du patch .aprmk de ce joueur.".into())); }
                 }
                 let encrypted;
+                let keys: Vec<String>;
                 {
                     let mut s = self.state.lock().unwrap();
                     s.slot = packet["slot"].as_i64();
@@ -560,8 +656,15 @@ impl Network {
                     // After a cut, what came meanwhile is told: only the first list is history.
                     if !s.joined { s.joined = true; s.first_list = Some(Instant::now()); }
                     s.connected = true;
+                    s.hint_points = packet["hint_points"].as_i64().unwrap_or(0);
                     encrypted = s.encrypted;
+                    // Alone, our own count is enough.
+                    let others: Vec<i64> = s.players.keys().copied().filter(|p| !s.is_group(*p)).collect();
+                    s.status_wanted = others.len() > 1;
+                    let team = s.team.unwrap_or(0);
+                    keys = others.iter().map(|p| format!("_read_client_status_{team}_{p}")).collect();
                 }
+                self.send(socket, vec![json!({"cmd": "SetNotify", "keys": keys}), json!({"cmd": "Get", "keys": keys})])?;
                 self.set_status(&format!("Connecté en tant que {}{}", self.slot_name, if encrypted { "" } else { " (non chiffré)" }), Some(true), None);
             }
             "ReceivedItems" => {
@@ -585,8 +688,19 @@ impl Network {
                 if resync { self.send(socket, vec![json!({"cmd": "Sync"})])?; }
                 (self.on_change)();
             }
+            "Retrieved" => {
+                let mut s = self.state.lock().unwrap();
+                for (k, v) in packet["keys"].as_object().into_iter().flatten() { s.read_presence(k, v); }
+                drop(s);
+                (self.on_change)();
+            }
+            "SetReply" => {
+                self.state.lock().unwrap().read_presence(packet["key"].as_str().unwrap_or(""), &packet["value"]);
+                (self.on_change)();
+            }
             "RoomUpdate" => {
                 let mut s = self.state.lock().unwrap();
+                if let Some(p) = packet["hint_points"].as_i64() { s.hint_points = p; }
                 if let Some(a) = packet["checked_locations"].as_array() { for v in a { if let Some(i) = v.as_i64() { s.reporter.server_checked.insert(i); } } }
                 let team = s.team;
                 if let Some(a) = packet["players"].as_array() {
@@ -621,7 +735,16 @@ impl Network {
                         _ => raw,
                     }
                 }).collect()).unwrap_or_default();
-                let text = match packet["type"].as_str() {
+                let kind = packet["type"].as_str();
+                if kind == Some("ItemSend") { s.count_check(&packet["item"]); }
+                // The counts of the players: read, and shown only when the player asked for them.
+                if text.starts_with("Player Status on team") {
+                    s.read_status(&text);
+                    let ours = std::mem::take(&mut s.status_waited);
+                    if ours { drop(s); (self.on_change)(); return Ok(()); }
+                }
+                if kind == Some("Chat") && packet["message"] == STATUS_COMMAND && (s.status_waited || packet["slot"].as_i64() != s.slot) { return Ok(()); }
+                let text = match kind {
                     Some("Hint") if !text.is_empty() => format!("[Indice] {text}"),
                     Some("ItemSend") if packet["item"]["player"].as_i64() == s.slot && s.slot.is_some() => {
                         let to = packet["receiving"].as_i64().unwrap_or(0);
@@ -669,6 +792,25 @@ mod event_tests {
         let (a, b) = (s.events[0].clone(), s.events[1].clone());
         assert_eq!((a.item.as_str(), a.player.as_str(), a.ours, a.gid.as_deref(), a.location.as_str()), ("Gold Skulltula Token", "Link", true, Some("K#1"), "KF Kokiri Sword Chest"));
         assert_eq!((b.item.as_str(), b.player.as_str(), b.ours), ("Clef", "Ami", false));
+    }
+
+    #[test]
+    fn progress_of_every_player() {
+        let mut s = state();
+        s.players.insert(4, "Link has more".into());
+        s.read_status("Player Status on team 0:\nNeyko has 1 connection. (3/439)\nLink has 0 connections and has finished. (379/379)\nAmi has 2 connections and is ready. (0/60)\nLink has more has 1 connection. (5/9)\nNobody has 1 connection. (1/1)");
+        assert_eq!([1, 2, 3, 4].map(|p| s.progress[&p]), [(3, 439), (379, 379), (0, 60), (5, 9)]);
+        // An item of the friend, then one more of a world already finished.
+        s.count_check(&json!({"item": 5, "location": 20, "player": 3}));
+        s.count_check(&json!({"item": 5, "location": 11, "player": 2}));
+        s.read_presence("_read_client_status_0_2", &json!(30));
+        s.read_presence("_read_client_status_0_3", &json!(0));
+        // An item link is not a player.
+        s.players.insert(5, "Groupe".into());
+        s.slot_info.insert(5, json!({"name": "Groupe", "game": GAME, "type": 2}));
+        let list = s.player_list();
+        assert_eq!(list.iter().map(|p| (p.slot, p.checks, p.presence)).collect::<Vec<_>>(), [(1, Some((0, 1)), Presence::Unknown), (2, Some((379, 379)), Presence::Finished),
+            (3, Some((1, 60)), Presence::Away), (4, Some((5, 9)), Presence::Unknown)]);
     }
 
     #[test]

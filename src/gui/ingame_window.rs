@@ -33,10 +33,10 @@ pub mod win {
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-    fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
+    pub fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
 
     /// Client area on screen, in pixels: (x, y, width, height).
-    fn client(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
+    pub fn client(hwnd: HWND) -> Option<(i32, i32, i32, i32)> {
         unsafe {
             let mut r: RECT = std::mem::zeroed();
             let mut o = POINT { x: 0, y: 0 };
@@ -65,19 +65,26 @@ pub mod win {
     }
 
     /// The game's largest window (or the window of that title, for trials).
-    fn find_game(title: Option<&str>) -> Option<HWND> {
+    pub fn find_game(title: Option<&str>) -> Option<HWND> {
         let mut s = Search { title: title.map(String::from), own: unsafe { GetCurrentProcessId() }, seen: Default::default(), best: None };
         unsafe { EnumWindows(Some(visit), &mut s as *mut Search as LPARAM); }
         s.best.map(|b| b.1)
     }
 
+    const CLASS: &str = "OotToolboxNotifications";
+    fn is_layer(hwnd: HWND) -> bool {
+        let mut b = [0u16; 64];
+        let n = unsafe { GetClassNameW(hwnd, b.as_mut_ptr(), 64) };
+        String::from_utf16_lossy(&b[..n.max(0) as usize]) == CLASS
+    }
+
     /// The layered window and the picture it shows.
-    struct Layer { hwnd: HWND, shown: bool }
+    pub struct Layer { hwnd: HWND, shown: bool }
 
     impl Layer {
-        fn new() -> Option<Layer> {
+        pub fn new() -> Option<Layer> {
             unsafe {
-                let class = wide("OotToolboxNotifications");
+                let class = wide(CLASS);
                 let mut c: WNDCLASSW = std::mem::zeroed();
                 c.lpfnWndProc = Some(DefWindowProcW);
                 c.lpszClassName = class.as_ptr();
@@ -90,7 +97,7 @@ pub mod win {
         }
 
         /// Give the window this picture and this place.
-        fn draw(&self, b: &Bitmap, x: i32, y: i32) -> bool {
+        pub fn draw(&self, b: &Bitmap, x: i32, y: i32) -> bool {
             unsafe {
                 let screen = GetDC(std::ptr::null_mut());
                 let dc = CreateCompatibleDC(screen);
@@ -115,13 +122,33 @@ pub mod win {
             }
         }
 
-        fn hide(&mut self) { if self.shown { unsafe { ShowWindow(self.hwnd, SW_HIDE); } self.shown = false; } }
+        pub fn hide(&mut self) { if self.shown { unsafe { ShowWindow(self.hwnd, SW_HIDE); } self.shown = false; } }
+
+        /// « Show the desktop » reduces this window like the others: bring it back. True: draw it again.
+        pub fn restored(&mut self) -> bool {
+            unsafe {
+                if IsIconic(self.hwnd) == 0 { return false; }
+                ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
+                self.shown = true;
+            }
+            true
+        }
 
         /// Shown just above the game: over it, but under whatever the player puts in front of it.
-        fn above(&mut self, game: HWND) {
+        pub fn above(&mut self, game: HWND) {
             unsafe {
                 let before = GetWindow(game, GW_HWNDPREV);
-                if self.shown && before == self.hwnd { return; }
+                // The notifications and the minimap's checks share that place, in any order.
+                let mut w = before;
+                for _ in 0..3 {
+                    // Already there. Hidden, it only has to come back: it cannot be placed above itself.
+                    if w == self.hwnd {
+                        if !self.shown { ShowWindow(self.hwnd, SW_SHOWNOACTIVATE); self.shown = true; }
+                        return;
+                    }
+                    if w.is_null() || !is_layer(w) { break; }
+                    w = GetWindow(w, GW_HWNDPREV);
+                }
                 let top = GetWindowLongPtrW(game, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0;
                 let after = if top { HWND_TOPMOST } else if before.is_null() { HWND_TOP } else { before };
                 SetWindowPos(self.hwnd, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
@@ -163,6 +190,7 @@ pub mod win {
             let Some((ppp, x, y, max_h)) = layout(w, h) else { layer.hide(); drawn = None; std::thread::sleep(Duration::from_millis(60)); continue };
             clock += dt.min(0.25);
             let here = (gx, gy, w, h);
+            if layer.restored() { drawn = None; }
             let Some(f) = stack.frame(&mut painter, clock, ppp, max_h) else { layer.hide(); drawn = None; continue };
             // Nothing moved since the last picture: leave the window alone.
             if (f.moving || drawn != Some(here)) && layer.draw(&f.picture, gx + x, gy + y) { drawn = if f.moving { None } else { Some(here) }; }

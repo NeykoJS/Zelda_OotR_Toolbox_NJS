@@ -14,6 +14,18 @@ pub fn run(args: &[String]) -> i32 {
         Some("ainbjson") => { let raw = std::fs::read(&args[1]).map_err(anyhow::Error::from); raw.and_then(|r| crate::ainb::load_dict(&r)).map(|d| println!("{}", crate::ainb::dumps(&d))) }
         Some("scan") => scan_dump(args),
         Some("trackdump") => track_dump(args),
+        // <seed folder or catalogue>: what decides every check of the tracker.
+        Some("trackneeds") => (|| -> anyhow::Result<()> {
+            let src = Path::new(&args[1]);
+            let vanilla = if src.is_file() { Some(crate::pyjson::read(src)?) } else { None };
+            let mut s = crate::tracker::auto_tracker::TrackerSession::new(src, "needs", "", None, Some(&std::env::temp_dir().join("trackdump-manual")), vanilla.as_ref())?;
+            let rows: std::collections::HashMap<String, serde_json::Value> = s.checks.iter().map(|c| (c["id"].as_str().unwrap_or("").to_string(), c.clone())).collect();
+            let kinds = s.metadata.as_ref().map(|m| m["checks"].clone()).unwrap_or_default();
+            for (id, members, needs) in s.debug_needs() {
+                println!("{id}\t{}\t{}\t{}\t{}\t{}", rows[&id]["name"].as_str().unwrap_or(""), rows[&id]["randomized"] == true, kinds[&id]["logic"].as_str().unwrap_or("-"), members.join(" + "), needs.join(", "));
+            }
+            Ok(())
+        })(),
         Some("plan") => plan_dump(args),
         Some("zcheck") => zcheck(args),
         Some("patches") => patch_dump(args),
@@ -24,6 +36,7 @@ pub fn run(args: &[String]) -> i32 {
         Some("comfort") => comfort(args),
         Some("apmock") => ap_mock(),
         Some("overlay") => crate::gui::ingame_window::dev(args),
+        Some("minimap") => crate::gui::minimap::dev(args),
         Some("sim") => crate::dev_sim::run(args),
         Some("qol") => crate::randomizer::qol_install::install_qol(std::path::Path::new(&args[1]), std::path::Path::new(&args[2]), args[3] == "1", args[4] == "1", args[5] == "1", &|m| eprintln!("{m}")).map(|(d, w)| println!("{} {:?}", d.display(), w)),
         Some("unlocks") => (|| -> anyhow::Result<()> {
@@ -581,6 +594,11 @@ fn track_dump(args: &[String]) -> anyhow::Result<()> {
         let state = if st.completed { "done".to_string() } else { st.access.clone() };
         let kind = s.metadata.as_ref().and_then(|m| m["checks"].get(id)).and_then(|r| r.get("logic")).and_then(|v| v.as_str()).unwrap_or("-").to_string();
         *tally.entry(format!("{state}/{kind}")).or_insert(0) += 1;
+        // « all »: every check, what decides it and what opens it.
+        if want == Some("all") {
+            let need = if state == "blocked" { s.requirements(id).map(|r| r.iter().map(|(i, n)| if *n > 1 { format!("{i} x{n}") } else { i.clone() }).collect::<Vec<_>>().join(", ")).unwrap_or("?".into()) } else { String::new() };
+            println!("{state}\t{}\t{}\t{}\t{need}", c["name"].as_str().unwrap_or(""), c["randomized"] == true, id);
+        }
         if want.map(|w| w == state).unwrap_or(false) {
             println!("{state:9} {kind:7} {} | {}", c["zone"].as_str().unwrap_or(""), c["name"].as_str().unwrap_or(""));
         }

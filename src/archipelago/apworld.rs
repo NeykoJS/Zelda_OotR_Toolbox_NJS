@@ -15,9 +15,11 @@ use std::path::{Path, PathBuf};
 
 pub const PACKAGE: &str = "oot_remake";
 static VENDOR: &[u8] = include_bytes!("../../assets/apworld_vendor.zip");
+/// The world itself, kept as text: it takes the place of the `__init__.py` of the vendored zip.
+static WORLD_INIT: &str = include_str!("../../assets/apworld_init.py");
 
 fn manifest() -> Value {
-    json!({"game": "OoT Remake", "world_version": "0.1.0", "minimum_ap_version": "0.6.2",
+    json!({"game": "OoT Remake", "world_version": "0.2.0", "minimum_ap_version": "0.6.2",
         "authors": ["OoT Randomizer"], "version": 7, "compatible_version": 7})
 }
 
@@ -85,7 +87,8 @@ pub fn build_catalog(data: &'static World, groups: &Groups, enemies: &[Value], e
     let groups_v: Map<String, Value> = groups.iter().map(|(k, v)| (k.clone(), Value::Array(v.clone()))).collect();
     let extra_v: Map<String, Value> = extra.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     Ok(json!({"version": CATALOG_VERSION, "game_build": game_build, "world": data.fingerprint(),
-        "scan": scan_fingerprint(groups, enemies, extra), "locations": locations, "items": items.into_iter().collect::<Vec<_>>(),
+        "scan": scan_fingerprint(groups, enemies, extra), "careful": crate::randomizer::full_randomizer::CAREFUL.keys().filter(|g| names.contains_key(*g)).collect::<Vec<_>>(),
+        "locations": locations, "items": items.into_iter().collect::<Vec<_>>(),
         "groups": groups_v, "enemies": enemies, "extra": extra_v}))
 }
 
@@ -100,8 +103,11 @@ pub fn write_apworld(catalog: &Value, output: &Path) -> Result<PathBuf> {
         for index in 0..vendor.len() {
             let entry = vendor.by_index_raw(index)?;
             let first = entry.name() == format!("{PACKAGE}/__init__.py");
-            zip.raw_copy_file(entry)?;
-            if first {
+            if !first { zip.raw_copy_file(entry)?; continue; }
+            drop(entry);
+            zip.start_file(format!("{PACKAGE}/__init__.py"), opts)?;
+            zip.write_all(WORLD_INIT.as_bytes())?;
+            {
                 zip.start_file(format!("{PACKAGE}/archipelago.json"), opts)?;
                 zip.write_all(crate::pyjson::dumps(&manifest(), crate::pyjson::Opts { indent: Some(1), ..Default::default() }).as_bytes())?;
                 zip.start_file(format!("{PACKAGE}/catalog.json"), opts)?;
@@ -137,4 +143,27 @@ pub fn try_options(options: &Map<String, Value>, open_forest: bool, groups: &Gro
     let world = &crate::logic::world::WORLD;
     prepare(world, options, groups, enemies, "archipelago", open_forest, None, Some(extra)).map_err(explain)?;
     Ok(plan_within(20, world, options, groups, enemies, "archipelago", open_forest, Some(extra), &|_| {}).err().map(|e| explain(e).to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The world comes from assets/apworld_init.py and the rest from the vendored zip: a fix made in the
+    /// `__init__.py` of that zip would be lost without a word.
+    #[test]
+    fn written_world_holds_the_careful_places() {
+        let path = std::env::temp_dir().join(format!("apworld-{}.apworld", uuid::Uuid::new_v4().simple()));
+        write_apworld(&json!({"careful": ["a"]}), &path).unwrap();
+        let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+        let mut read = |name: &str| {
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut zip.by_name(name).unwrap(), &mut text).unwrap();
+            text
+        };
+        assert!(read("oot_remake/vendor/oot_rando/archipelago/bridge.py").contains("careful"));
+        assert!(read("oot_remake/catalog.json").contains("careful"));
+        assert!(read("oot_remake/__init__.py").contains("archipelago.json"));
+        std::fs::remove_file(&path).unwrap();
+    }
 }

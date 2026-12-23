@@ -128,6 +128,33 @@ fn plain_name(name: &str) -> String {
     format!("{long} {}", rest.strip_prefix("Temple ").unwrap_or(rest)).chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_lowercase()
 }
 
+/// The shops by the English name of their shelves: logic region, and Link's age when both enter.
+const SHOPS: [(&str, &str, &str); 8] = [
+    ("KF Shop Item", "KF Kokiri Shop", ""), ("Market Bazaar Item", "Market Bazaar", ""), ("Market Potion Shop Item", "Market Potion Shop", ""),
+    ("Market Bombchu Shop Item", "Market Bombchu Shop", ""), ("KaK Bazaar Item", "Kak Bazaar", ""), ("Kak Potion Shop Item", "Kak Potion Shop Front", "Adult|"),
+    ("Goron City Shop Item", "GC Shop", ""), ("ZD Shop Item", "ZD Shop", ""),
+];
+/// What a shop shelf asks for. The game does not say which N64 shelf each one is, so the generator
+/// takes the needs of all the shelves of the map together (safe to place items). The tracker knows
+/// better: a shuffled shelf is an article of its own at 10 rupees, whatever it sold before, and
+/// any other still asks for what its own article does (a bottle, a wallet…).
+fn shelf_members(gid: &str, name: &str, row: Option<&Value>, shuffled: bool) -> Option<Vec<String>> {
+    let sold = gid.split_once("#shop#")?.1.split('#').next()?;
+    let (_, region, age) = SHOPS.iter().find(|x| name.strip_prefix(x.0).is_some_and(|r| r.starts_with(' ')))?;
+    let mut out = vec![format!("{age}Region|{region}")];
+    if !shuffled {
+        let actor = row.and_then(|r| r.get("actor")).map(s).filter(|a| a.starts_with("Shop_")).unwrap_or(sold);
+        if let Some(rule) = crate::logic::rules::shop_rule(crate::game::extra_sources::shop_item(actor)) {
+            for part in rule.split(" and ") {
+                out.push(match part { "Progressive_Wallet" => "Souls|Shelf Adult Wallet", "(Progressive_Wallet, 2)" => "Souls|Shelf Giant Wallet",
+                    "is_adult" => { out[0] = format!("Adult|Region|{region}"); continue }
+                    "has_bottle" => "Souls|Shelf Bottle", _ => "Souls|Shelf Bombchus" }.to_string());
+            }
+        }
+    }
+    Some(out)
+}
+
 /// The checks with a rule of their own (tracker_logic.json, else the logic place of the same
 /// name) instead of their whole area's, added to the logic as « Tracker|<id> ».
 fn own_nodes(checks: &[Value], rows: Option<&Value>, logic: &mut Logic) -> HashMap<String, String> {
@@ -156,13 +183,19 @@ fn own_nodes(checks: &[Value], rows: Option<&Value>, logic: &mut Logic) -> HashM
         let kind = row.and_then(|r| r.get("logic")).and_then(|v| v.as_str()).unwrap_or("junk");
         let label = name.trim_end_matches(" (child)").trim_end_matches(" (adult)");
         let mut members: Vec<String> = TRACKER["nodes"].get(gid).and_then(|v| v.as_array()).map(|a| a.iter().map(|x| s(x).to_string()).collect()).unwrap_or_default();
+        if let Some(m) = shelf_members(gid, name, row, c["randomized"].as_bool() == Some(true)) { members = m; }
+        // A place the generator ties to others of its map although the logic has one of that very name.
+        let tied = || row.and_then(|r| r.get("location")).and_then(|v| v.as_str()).and_then(|l| logic.virtual_.get(l))
+            .filter(|m| m.iter().filter(|x| !x.starts_with("Souls|")).count() > 1)
+            .and_then(|m| m.iter().find(|x| plain_name(split_age_member(x).1) == plain_name(name))).cloned();
+        if let Some(l) = if members.is_empty() && !gid.starts_with("npc#") && !gid.starts_with("quest#") { tied() } else { None } { members.push(l); }
         if members.is_empty() && kind != "exact" {
             if let Some(l) = by_name.get(&plain_name(name)) { members.push(l.to_string()); }
             else if let Some((_, m, _)) = LABELS.iter().find(|(re, _, guard)| !guard && kind != "group" && re.is_match(label)) { members = m.clone(); }
             else if gid.contains('#') && places.contains(gid.split_once('#').unwrap().1) { members.push(gid.split_once('#').unwrap().1.to_string()); }
         }
         if members.is_empty() { continue; }
-        if members.iter().any(|m| !m.contains('|') && !places.contains(m)) { continue; }
+        if members.iter().any(|m| (!m.contains('|') || m.starts_with("Adult|") || m.starts_with("Child|")) && !m.contains("Region|") && !places.contains(split_age_member(m).1)) { continue; }
         for (re, m, _) in LABELS.iter().filter(|l| l.2) { if re.is_match(label) { members.extend(m.clone()); } }
         // The souls the seed asks for that check still count.
         if let Some(old) = row.and_then(|r| r.get("location")).and_then(|v| v.as_str()).and_then(|l| logic.virtual_.get(l)) {
@@ -172,6 +205,11 @@ fn own_nodes(checks: &[Value], rows: Option<&Value>, logic: &mut Logic) -> HashM
         logic.virtual_.insert(node.clone(), members);
         out.insert(gid.to_string(), node);
     }
+    // Items only a check asks for (« Soul (Dodongo) »), and no way in: a missing one is told too.
+    let asked: Vec<String> = logic.virtual_.values().flatten().filter_map(|m| m.strip_prefix("Souls|")).flat_map(|m| m.split('|'))
+        .filter(|i| i.starts_with("Soul (") || WORLD.item_table.get(*i).and_then(|e| e.get("type")).and_then(|v| v.as_str()).is_some_and(|t| !matches!(t, "Event" | "Shop" | "Drop")))
+        .map(String::from).collect();
+    logic.referenced.extend(asked);
     out
 }
 
@@ -246,6 +284,8 @@ pub struct TrackerSession {
     /// (item, checks it would open) for the missing items, best first; cached by inventory.
     unlocks: Vec<(String, Vec<String>)>,
     unlock_cache: Option<(String, Vec<(String, Vec<String>)>)>,
+    /// Places and items of the last availability, for `requirements`.
+    inputs: Option<(HashMap<String, Option<String>>, HashMap<String, i64>)>,
     observed: bool,
     goal: bool,
     link: &'static str,
@@ -291,7 +331,7 @@ impl TrackerSession {
             manifest, seed_id, slot: slot.into(), checks, save_path: save_path.into(), manual, metadata, known64,
             automatic: HashSet::new(), access: HashMap::new(), soul_reasons: HashMap::new(),
             inventory: (HashMap::new(), HashSet::new()), keys, fingerprint: None, logic: None, logic_error: String::new(),
-            renewables: HashMap::new(), nodes: HashMap::new(), soul_cache: None, unlocks: vec![], unlock_cache: None, observed: false, goal: false, link: "none", source_path: String::new(),
+            renewables: HashMap::new(), nodes: HashMap::new(), soul_cache: None, unlocks: vec![], unlock_cache: None, inputs: None, observed: false, goal: false, link: "none", source_path: String::new(),
             good_summary: None,
             summary: Summary { status: "Choose a save to enable automatic tracking.".into(), unknown: n, ..Default::default() },
             loader: Box::new(|p: &Path| load_snapshot(p).map_err(|e| e.to_string())),
@@ -540,6 +580,7 @@ impl TrackerSession {
         self.zone_access(&mut result, metadata, &nodes);
         self.soul_reasons = self.missing_souls(&placements, &counts, &known, metadata, &result);
         self.unlocks = self.find_unlocks(&placements, &counts, &known, &available, metadata, &result);
+        self.inputs = Some((placements, counts));
         result
     }
 
@@ -562,7 +603,7 @@ impl TrackerSession {
         let mut out: Vec<(String, Vec<String>)> = vec![];
         if !by_location.is_empty() {
             let skip = ["Gold Skulltula Token", "Piece of Heart", "Heart Container", "Piece of Heart (Treasure Chest Game)"];
-            let candidates: Vec<&String> = logic.referenced.iter().filter(|i| WORLD.is_progression(i) && !skip.contains(&i.as_str())
+            let candidates: Vec<&String> = logic.referenced.iter().filter(|i| (i.starts_with("Soul (") || WORLD.is_progression(i)) && !skip.contains(&i.as_str())
                 && WORLD.item_table.get(*i).and_then(|e| e.get("type")).and_then(|v| v.as_str()) != Some("Event")
                 && counts.get(*i).copied().unwrap_or(0) == 0 && (known.is_empty() || known.contains(*i) || i.starts_with("Small Key") || i.starts_with("Boss Key"))).collect();
             for item in candidates {
@@ -583,6 +624,52 @@ impl TrackerSession {
         out
     }
 
+    /// One way to open a check: the items still missing, as few as possible, with how many of each.
+    /// None when the logic does not know the place, or cannot open it with items alone.
+    pub fn requirements(&self, gid: &str) -> Option<Vec<(String, i64)>> {
+        let (placements, counts) = self.inputs.as_ref()?;
+        let logic = self.logic.as_ref()?;
+        let name = self.checks.iter().find(|c| s(&c["id"]) == gid).map(|c| s(&c["name"])).unwrap_or("");
+        let place = self.node(gid, self.meta_check(gid)).filter(|l| placements.contains_key(l))
+            .or_else(|| full_names(name).into_iter().find(|n| placements.contains_key(n)))?;
+        let kind = |i: &str| WORLD.item_table.get(i).and_then(|e| e.get("type")).and_then(|v| v.as_str()).unwrap_or("");
+        let most = |i: &str| match i { "Gold Skulltula Token" => 100, "Piece of Heart" => 80, _ if i.starts_with("Small Key (") => 10, _ => 4 };
+        // Tried out first to last: what is long to collect goes first, so that a shorter way is kept.
+        let rank = |i: &str| match i { "Gold Skulltula Token" | "Piece of Heart" | "Heart Container" => 0, _ if i.contains("Medallion") || i.starts_with("Soul (") => 1, _ if i.contains("Key") => 2,
+            "Kokiri Sword" | "Deku Shield" | "Slingshot" | "Progressive Slingshot" | "Ocarina" | "Progressive Ocarina" => 4, _ => 3 };
+        let mut need: Vec<(String, i64)> = logic.referenced.iter().filter(|i| i.starts_with("Soul (") || WORLD.is_progression(i) && !matches!(kind(i), "Event" | "Shop" | "Drop" | ""))
+            .map(|i| (i.clone(), most(i))).collect();
+        need.sort_by(|a, b| rank(&a.0).cmp(&rank(&b.0)).then(a.0.cmp(&b.0)));
+        let opens = |extra: &[(String, i64)]| -> bool {
+            let mut with = counts.clone();
+            for (i, n) in extra { *with.entry(i.clone()).or_insert(0) += n; }
+            logic.sweep(placements, Some(logic.new_state(with)), false).1.contains(&place)
+        };
+        if !opens(&need) { return None; }
+        let mut size = need.len().div_ceil(2).max(1);
+        loop {
+            let mut at = 0;
+            while at < need.len() {
+                let mut less = need.clone();
+                less.drain(at..(at + size).min(need.len()));
+                if opens(&less) { need = less; } else { at += size; }
+            }
+            if size == 1 { break; }
+            size = size.div_ceil(2);
+        }
+        for k in 0..need.len() {
+            let (mut low, mut high) = (1, need[k].1);
+            while low < high {
+                let mid = (low + high) / 2;
+                need[k].1 = mid;
+                if opens(&need) { high = mid; } else { low = mid + 1; }
+            }
+            need[k].1 = low;
+        }
+        need.reverse();
+        Some(need)
+    }
+
     /// Regions the logic reaches with the observed inventory, per age (developer check).
     pub fn debug_regions(&mut self) -> Vec<(String, Vec<String>)> {
         if !self.ensure_logic() { return vec![]; }
@@ -595,6 +682,45 @@ impl TrackerSession {
         ev.sort();
         let unk: Vec<String> = logic.referenced.iter().filter(|i| !self.inventory.1.contains(*i)).cloned().collect();
         vec![("unknown-items".into(), unk), ("child".into(), state.reached[0].iter().cloned().collect()), ("adult".into(), state.reached[1].iter().cloned().collect()), ("counts".into(), ev)]
+    }
+
+    /// The whole game played with the tracker's (newest) rules, every item where the seed put it
+    /// (developer check): what Link ends up with, and the seed's places that stay closed.
+    pub fn debug_play(&mut self, seed: &Logic, fixed: &HashMap<String, Option<String>>, placed: &HashMap<String, String>, start: HashMap<String, i64>) -> (HashMap<String, i64>, Vec<String>) {
+        if !self.ensure_logic() { return Default::default(); }
+        self.logic.as_mut().unwrap().bundles = seed.bundles.clone(); // key rings
+        let logic = self.logic.as_ref().unwrap();
+        let mut placements: HashMap<String, Option<String>> = logic.location_names().into_iter().map(|l| (l, None)).collect();
+        for (k, v) in &self.renewables { placements.insert(k.clone(), v.clone()); }
+        for (k, v) in fixed.iter().filter(|(_, v)| v.is_some()) { placements.insert(k.clone(), v.clone()); }
+        let nodes: Vec<(&String, String)> = placed.keys().filter_map(|g| Some((g, self.node(g, self.meta_check(g))?))).collect();
+        for (g, n) in &nodes { placements.insert(n.clone(), Some(placed[*g].clone())); }
+        let (state, found, _) = logic.sweep(&placements, Some(logic.new_state(start)), false);
+        (state.counts.clone(), nodes.into_iter().filter(|(_, n)| !found.contains(n)).map(|(g, _)| g.clone()).collect())
+    }
+
+    /// For every check, what decides it (developer check): its logic places, then the items without
+    /// which it stays closed although Link has everything else; « ! » when even everything is not enough.
+    pub fn debug_needs(&mut self) -> Vec<(String, Vec<String>, Vec<String>)> {
+        if !self.ensure_logic() { return vec![]; }
+        let logic = self.logic.as_ref().unwrap();
+        let mut placements: HashMap<String, Option<String>> = logic.location_names().into_iter().map(|l| (l, None)).collect();
+        for name in logic.virtual_.keys() { placements.insert(name.clone(), None); }
+        for (k, v) in &self.renewables { placements.insert(k.clone(), v.clone()); }
+        let earned = earned_items(&self.renewables);
+        let real: Vec<&String> = logic.referenced.iter().filter(|i| !earned.contains(*i)).collect();
+        let open = |without: Option<&String>| logic.sweep(&placements, Some(logic.new_state(real.iter().filter(|i| Some(**i) != without).map(|i| ((*i).clone(), 99)).collect())), false).1;
+        let all = open(None);
+        let less: Vec<(&String, HashSet<String>)> = real.iter().map(|i| (*i, open(Some(i)))).collect();
+        self.checks.iter().map(|c| {
+            let gid = s(&c["id"]);
+            let row = self.meta_check(gid);
+            let node = self.node(gid, row).filter(|l| placements.contains_key(l)).or_else(|| full_names(s(&c["name"])).into_iter().find(|n| placements.contains_key(n)));
+            let Some(node) = node else { return (gid.to_string(), vec![], vec!["?".into()]) };
+            let members = logic.virtual_.get(&node).cloned().unwrap_or_else(|| vec![node.clone()]);
+            let needs = if !all.contains(&node) { vec!["!".into()] } else { less.iter().filter(|(_, o)| !o.contains(&node)).map(|(i, _)| i.to_string()).collect() };
+            (gid.to_string(), members, needs)
+        }).collect()
     }
 
     /// A Gold Skulltula that only shows at night (its rule asks for at_night).
@@ -953,6 +1079,50 @@ mod tests {
     }
 
     #[test]
+    fn shop_shelves_stand_alone() {
+        // A shuffled shelf only asks to stand in its shop, whatever it sold before.
+        let bugs = "Market#shop#Shop_Bottle_Bug#6";
+        assert_eq!(shelf_members(bugs, "Market Potion Shop Item 2 (child)", None, true).unwrap(), ["Region|Market Potion Shop"]);
+        assert_eq!(shelf_members(bugs, "Kak Potion Shop Item 2 (adult)", None, true).unwrap(), ["Adult|Region|Kak Potion Shop Front"]);
+        // Left alone, it still asks for what its own article does, and no other.
+        assert_eq!(shelf_members("ZoraDomain#shop#Shop_Armor_Zora#3", "ZD Shop Item 8", None, false).unwrap(), ["Adult|Region|ZD Shop", "Souls|Shelf Giant Wallet"]);
+        assert_eq!(shelf_members("KokiriForest#shop#Shop_DekuStick#7", "KF Shop Item 5", None, false).unwrap(), ["Region|KF Kokiri Shop"]);
+        assert!(shelf_members("KokiriForest#17067594426901953848", "KF Shop Item 5", None, true).is_none());
+        // Every place named by the shelves and by the checks' own rules exists.
+        let logic = Logic::new(&TRACKER_WORLD, None, HashMap::new(), HashMap::new()).unwrap();
+        for (_, region, _) in SHOPS { assert!(logic.regions.contains_key(region), "{region}"); }
+        let places = logic.location_names();
+        for (gid, members) in TRACKER["nodes"].as_object().unwrap() {
+            for m in members.as_array().unwrap() {
+                let (_, m) = split_age_member(s(m));
+                match m.strip_prefix("Region|") {
+                    Some(r) => assert!(logic.regions.contains_key(r), "{gid}: {r}"),
+                    None if m.starts_with("Souls|") => {}
+                    None => assert!(places.contains(m), "{gid}: {m}"),
+                }
+            }
+        }
+    }
+    #[test]
+    fn grottos_follow_the_game_maps() {
+        // Read in the game's maps: these grottos lie under a rock to blow up, not under a storm, and not in the open.
+        let checks = json!([{"id": "KakarikoVillage#beehives#14822820938445509245", "name": "KaK Skullhouse Grotto Hive 1 (child)", "randomized": true},
+            {"id": "SacredForestMeadow#1764383515296652106", "name": "SFM Bomb Grotto Chest", "randomized": true},
+            {"id": "GerudoFortress#16619432200060282313", "name": "Fortress Grotto Chest (adult)", "randomized": true}]);
+        let mut logic = Logic::new(&TRACKER_WORLD, None, HashMap::new(), HashMap::new()).unwrap();
+        let nodes = own_nodes(checks.as_array().unwrap(), None, &mut logic);
+        assert_eq!(nodes.len(), 3);
+        let placements: HashMap<String, Option<String>> = logic.location_names().into_iter().chain(logic.virtual_.keys().cloned()).map(|l| (l, None)).collect();
+        let opens = |items: &[&str], gid: &str| logic.sweep(&placements, Some(logic.new_state(items.iter().map(|i| (i.to_string(), 1)).collect())), false).1.contains(&nodes[gid]);
+        let (hive, chest) = ("KakarikoVillage#beehives#14822820938445509245", "SacredForestMeadow#1764383515296652106");
+        let base = ["Ocarina", "Boomerang", "Song of Storms", "Kokiri Sword"];
+        assert!(!opens(&base, hive) && !opens(&base, chest));
+        let bombs = ["Ocarina", "Boomerang", "Song of Storms", "Kokiri Sword", "Bomb Bag"];
+        assert!(opens(&bombs, hive) && !opens(&bombs, chest));
+        assert!(opens(&["Ocarina", "Bomb Bag", "Song of Time", "Kokiri Sword"], chest));
+    }
+
+    #[test]
     fn goal_and_chest_flags() {
         let t = tempdir::TempDir::new("trk").unwrap();
         let mut s = make_session(t.path());
@@ -969,6 +1139,47 @@ mod tests {
         let flag = murmur3("IsTreasureBoxOpen.16757992849254467386");
         assert_eq!(chest_flag(16757992849254467386), flag);
     }
+
+    #[test]
+    fn rupees_come_from_the_save() {
+        assert_eq!(murmur3("PlayerStatus.CurrentRupee"), CURRENT_RUPEE);
+        let mut sn = snap(&[], true, "r");
+        sn.ints.insert(CURRENT_RUPEE, 200);
+        assert_eq!(save_card(&sn, &json!({}), &HashMap::new()).rupees, Some(200));
+        sn.ints_unknown = true;
+        assert_eq!(save_card(&sn, &json!({}), &HashMap::new()).rupees, None);
+    }
+
+    /// The standard game from its start: what is asked is enough, and nothing in it is useless.
+    #[test]
+    fn requirements_are_enough_and_needed() {
+        let cat: Value = serde_json::from_str(crate::gui::tracker::BUNDLED_CATALOGUE).unwrap();
+        let dir = std::env::temp_dir().join(format!("oot-need-{}", std::process::id()));
+        let mut s = TrackerSession::new(&std::env::temp_dir(), "need", "x", None, Some(&dir), Some(&cat)).unwrap();
+        s.loader = Box::new(|_| { let mut sn = empty_snapshot(); sn.sha256 = "n".into(); Ok(sn) });
+        s.refresh();
+        let id = |name: &str| s.checks.iter().find(|c| c["name"] == name).and_then(|c| c["id"].as_str()).unwrap().to_string();
+        for name in ["Kak 10 Gold Skulltula Reward", "ZR Frogs Ocarina Game", "KF Storms Grotto Chest"] {
+            let gid = id(name);
+            assert_ne!(s.check_state(&gid).access, "available", "{name}");
+            let need = s.requirements(&gid).unwrap_or_else(|| panic!("{name}: no way found"));
+            println!("{name}: {need:?}");
+            assert!(!need.is_empty() && need.len() < 12, "{name}: {need:?}");
+            let (placements, counts) = s.inputs.clone().unwrap();
+            let node = s.node(&gid, s.meta_check(&gid)).unwrap();
+            let logic = s.logic.as_ref().unwrap();
+            let opens = |list: &[(String, i64)]| {
+                let mut with = counts.clone();
+                for (i, n) in list { *with.entry(i.clone()).or_insert(0) += n; }
+                logic.sweep(&placements, Some(logic.new_state(with)), false).1.contains(&node)
+            };
+            assert!(opens(&need), "{name}: {need:?}");
+            for k in 0..need.len() { let mut less = need.clone(); less.remove(k); assert!(!opens(&less), "{name}: {} is useless", need[k].0); }
+        }
+        let need = s.requirements(&id("Kak 10 Gold Skulltula Reward")).unwrap();
+        assert!(need.contains(&("Gold Skulltula Token".to_string(), 10)), "{need:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 /// What the game's file-select screen shows of a save (party_save_card.summarize_party_save).
@@ -977,8 +1188,13 @@ pub struct SaveCard {
     pub counts: HashMap<String, i64>,
     pub hearts: i64,
     pub skulltulas: i64,
+    /// Rupees at the latest save; None while no save was read.
+    pub rupees: Option<i64>,
     pub slot: String,
 }
+
+/// Rupees in the wallet, in the save's Int table: murmur3('PlayerStatus.CurrentRupee').
+pub const CURRENT_RUPEE: u32 = 0xA779_21D7;
 
 fn save_card(snapshot: &Snapshot, metadata: &Value, found: &HashMap<String, i64>) -> SaveCard {
     let (mut counts, _) = TrackerSession::observed_inventory(snapshot, metadata);
@@ -1016,5 +1232,6 @@ fn save_card(snapshot: &Snapshot, metadata: &Value, found: &HashMap<String, i64>
     let hearts = 3 + counts.get("Heart Container").copied().unwrap_or(0) + counts.get("Piece of Heart").copied().unwrap_or(0) / 4;
     let skulltulas = counts.get("Gold Skulltula Token").copied().unwrap_or(0);
     let slot = snapshot.path.as_ref().and_then(|p| p.parent()).and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    SaveCard { counts, hearts: hearts.min(20), skulltulas, slot }
+    let rupees = if snapshot.ints_unknown { None } else { snapshot.ints.get(&CURRENT_RUPEE).copied() };
+    SaveCard { counts, hearts: hearts.min(20), skulltulas, rupees, slot }
 }

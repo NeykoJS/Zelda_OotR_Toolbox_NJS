@@ -81,12 +81,28 @@ impl Opt {
         }
     }
     pub fn is_allowed(&self, v: &Value) -> bool { self.allowed().iter().any(|a| py_eq(a, v)) }
-    pub fn is_experimental(&self, v: &Value) -> bool { self.experimental.iter().any(|a| py_eq(a, v)) }
+    /// Marked « non testé en jeu »: unconfirmed for OotrR, and not in [`SEEN_IN_GAME`] either.
+    pub fn is_experimental(&self, v: &Value) -> bool {
+        self.experimental.iter().any(|a| py_eq(a, v)) && !SEEN_IN_GAME.iter().any(|(name, value, _)| *name == self.name && py_repr_plain(v) == *value)
+    }
     pub fn value_label(&self, v: &Value) -> String {
         self.values.as_ref().and_then(|vals| vals.iter().find(|x| py_eq(&x.0, v)).and_then(|x| x.1.clone()))
             .unwrap_or_else(|| py_repr_plain(v))
     }
 }
+
+/// Values really seen working in the game, with what was seen: (option, value, proof). A simulation
+/// is not enough. Add a line here after a try in the game; data/rando_options.json stays OotrR's own.
+pub const SEEN_IN_GAME: [(&str, &str, &str); 8] = [
+    ("shuffle_chests", "True", "22 Dec 2026, Archipelago+ save: Kokiri Sword chest and the four chests of Mido's house"),
+    ("tokensanity", "all", "22 Dec 2026, Archipelago+ save: skulltula of the Market guard house"),
+    ("tokensanity", "overworld", "same skulltula"),
+    ("shuffle_crates", "all", "22 Dec 2026, Archipelago+ save: child's crate of the Market guard house"),
+    ("shuffle_quest_rewards", "True", "22 Dec 2026, Archipelago+ save: Saria's gift at the forest exit"),
+    ("shuffle_song_items", "everywhere", "22 Dec 2026, Archipelago+ save: a song given by a check that is not a song"),
+    ("shuffle_pots", "all", "23 Dec 2026, trial seed in the game: two pots near the Twins' house drop their rupees, both told as done"),
+    ("shuffle_rocks", "True", "23 Dec 2026, trial seed in the game: rocks behind Saria's house and in Mido's circle, told as done"),
+];
 
 pub fn py_repr_plain(v: &Value) -> String {
     match v { Value::String(s) => s.clone(), Value::Bool(b) => if *b { "True".into() } else { "False".into() }, o => o.to_string() }
@@ -338,4 +354,18 @@ pub fn ap_settings(options: &Map<String, Value>, open_forest: bool) -> Map<Strin
     v.insert("open_forest".into(), Value::from(if open_forest { "closed_deku" } else { "closed" }));
     v.insert("keysanity".into(), Value::Bool(options.get("shuffle_smallkeys").and_then(|x| x.as_str()).unwrap_or("vanilla") != "vanilla"));
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn seen_values_exist_and_lose_their_tag() {
+        for (name, value, _) in SEEN_IN_GAME {
+            let o = by_name(name).unwrap_or_else(|| panic!("{name}"));
+            let v = o.allowed().into_iter().find(|v| py_repr_plain(v) == value).unwrap_or_else(|| panic!("{name} = {value}"));
+            assert!(!o.is_experimental(&v));
+        }
+        assert!(by_name("tokensanity").unwrap().is_experimental(&Value::from("dungeons")));
+    }
 }

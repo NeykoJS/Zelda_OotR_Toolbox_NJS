@@ -4,6 +4,7 @@ pub mod pyjson;
 pub mod tables;
 pub mod paths;
 pub mod versions;
+pub mod updates;
 pub mod system;
 pub mod pc_port;
 pub mod longshot4;
@@ -38,8 +39,8 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("OoT Remake Toolbox")
-            .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([1180.0, 680.0])
+            .with_inner_size(gui::app::first_window())
+            .with_min_inner_size(gui::app::MIN_WINDOW)
             .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).unwrap_or_default()),
         ..Default::default()
     };

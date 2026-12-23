@@ -200,9 +200,11 @@ pub fn background(app: &mut App, ui: &mut egui::Ui, full: Rect) {
     let proj = Proj { base, off, zoom: c[2], t: Vec2::new(c[0], c[1]), min: full.min };
     let opacity = c[3];
     if opacity > 0.01 {
-        let game = game_model(app, view.as_ref());
+        let global = app.tracker_page.global;
+        let game = if global { None } else { game_model(app, view.as_ref()) };
         match (&view, game) {
-            (Some(_), Some(m)) => super::gamemap::draw(app, ui, full, &m, opacity, full.right() - 420.0, true),
+            (Some(v), _) if global => super::atlas::draw(app, ui, full, v, opacity, full.right() - 420.0),
+            (Some(v), Some(m)) => super::gamemap::draw(app, ui, full, v, &m, opacity, full.right() - 420.0, true),
             (Some(v), None) => draw(app, ui, full, &proj, v, opacity, app.page == Page::Tracker && opacity > 0.9, &mut user, true),
             _ => draw_land(ui.painter(), &proj, None, opacity),
         }
@@ -251,6 +253,11 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, proj: &Proj, v: &View,
     draw_land(&painter, proj, lit, a);
     let dots = zone_dots(v);
     let link_zone = v.zone.clone().filter(|z| anchor(z).is_some());
+    // The map itself is taken before the dots, which lie over it.
+    let ground = interactive.then(|| {
+        let area = Rect::from_min_max(Pos2::new(full.left(), full.top() + 90.0), Pos2::new(if main { full.right() - 420.0 } else { full.right() }, full.bottom()));
+        ui.interact(area, egui::Id::new(("map-drag", main)), egui::Sense::click_and_drag())
+    });
     // Dots, then the gold pills naming what blocks the lit region's zones.
     let mut hovered: Option<(ZoneDot, Pos2)> = None;
     let mut clicked: Option<String> = None;
@@ -290,7 +297,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, proj: &Proj, v: &View,
         }
     }
     // Next advised check: a dashed path from Link, and a ring.
-    let next = next_check(v, link_zone.as_deref().or(here.as_deref()));
+    let next = super::tracker::target(app, v).or_else(|| next_check(v, link_zone.as_deref().or(here.as_deref())));
     if let (Some(lz), Some(nx)) = (link_zone.as_deref(), next) {
         if let (Some((_, a0)), Some((_, a1))) = (anchor(lz), anchor(&nx.zone)) {
             let p0 = proj.to_screen(link_point(a0));
@@ -331,10 +338,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, proj: &Proj, v: &View,
         let mut y = tip.top() + 8.0;
         for g in gs { let hgt = g.size().y; tp.galley(Pos2::new(tip.left() + 12.0, y), g, st::TEXT); y += hgt + 2.0; }
     }
-    if interactive {
+    if let Some(resp) = ground {
         // Drag moves the map, the wheel zooms, a click on a region picks its main zone.
-        let area = Rect::from_min_max(Pos2::new(full.left(), full.top() + 90.0), Pos2::new(if main { full.right() - 420.0 } else { full.right() }, full.bottom()));
-        let resp = ui.interact(area, egui::Id::new(("map-drag", main)), egui::Sense::click_and_drag());
         if resp.dragged() { user.pan += resp.drag_delta(); }
         if resp.hovered() {
             let scroll = ui.input(|i| i.smooth_scroll_delta.y);
@@ -438,7 +443,7 @@ pub fn detached(app: &mut App, ctx: &egui::Context) {
                 return;
             };
             if let Some(m) = game_model(app, Some(&v)) {
-                super::gamemap::draw(app, ui, full, &m, 1.0, full.right(), false);
+                super::gamemap::draw(app, ui, full, &v, &m, 1.0, full.right(), false);
                 vignette(ui.painter(), full);
                 let here = super::labels::zone(&mi_folder(&m.key));
                 ui.painter().text(full.min + Vec2::new(16.0, 14.0), Align2::LEFT_TOP, here, st::title(20.0), st::TEXT);

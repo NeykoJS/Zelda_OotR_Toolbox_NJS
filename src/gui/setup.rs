@@ -57,19 +57,18 @@ fn check_row(ui: &mut egui::Ui, ok: bool, warn: bool, title: &str, detail: &str)
     });
 }
 
-const PREFS: [(&str, &str, &str, bool, bool); 12] = [
+const PREFS: [(&str, &str, &str, bool, bool); 11] = [
     ("pref_notifications", "Notifications en jeu", "Objets reçus et envoyés affichés par-dessus le jeu", true, true),
-    ("pref_detached_map", "Carte détachée au lancement", "La carte suit Link dans sa propre fenêtre", true, true),
     ("pref_close_on_launch", "Fermer la Toolbox au lancement", "Elle se rouvre quand tu quittes le jeu", false, true),
     ("pref_sound", "Son quand un check se débloque", "Un petit son discret", true, true),
-    ("pref_f9", "Raccourci F9", "Affiche ou masque la carte par-dessus le jeu", true, true),
+    ("pref_minimap", "Checks sur la minimap du jeu", "Dessinés sur la minimap du jeu · F9 les affiche ou les masque", true, true),
     ("pref_map_on_top", "Carte toujours au premier plan", "La carte détachée reste visible pendant que tu joues", true, true),
     ("pref_backup", "Copie de sécurité des sauvegardes", "Avant chaque lancement, les 5 dernières sont gardées", true, true),
     ("pref_tick_kept", "Cocher les rubis et cœurs gardés", "Avec « Garder rubis et cœurs si plein », la source compte comme faite", false, false),
     ("turbo_a", "Turbo A", "Garde A appuyé : les dialogues défilent vite", false, false),
     ("pref_skip_x", "Passer avec X", "Un appui sur X passe la cinématique (X puis + automatiquement)", false, false),
-    ("check_updates", "Mises à jour au démarrage", "La Toolbox vérifie s'il existe une nouvelle version", false, false),
-    ("experimental_updates", "Versions de test", "Recevoir aussi les préversions", false, false),
+    ("check_updates", "Mises à jour au démarrage", "Demande à GitHub s'il existe une nouvelle version", true, true),
+    ("experimental_updates", "Versions de test", "Signaler aussi les préversions", false, true),
 ];
 
 pub fn ui(app: &mut App, ui: &mut egui::Ui) {
@@ -78,7 +77,8 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     let title = if app.longshot.is_some() && nup_ok && mods_ok { "Tout est prêt pour jouer" } else { "Encore un petit réglage" };
     st::head(ui, "Configuration", title, "La Toolbox vérifie ton installation à chaque démarrage.");
     ui.add_space(20.0);
-    let w = ui.available_width();
+    // For one frame, a window made smaller is not zoomed out yet: the widths below stay positive.
+    let w = ui.available_width().max(800.0);
     let h = st::rest(ui).max(420.0);
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 20.0;
@@ -114,9 +114,11 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                 gap(ui);
                 check_row(ui, true, false, "Archipelago prêt", "Client intégré, rien à installer (AP 0.6.6)");
                 gap(ui);
-                let cat = super::tracker::catalogue_path().is_file();
-                check_row(ui, cat, false, &format!("Toolbox {} prête", crate::paths::VERSION),
-                    if cat { "Tracker 100 % : 383 checks suivis en direct dans la mémoire du jeu" } else { "Tracker 100 % : vanilla_catalogue.json doit être dans data\\app" });
+                if !super::tracker::catalogue_path().is_file() {
+                    check_row(ui, false, false, "Tracker 100 % incomplet", "vanilla_catalogue.json doit être dans data\\app");
+                    gap(ui);
+                }
+                super::ext_updates::row(app, ui);
                 if let Some(exe) = app.ext.first_launcher.clone() {
                     ui.add_space(14.0);
                     if st::pill_sized(ui, Btn::Ghost, "Ouvrir Longshot", true, 46.0, 14.0).clicked() { app.open_first_launcher(&exe); }
@@ -141,7 +143,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                             let sub = if ready { sub.to_string() } else { format!("{sub} · bientôt") };
                             if st::toggle_row(ui, &mut on, label, &sub, ready) {
                                 app.write_state(key, Value::Bool(on));
-                                match key { "turbo_a" => app.turbo_enabled = on, "check_updates" => app.check_updates = on, "experimental_updates" => app.experimental_updates = on, _ => {} }
+                                match key { "turbo_a" => app.turbo_enabled = on, "experimental_updates" => super::ext_updates::check_for_updates(app), "check_updates" if on => super::ext_updates::check_for_updates(app), _ => {} }
                             }
                         }
                     });

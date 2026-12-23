@@ -93,7 +93,7 @@ impl Painter {
         Painter { ctx, textures: HashMap::new(), icons: HashMap::new() }
     }
 
-    fn paint(&mut self, size: Vec2, ppp: f32, mut f: impl FnMut(&egui::Context, &egui::Painter)) -> Bitmap {
+    pub fn paint(&mut self, size: Vec2, ppp: f32, mut f: impl FnMut(&egui::Context, &egui::Painter)) -> Bitmap {
         let mut input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)), ..Default::default() };
         input.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(ppp);
         let out = self.ctx.run(input, |ctx| f(ctx, &ctx.layer_painter(egui::LayerId::background())));
