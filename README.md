@@ -2,7 +2,7 @@
 
 Randomizer, carte interactive et Archipelago pour le remake de *The Legend of Zelda: Ocarina of Time*, joué sur PC avec [Longshot](https://longshot.magicbean.dev/).
 
-![Page d'accueil de la Toolbox](apercu.png)
+![Page d'accueil de la Toolbox](docs/captures/accueil.webp)
 
 - **Randomizer solo** : quatre préréglages, de 178 à 1027 checks.
 - **Archipelago** : création des fichiers pour l'hôte, connexion au serveur, envoi et réception des objets pendant la partie.
@@ -12,6 +12,10 @@ Randomizer, carte interactive et Archipelago pour le remake de *The Legend of Ze
 - **Parties** : chaque partie garde sa seed et ses sauvegardes.
 
 L'interface est en français. Windows 10 ou 11, 64 bits.
+
+**Sommaire** : [Installation](#installation) · [Les menus](#les-menus) · [Pendant le jeu](#pendant-le-jeu) · [Mise à jour](#mise-à-jour) · [État du projet](#état-du-projet) · [Compiler](#compiler) · [Licence](#licence)
+
+**Les menus** : [Accueil](#accueil) · [Configuration](#configuration) · [Parties](#parties) · [Mods](#mods) · [Tracker](#tracker) · [Nouvelle seed](#nouvelle-seed) · [Archipelago](#archipelago) · [Aide](#aide)
 
 ## Installation
 
@@ -34,6 +38,146 @@ Windows peut afficher un avertissement au premier lancement, car ni la Toolbox n
 
 Le dossier peut être déplacé en entier. Ne le partagez pas après l'avoir utilisé : il contient alors des fichiers tirés de votre jeu.
 
+## Les menus
+
+La barre du haut mène aux huit pages. À droite, un voyant indique si le jeu est prêt.
+
+Les captures viennent de parties d'exemple. Elles ont été faites sans le fichier du jeu : chez vous, la carte du tracker utilise les images de votre propre jeu, et les objets s'affichent avec leurs icônes au lieu de lettres.
+
+### Accueil
+
+La page de la capture en haut de ce document, pour reprendre où vous en étiez.
+
+- La partie active, sa progression et la dernière session.
+- **Lancer le jeu** démarre Longshot avec cette partie, **Ouvrir le tracker** affiche la carte.
+- Le prochain check conseillé : un endroit accessible tout de suite.
+- Vos autres parties, et **+ Nouvelle partie**.
+- Un message quand une nouvelle version de la Toolbox existe.
+
+### Configuration
+
+![Configuration : le dossier de Longshot, les vérifications et les préférences](docs/captures/configuration.webp)
+
+À gauche, le dossier de Longshot et l'état de l'installation : version de Longshot, fichier `.nup`, sauvegardes, client Archipelago et mises à jour. **Parcourir** permet de choisir un autre dossier.
+
+Les préférences :
+
+| Préférence | Effet |
+| --- | --- |
+| Notifications en jeu | Affiche les objets trouvés, envoyés et reçus par-dessus le jeu |
+| Fermer la Toolbox au lancement | Elle se rouvre quand vous quittez le jeu |
+| Son quand un check se débloque | Un son signale un nouvel endroit accessible |
+| Checks sur la minimap | Dessine les checks restants sur la minimap du jeu (F9 pour les masquer) |
+| Carte toujours au premier plan | Garde la carte détachée au-dessus du jeu |
+| Copie de sécurité des sauvegardes | Une copie avant chaque lancement, les 5 dernières sont gardées |
+| Mises à jour au démarrage | Cherche une nouvelle version à l'ouverture |
+| Versions de test | Propose aussi les versions pas encore finales |
+
+Les lignes marquées « bientôt » ne sont pas encore disponibles.
+
+### Parties
+
+![Parties : les colonnes Standard, Randomizer et Archipelago](docs/captures/parties.webp)
+
+Chaque partie garde sa seed et ses sauvegardes. Elles sont rangées en trois colonnes : **Standard** (le jeu tel quel), **Randomizer** (seeds solo) et **Archipelago** (parties à plusieurs).
+
+- **Choisir** rend une partie active : c'est elle que Longshot lancera.
+- Le menu **⋯** permet de renommer la partie, d'ouvrir son dossier, de la vérifier, de copier ses sauvegardes ou de la supprimer.
+- **+ Nouvelle partie** crée une partie standard, une seed ou une partie Archipelago, ou importe une seed existante.
+- **Corbeille** garde les parties supprimées : vous pouvez les restaurer ou les effacer pour de bon.
+- En bas, le résumé de la sauvegarde active : cœurs, Skulltulas, rubis, objets, pierres, médaillons et chants.
+
+### Mods
+
+![Mods : les mods installés et les options de confort](docs/captures/mods.webp)
+
+La liste des mods de Longshot et leur état. Il n'y a rien à activer à la main : la Toolbox met en place ceux de la partie choisie et range les autres.
+
+**Confort de jeu** concerne les parties standard : intro passable et coffres sans cinématique. Fermez le jeu avant de cliquer sur **Mettre à jour les réglages**. Pour une seed, ces choix se font dans **Nouvelle seed**.
+
+### Tracker
+
+![Tracker : la carte du Village Cocorico et la liste des checks](docs/captures/tracker.webp)
+
+La carte montre les checks de la zone, et la liste explique ce qui manque pour chacun. Le tracker ne montre jamais ce qu'un endroit contient.
+
+| Sur la carte | Signification |
+| --- | --- |
+| Point vert | Accessible maintenant |
+| Point gris | Bloqué, il manque quelque chose |
+| Anneau | Déjà fait |
+| Lune | Seulement la nuit |
+
+- **Suivre Link** change de zone avec lui, **Tout Hyrule** montre toutes les zones ensemble.
+- Les onglets **Checks**, **Inventaire** et **Clés** séparent les endroits, vos objets et les clés de donjon.
+- La recherche et les filtres **Tous**, **Accessibles**, **Bloqués** et **Faits** réduisent la liste.
+- Cliquez sur le nom d'un check pour en faire votre objectif : la Toolbox indique ce qu'il vous faut.
+- **Ce qui te bloque** indique combien de checks chaque objet manquant débloquerait.
+- Les checks se cochent tout seuls pendant la partie. Vous pouvez aussi en cocher un à la main, après confirmation. Dans une partie Archipelago, il est envoyé aussitôt aux autres joueurs, sans retour possible.
+- **Détacher la carte** l'ouvre dans sa propre fenêtre.
+- **Spoiler…** ouvre le fichier qui donne la solution de la seed, seulement après confirmation.
+
+### Nouvelle seed
+
+![Nouvelle seed en solo : les préréglages et les réglages](docs/captures/nouvelle-seed-solo.webp)
+
+Choisissez **Randomizer solo** ou **Archipelago**, partez d'un préréglage, puis changez ce que vous voulez.
+
+| Préréglage | Checks | Solo | Archipelago |
+| --- | --- | --- | --- |
+| Par défaut | 178 | Conseillé | |
+| 100 % | 379 | Oui | |
+| 100 %+ | 439 | Oui | |
+| Archipelago | 379 | | Conseillé |
+| Archipelago+ | 439 | | Oui |
+| Tout mélangé | 1027 | Oui | Oui |
+
+Les réglages sont rangés par catégorie : **Logique**, **Monde**, **Objectif**, **Objets**, **Donjons**, **Âmes** et **Confort**. Un clic passe à la valeur suivante, un clic droit revient à la précédente. L'étiquette « non testé en jeu » signale les réglages que personne n'a encore confirmés en jouant.
+
+**Copier le code** et **Coller un code** partagent vos réglages avec un ami, **Importer un YAML** reprend un fichier Archipelago, et **Seed au hasard** tire une autre seed avec les mêmes réglages.
+
+![Nouvelle seed en mode Archipelago](docs/captures/nouvelle-seed-archipelago.webp)
+
+En mode Archipelago, une catégorie de plus règle votre nom de joueur et les options communes à tous les jeux. **Créer les fichiers** prépare ce qu'il faut envoyer à l'hôte.
+
+![Animation affichée pendant la création d'une seed](docs/captures/creation-seed.webp)
+
+En solo, **Créer la seed** lance la fabrication. L'animation suit l'avancement, et **Masquer** la cache sans rien arrêter.
+
+### Archipelago
+
+![Archipelago : la connexion, les joueurs et les échanges](docs/captures/archipelago.webp)
+
+Pour jouer à plusieurs, chacun dans son monde, avec des objets mélangés entre tous.
+
+1. Dans **Nouvelle seed**, choisissez **Archipelago**, puis **Créer les fichiers**, et envoyez-les à l'hôte.
+2. Quand l'hôte a généré la partie et l'a mise en ligne, téléchargez votre patch `.aprmk` sur la page de la partie (**Download Patch File**).
+3. Glissez-le dans la page **Archipelago** : l'adresse du serveur et le pseudo se remplissent.
+4. Connectez-vous, lancez le jeu et chargez la sauvegarde de cette partie. Les objets reçus n'arrivent qu'une fois la sauvegarde chargée.
+
+Toute la partie doit être faite avec la Toolbox 1.2.0 ou plus récente.
+
+- **Joueurs** montre la progression et la présence de chacun.
+- **Anti-blocage automatique** renvoie les objets qui ne sont pas arrivés et vérifie que votre jeu correspond à la partie du serveur.
+- **Échanges** liste les objets envoyés et reçus, avec un champ pour le chat et les commandes.
+- **Indices** demande où se trouve un objet, contre des points gagnés en faisant des checks.
+
+![Onglet Indices de la page Archipelago](docs/captures/archipelago-indices.webp)
+
+### Aide
+
+![Aide : les guides et les questions fréquentes](docs/captures/aide.webp)
+
+Trois guides courts (**Ta première seed**, **Jouer avec des amis**, **Lire la carte**) et les réponses aux questions fréquentes.
+
+## Pendant le jeu
+
+![Notifications : objet envoyé, reçu et trouvé](docs/captures/notifications.webp)
+
+Les notifications s'affichent par-dessus le jeu quand un objet est trouvé, envoyé ou reçu, avec l'endroit et le nombre de checks débloqués.
+
+Les checks restants se dessinent aussi sur la minimap du jeu. **F9** les masque ou les réaffiche.
+
 ## Mise à jour
 
 La Toolbox demande à GitHub, au démarrage, s'il existe une nouvelle version, et l'affiche sur la page d'accueil. Vous pouvez aussi cliquer sur **Mises à jour** dans **Configuration**. Pas besoin de refaire le dossier portable :
@@ -45,10 +189,6 @@ La Toolbox demande à GitHub, au démarrage, s'il existe une nouvelle version, e
 Longshot, le jeu, les parties, les sauvegardes et les réglages ne changent pas. Gardez les dossiers `data`, `Parties`, `GAME` et `Longshot` à côté de l'exe. Une seed déjà créée reste telle quelle.
 
 La vérification n'envoie rien sur vous, votre PC ou votre partie : GitHub voit seulement une connexion, comme pour une page web. Elle se désactive dans **Configuration** (« Mises à jour au démarrage »), et la Toolbox marche sans internet.
-
-## Archipelago
-
-Dans **Nouvelle seed**, choisissez **Archipelago**, puis **Créer les fichiers** et envoyez-les à l'hôte. Quand il a généré la partie et l'a mise en ligne, chaque joueur télécharge son patch `.aprmk` sur la page de la partie (**Download Patch File**) et le glisse dans la page **Archipelago** : l'adresse du serveur et le pseudo sont déjà remplis, il reste à se connecter. Toute la partie doit être faite avec la Toolbox 1.2.0 ou plus récente.
 
 ## État du projet
 
