@@ -91,12 +91,14 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                 ui.set_width(440.0);
                 st::line(ui, "Confort de jeu", st::title(22.0), st::TEXT);
                 ui.add_space(6.0);
-                st::muted(ui, "Pour toutes tes parties. Longshot demande une fois ton accord au lancement du jeu.");
+                st::muted(ui, "Ces options restent actives avec toutes tes parties, à côté du mod de la seed. Longshot demande une fois ton accord pour chaque mod, au lancement du jeu.");
                 ui.add_space(10.0);
                 for (key, label, sub) in COMFORT {
                     let mut on = app.pref(key, false);
                     if st::toggle(ui, &mut on, label, sub) { set_comfort(app, key, on); }
                 }
+                ui.add_space(6.0);
+                st::muted(ui, "Ocarina : sors-le, garde ZL (L2, LT) pour ouvrir la liste des chants. Gauche et droite de la croix choisissent, bas joue. B arrête.");
                 ui.add_space(6.0);
                 st::muted(ui, "Les scènes doublées gardent le rythme de la voix, même avec Turbo A. Si le jeu affiche « Passer », garde X une deuxième fois. L'ouverture du jeu ne se passe pas avec X.");
                 ui.add_space(4.0);
@@ -105,7 +107,8 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                 st::line(ui, "Sans randomizer", st::extra(15.0), st::TEXT);
                 ui.add_space(4.0);
                 let (allowed, reason) = app.ext.qol_allowed.clone();
-                st::muted(ui, if allowed { "Ces options ne servent qu'à une partie standard." } else { &reason });
+                st::muted(ui, "Le mod OoT_QoL ne sert qu'aux parties standard. Avec une seed, la Toolbox le met de côté, puis le remet quand tu reviens sur une partie standard.");
+                if !allowed { ui.add_space(4.0); st::muted(ui, &reason); }
                 ui.add_space(10.0);
                 ui.scope(|ui| {
                     // A seed brings its own: these rows wait for a standard party.
@@ -118,7 +121,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     st::toggle_row(ui, &mut c, "Marqueurs de suivi", "Toujours actifs : le tracker en a besoin", false);
                 });
                 ui.add_space(16.0);
-                let note = if allowed { "Ferme le jeu avant de mettre à jour.".to_string() } else { "Turbo A et Passer avec X se règlent avec toutes les parties.".to_string() };
+                let note = if allowed { "Ferme le jeu avant de mettre à jour.".to_string() } else { "Le confort de jeu se règle avec toutes les parties.".to_string() };
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 12.0;
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -131,13 +134,14 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     });
 }
 
-const COMFORT: [(&str, &str, &str); 2] = [
+const COMFORT: [(&str, &str, &str); 3] = [
     ("turbo_a", "Turbo A", "Garde A appuyé : les dialogues défilent vite"),
     ("pref_skip_x", "Passer avec X", "Garder X une seconde passe la cinématique"),
+    ("pref_auto_ocarina", "Ocarina automatique", "Joue à ta place les chants déjà appris"),
 ];
 
 pub fn comfort_options(app: &App) -> crate::comfort_mod::Options {
-    crate::comfort_mod::Options { turbo_a: app.pref("turbo_a", false), skip_x: app.pref("pref_skip_x", false) }
+    crate::comfort_mod::Options { turbo_a: app.pref("turbo_a", false), skip_x: app.pref("pref_skip_x", false), ocarina: app.pref("pref_auto_ocarina", false) }
 }
 
 fn set_comfort(app: &mut App, key: &str, on: bool) {

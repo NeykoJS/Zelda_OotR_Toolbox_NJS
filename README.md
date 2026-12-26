@@ -10,7 +10,7 @@ Randomizer, carte interactive et Archipelago pour le remake de *The Legend of Ze
 - **Minimap du jeu** : les checks restants se dessinent directement dessus (F9 pour les masquer).
 - **Notifications en jeu** : les objets trouvés, envoyés et reçus s'affichent par-dessus le jeu.
 - **Parties** : chaque partie garde sa seed et ses sauvegardes.
-- **Confort de jeu** : Turbo A et « Passer avec X », à allumer dans la page **Mods**.
+- **Confort de jeu** : Turbo A, « Passer avec X » et ocarina automatique, à allumer dans la page **Mods**.
 
 L'interface est en français. Windows 10 ou 11, 64 bits.
 
@@ -92,12 +92,13 @@ Chaque partie garde sa seed et ses sauvegardes. Elles sont rangées en trois col
 
 La liste des mods de Longshot et leur état. Il n'y a rien à activer à la main : la Toolbox met en place ceux de la partie choisie et range les autres.
 
-**Confort de jeu** sert à toutes les parties. Les deux options sont éteintes au départ, et Longshot demande votre accord une seule fois, au lancement du jeu.
+**Confort de jeu** sert à toutes les parties : ces options restent actives à côté du mod de la seed. Elles sont éteintes au départ, et Longshot demande votre accord une seule fois par mod, au lancement du jeu.
 
 - **Turbo A** : garder A enfoncé fait défiler les dialogues. Les scènes doublées gardent le rythme de la voix.
 - **Passer avec X** : garder X enfoncé un peu plus d'une seconde passe une scène. Certaines demandent un deuxième appui.
+- **Ocarina automatique** : ocarina en main, gardez ZL (L2 ou LT) pour ouvrir la liste des chants. Gauche et droite de la croix choisissent un chant déjà appris, bas le joue. B arrête.
 
-**Sans randomizer** concerne les parties standard : intro passable et coffres sans cinématique. Fermez le jeu avant de cliquer sur **Mettre à jour les réglages**. Pour une seed, ces choix se font dans **Nouvelle seed**.
+**Sans randomizer** concerne les parties standard : intro passable et coffres sans cinématique. Ce mod, OoT_QoL, est mis de côté avec une seed et remis avec une partie standard. Fermez le jeu avant de cliquer sur **Mettre à jour les réglages**. Pour une seed, ces choix se font dans **Nouvelle seed**.
 
 ### Tracker
 

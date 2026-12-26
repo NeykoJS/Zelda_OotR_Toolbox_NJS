@@ -1,5 +1,6 @@
-//! Turbo A and « Passer avec X »: a small Longshot mod of ours (assets/comfort_mod), the same for every party.
-//! Its two switches live in the Toolbox; the mod's `src/options.ts` is written from them.
+//! Turbo A and « Passer avec X » (assets/comfort_mod), « Ocarina automatique » (assets/ocarina_mod): two small Longshot
+//! mods of ours, the same for every party. Their switches live in the Toolbox; the first one's `src/options.ts` is
+//! written from them. Two mods, so that the ocarina's own permissions do not ask again for the first.
 use anyhow::{bail, Result};
 use serde_json::Value;
 use std::path::Path;
@@ -11,11 +12,20 @@ const FILES: [(&str, &str); 3] = [
     ("src/main.ts", include_str!("../assets/comfort_mod/src/main.ts")),
     ("src/timing.ts", include_str!("../assets/comfort_mod/src/timing.ts")),
 ];
+pub const OCARINA_FOLDER: &str = "Toolbox_Ocarina";
+const OCARINA_ID: &str = "local/toolbox_ocarina";
+const OCARINA_FILES: [(&str, &str); 4] = [
+    ("mod.toml", include_str!("../assets/ocarina_mod/mod.toml")),
+    ("src/main.tsx", include_str!("../assets/ocarina_mod/src/main.tsx")),
+    ("src/player.ts", include_str!("../assets/ocarina_mod/src/player.ts")),
+    ("src/songs.ts", include_str!("../assets/ocarina_mod/src/songs.ts")),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Options { pub turbo_a: bool, pub skip_x: bool }
+pub struct Options { pub turbo_a: bool, pub skip_x: bool, pub ocarina: bool }
 
 impl Options {
+    /// Whether the mod of Turbo A and « Passer avec X » is on.
     pub fn any(self) -> bool { self.turbo_a || self.skip_x }
     pub fn summary(self) -> &'static str {
         match (self.turbo_a, self.skip_x) { (true, true) => "Turbo A, Passer avec X", (true, false) => "Turbo A", (false, true) => "Passer avec X", _ => "Éteint" }
@@ -25,7 +35,7 @@ impl Options {
 /// The switches of the mod as it is in this mods folder.
 pub fn installed(mods: &Path) -> Option<Options> {
     let text = std::fs::read_to_string(mods.join(FOLDER).join("src/options.ts")).ok()?;
-    Some(Options { turbo_a: text.contains("TURBO_A = true"), skip_x: text.contains("SKIP_WITH_X = true") })
+    Some(Options { turbo_a: text.contains("TURBO_A = true"), skip_x: text.contains("SKIP_WITH_X = true"), ocarina: false })
 }
 
 fn write_if_changed(path: &Path, text: &str) -> Result<()> {
@@ -35,18 +45,28 @@ fn write_if_changed(path: &Path, text: &str) -> Result<()> {
     Ok(())
 }
 
-/// Puts the mod and its switches in the profile's mods folder. Both off: the mod stays there, switched off,
-/// so that Longshot keeps the permission the player gave it.
+/// Puts the mods and their switches in the profile's mods folder.
 pub fn apply(mods: &Path, options: Options) -> Result<()> {
-    let folder = mods.join(FOLDER);
-    if !options.any() && !folder.is_dir() { return Ok(()); }
-    let Some(profile) = crate::longshot4::profile_dir_for_mods(mods) else { bail!("Turbo A et Passer avec X demandent Longshot 4 (page Configuration).") };
-    for (name, text) in FILES { write_if_changed(&folder.join(name), text)?; }
-    write_if_changed(&folder.join("src/options.ts"), &format!(
-        "// Written by the Toolbox (page Mods, « Confort de jeu »).\nexport const TURBO_A = {};\nexport const SKIP_WITH_X = {};\n", options.turbo_a, options.skip_x))?;
-    let path = format!("mods/{FOLDER}");
+    let switches = format!("// Written by the Toolbox (page Mods, « Confort de jeu »).\nexport const TURBO_A = {};\nexport const SKIP_WITH_X = {};\n", options.turbo_a, options.skip_x);
+    let files: Vec<(&str, &str)> = FILES.into_iter().chain([("src/options.ts", switches.as_str())]).collect();
+    install(mods, FOLDER, ID, &files, options.any())?;
+    install(mods, OCARINA_FOLDER, OCARINA_ID, &OCARINA_FILES, options.ocarina)
+}
+
+/// Whether the ocarina's mod is on in the profile of this mods folder.
+pub fn ocarina_on(mods: &Path) -> bool {
+    crate::longshot4::profile_dir_for_mods(mods).is_some_and(|p| crate::longshot4::profile_mods(&p).iter().any(|(name, on)| name == OCARINA_FOLDER && *on))
+}
+
+/// One mod of ours. Off: it stays there, switched off, so that Longshot keeps the permission the player gave it.
+fn install(mods: &Path, name: &str, id: &str, files: &[(&str, &str)], enabled: bool) -> Result<()> {
+    let folder = mods.join(name);
+    if !enabled && !folder.is_dir() { return Ok(()); }
+    let Some(profile) = crate::longshot4::profile_dir_for_mods(mods) else { bail!("Le confort de jeu demande Longshot 4 (page Configuration).") };
+    for (file, text) in files { write_if_changed(&folder.join(file), text)?; }
+    let path = format!("mods/{name}");
     let is_ours = |r: &Value| r.get("path").and_then(|v| v.as_str()).is_some_and(|p| p.replace('\\', "/") == path);
-    let on = Value::Bool(options.any());
+    let on = Value::Bool(enabled);
     let doc = crate::longshot4::read_profile(&profile)?;
     if doc.get("mods").and_then(|v| v.as_array()).is_some_and(|a| a.iter().any(|r| is_ours(r) && r.get("on") == Some(&on) && r.get("copied").is_none())) { return Ok(()); }
     crate::longshot4::update_profile(&profile, |doc| {
@@ -55,7 +75,7 @@ pub fn apply(mods: &Path, options: Options) -> Result<()> {
         if !rows.iter().any(is_ours) { rows.insert(0, serde_json::json!({ "path": path })); }
         for row in rows.iter_mut().filter(|r| is_ours(r)) {
             let Value::Object(row) = row else { continue };
-            row.insert("id".into(), Value::from(ID));
+            row.insert("id".into(), Value::from(id));
             row.insert("on".into(), on.clone());
             row.remove("copied");
         }
@@ -76,16 +96,26 @@ mod tests {
         // Never switched on: nothing is written.
         apply(&mods, Options::default()).unwrap();
         assert!(!mods.join(FOLDER).exists());
-        apply(&mods, Options { turbo_a: true, skip_x: false }).unwrap();
+        apply(&mods, Options { turbo_a: true, ..Default::default() }).unwrap();
         assert!(std::fs::read_to_string(mods.join(FOLDER).join("src/options.ts")).unwrap().contains("TURBO_A = true;\nexport const SKIP_WITH_X = false"));
         // The game writes the player's yes in the row; a seed registered after leaves the mod on.
         crate::longshot4::update_profile(&profile, |d| { d["mods"][0]["granted"] = serde_json::json!(["input.write"]); Ok(()) }).unwrap();
         crate::longshot4::sync_profile(&mods, None).unwrap();
         assert_eq!(crate::longshot4::profile_mods(&profile), vec![(FOLDER.into(), true), ("Other".into(), true), ("OoT_Randomizer_abc".into(), true)]);
         apply(&mods, Options::default()).unwrap();
-        apply(&mods, Options { turbo_a: true, skip_x: true }).unwrap();
+        apply(&mods, Options { turbo_a: true, skip_x: true, ocarina: false }).unwrap();
         let doc = crate::longshot4::read_profile(&profile).unwrap();
         assert_eq!(doc["mods"][0], serde_json::json!({"id": ID, "path": "mods/Toolbox_Confort", "on": true, "granted": ["input.write"]}));
         assert_eq!(doc["mods"].as_array().unwrap().len(), 3);
+        // The ocarina is a mod of its own: the first one keeps its yes, and both stay with the seed.
+        apply(&mods, Options { turbo_a: true, skip_x: true, ocarina: true }).unwrap();
+        crate::longshot4::sync_profile(&mods, None).unwrap();
+        assert!(ocarina_on(&mods) && mods.join(OCARINA_FOLDER).join("src/main.tsx").is_file());
+        let doc = crate::longshot4::read_profile(&profile).unwrap();
+        let row = |name: &str| doc["mods"].as_array().unwrap().iter().find(|r| r["path"] == format!("mods/{name}")).unwrap().clone();
+        assert_eq!(row(FOLDER)["granted"], serde_json::json!(["input.write"]));
+        assert_eq!(row("OoT_Randomizer_abc")["on"], true);
+        apply(&mods, Options { turbo_a: true, skip_x: true, ocarina: false }).unwrap();
+        assert!(!ocarina_on(&mods) && mods.join(OCARINA_FOLDER).is_dir());
     }
 }

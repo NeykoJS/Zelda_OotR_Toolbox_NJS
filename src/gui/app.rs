@@ -284,7 +284,7 @@ impl App {
     pub fn launch_game(&mut self) {
         self.clear_notices();
         super::prefs::before_launch(self);
-        // A seed made before 1.3.0 with the Master Sword shuffled, or few Big Poes to bring back, is put right before the game starts.
+        // A seed made before 1.3.1 with the common pictures inside, before 1.3.0 with the Master Sword shuffled, or few Big Poes to bring back, is put right before the game starts.
         if self.ext.launching.is_none() && !self.ext.game_running && !self.mods.is_empty() && !self.nup.is_empty() {
             if let Err(e) = crate::randomizer::repair::repair_installed(Path::new(&self.mods), Path::new(&self.nup)) {
                 self.error(e);
@@ -307,7 +307,7 @@ impl App {
         match &self.longshot {
             Some(ls) => {
                 if !self.mods.is_empty() && !self.ext.game_running {
-                    if let Err(e) = crate::comfort_mod::apply(Path::new(&self.mods), super::mods::comfort_options(self)) { crate::paths::write_error_log(&format!("Turbo A et Passer avec X : {e}")); }
+                    if let Err(e) = crate::comfort_mod::apply(Path::new(&self.mods), super::mods::comfort_options(self)) { crate::paths::write_error_log(&format!("Confort de jeu : {e}")); }
                 }
                 if !self.mods.is_empty() { let _ = crate::longshot4::sync_profile(Path::new(&self.mods), ls.nup.as_deref()); }
                 if self.ext.launching.is_some() || self.ext.game_running { return self.notify("Le jeu est déjà en route."); }
