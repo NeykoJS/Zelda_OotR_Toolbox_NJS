@@ -9,7 +9,10 @@ use std::io::Read;
 
 pub const TITLE_BNTX: &str = "UI/Layout2Archive/Title.Product.100.Nin_Ounce_NVN2.bntx.zs";
 pub const COMMON_BNTX: &str = "UI/Layout2Archive/Common.Product.100.Nin_Ounce_NVN2.bntx.zs";
-pub const BADGE_FILES: [&str; 2] = [TITLE_BNTX, COMMON_BNTX];
+/// The title screen's logo alone. The main menu (Continue, New game) draws the copy of COMMON_BNTX, but that archive also
+/// holds the button icons Longshot redraws for the player's controller (ocarina notes, Talk): a mod's copy of it leaves
+/// the Switch's buttons on every pad. Seeds until 1.3.0 have one: randomizer/repair.rs takes it out.
+pub const BADGE_FILES: [&str; 1] = [TITLE_BNTX];
 const LOGO: &str = "Logo_USEU_00";
 const ASTC_4X4_SRGB: u32 = 0x2D06;
 const BLOCK: usize = 16;

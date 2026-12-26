@@ -1,0 +1,14 @@
+#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
+id = "local/toolbox_ocarina"
+name = "Toolbox : Ocarina automatique"
+version = "1.0.0"
+description = "Ocarina en main, garde ZL (la liste des chants) : gauche et droite de la croix choisissent un chant appris, bas le joue. Installé et réglé par la Toolbox, page Mods, Confort de jeu."
+license = "MIT"
+api = "0.1"
+runtime = "js"
+entry = "src/main.tsx"
+permissions = ["state.read", "input.read", "input.write", "ui.hud"]
+requires = ["input.pad.state", "input.pad.intercept", "game.flags.get"]
+
+[game]
+builds = ["*"]

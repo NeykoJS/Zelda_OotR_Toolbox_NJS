@@ -145,9 +145,9 @@ pub fn paint(painter: &mut Painter, dots: &[Dot], pane: &Pane, fit: &Fit, w: i32
 /// The map being shown.
 pub struct Lock { key: String, floor: Option<String>, picture: usize, plan: mm::Plan, fit: Fit, base: f64, misses: u32 }
 
-/// Pictures read, rooms and scales of the dungeons.
+/// Pictures read, rooms of the dungeons.
 #[derive(Default)]
-struct Known { pictures: std::collections::HashMap<PathBuf, Arc<mm::Picture>>, rooms: Option<(PathBuf, Value)>, scales: std::collections::BTreeMap<String, f64>, tries: u32 }
+struct Known { pictures: std::collections::HashMap<PathBuf, Arc<mm::Picture>>, rooms: Option<(PathBuf, Value)>, tries: u32 }
 
 impl Known {
     fn picture(&mut self, path: &std::path::Path) -> Option<Arc<mm::Picture>> {
@@ -170,9 +170,13 @@ impl Known {
         let layout = &index["layouts"][&sheet.key];
         if sheet.floor.is_none() { return mm::field_plan(layout, &sheet.key, self.rooms(&scene.nup)); }
         let pos = scene.live.lock().ok()?.pos?;
-        // A scale that no longer works is looked for again from time to time.
-        let known = self.scales.get(&sheet.key).copied().filter(|_| self.tries % 6 != 5);
-        mm::dungeon_plan(layout, &sheet.key, self.rooms(&scene.nup), (pos[0] as f64, pos[2] as f64), known)
+        mm::dungeon_plan(layout, &sheet.key, self.rooms(&scene.nup), (pos[0] as f64, pos[2] as f64))
+    }
+    /// The next other place to look at, once the zone's own has failed a few times.
+    fn elsewhere(&mut self, scene: &Scene, sheet: &Sheet) -> Option<mm::Plan> {
+        if sheet.floor.is_some() || self.tries < 6 { return None; }
+        let (index, turn) = (scene.index.clone()?, self.tries as usize);
+        mm::field_elsewhere(&index["layouts"][&sheet.key], &sheet.key, self.rooms(&scene.nup), turn)
     }
 }
 
@@ -227,52 +231,54 @@ mod win {
         Some(mm::Shot::new(&grab(c.0 + at.0, c.1 + at.1, at.2, at.3)?, at, (c.2, c.3)))
     }
 
-    /// Keep what the game showed where the minimap was not recognised, once per map, on this PC only.
-    fn keep_sample(name: &str, pane: &Pane, c: (i32, i32, i32, i32)) {
-        let file = dir().join(format!("{name}.png"));
-        if file.exists() || std::fs::read_dir(dir()).is_ok_and(|d| d.count() > 40) { return; }
+    /// Keep what the game showed where the minimap was not recognised, on this PC only: one picture per
+    /// map, the one closest to a minimap (its score is in its name), since most of the time the game
+    /// simply shows none (menu, dialogue, scene, loading).
+    fn keep_sample(name: &str, score: f64, pane: &Pane, c: (i32, i32, i32, i32)) {
+        let files: Vec<PathBuf> = std::fs::read_dir(dir()).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "png")).collect();
+        let old = files.iter().find_map(|p| Some((p, p.file_stem()?.to_str()?.strip_prefix(name)?.strip_prefix(' ')?.parse::<f64>().ok()?)));
+        if match old { Some((_, s)) => score < s + 0.05, None => files.len() >= 60 } { return; }
         let Some(at) = mm::area(pane, c.2, c.3) else { return };
         let Some(px) = grab(c.0 + at.0, c.1 + at.1, at.2, at.3) else { return };
         let img = image::RgbImage::from_fn(at.2 as u32, at.3 as u32, |x, y| image::Rgb(px[(y as i32 * at.2 + x as i32) as usize]));
         let _ = std::fs::create_dir_all(dir());
-        let _ = img.save(file);
+        if img.save(dir().join(format!("{name} {score:.2}.png"))).is_ok() { if let Some((p, _)) = old { let _ = std::fs::remove_file(p); } }
     }
 
     fn search(scene: &Scene, known: &mut Known, c: (i32, i32, i32, i32), missed: &mut HashMap<String, (Instant, bool, f64)>, front: bool) -> Option<Lock> {
         let mut best: Option<(mm::Found, Lock)> = None;
         for sheet in &scene.sheets {
-            let Some(plan) = known.plan(scene, sheet) else { continue };
-            let Some(shot) = shot(&plan.pane, c) else { continue };
+            let Some(own) = known.plan(scene, sheet) else { continue };
+            let plans: Vec<mm::Plan> = [Some(own.clone()), known.elsewhere(scene, sheet)].into_iter().flatten().collect();
             let mut top = -1.0f64;
-            for (i, path) in sheet.pictures.iter().enumerate() {
-                let Some(pic) = known.picture(path) else { continue };
-                let Some(f) = mm::find(&shot, &pic, &plan) else { continue };
-                top = top.max(f.score);
-                if !f.sure(plan.guessed) || best.as_ref().is_some_and(|b| b.0.score >= f.score) { continue; }
-                best = Some((f, Lock { key: sheet.key.clone(), floor: sheet.floor.clone(), picture: i, plan: plan.clone(), fit: f.fit, base: f.score, misses: 0 }));
+            for plan in &plans {
+                let Some(shot) = shot(&plan.pane, c) else { continue };
+                for (i, path) in sheet.pictures.iter().enumerate() {
+                    let Some(pic) = known.picture(path) else { continue };
+                    let Some(f) = mm::find(&shot, &pic, plan) else { continue };
+                    if !plan.guessed { top = top.max(f.score); }
+                    if !f.sure(plan) || best.as_ref().is_some_and(|b| b.0.score >= f.score) { continue; }
+                    best = Some((f, Lock { key: sheet.key.clone(), floor: sheet.floor.clone(), picture: i, plan: plan.clone(), fit: f.fit, base: f.score, misses: 0 }));
+                }
             }
             let name = format!("{}{}", sheet.key, sheet.floor.as_ref().map(|f| format!("-{f}")).unwrap_or_default());
             let e = missed.entry(name.clone()).or_insert((Instant::now(), false, -1.0));
             e.2 = e.2.max(top);
-            if best.is_none() && !e.1 && front && e.0.elapsed() > Duration::from_secs(20) && scene.sheets.len() == 1 {
-                e.1 = true;
-                note(&format!("{name} : minimap non reconnue (meilleure ressemblance {:.2}), fenêtre {}x{}", e.2, c.2, c.3));
-                keep_sample(&name, &plan.pane, c);
+            if best.is_none() && front && e.0.elapsed() > Duration::from_secs(20) && scene.sheets.len() == 1 {
+                if !e.1 {
+                    e.1 = true;
+                    let what = if e.2 < 0.0 { "aucune minimap à l'écran".to_string() } else { format!("minimap non reconnue ou absente (meilleure ressemblance {:.2})", e.2) };
+                    note(&format!("{name} : {what}, fenêtre {}x{}", c.2, c.3));
+                }
+                if top > 0.25 { keep_sample(&name, top, &own.pane, c); }
             }
         }
         let (f, lock) = best?;
-        if lock.floor.is_some() {
-            let k = f.fit.k / mm::zoom_at(known.rooms(&scene.nup), &lock.key, &f.fit);
-            if known.scales.get(&lock.key).is_none_or(|old| (old / k - 1.0).abs() > 0.01) {
-                known.scales.insert(lock.key.clone(), k);
-                let _ = std::fs::create_dir_all(dir());
-                let _ = std::fs::write(dir().join("echelles.json"), serde_json::to_vec_pretty(&known.scales).unwrap_or_default());
-            }
-        }
         let name = format!("{}{}", lock.key, lock.floor.as_ref().map(|f| format!("-{f}")).unwrap_or_default());
         // One line per map and per run is enough.
         if missed.get(&name).is_none_or(|m| m.2 < 2.0) {
-            note(&format!("{name} : minimap reconnue, ressemblance {:.2} (à côté {:.2}), centre ({:.0}, {:.0}), {:.3} unités par mètre, fenêtre {}x{}", f.score, f.beside, f.fit.x, f.fit.y, f.fit.k, c.2, c.3));
+            note(&format!("{name} : minimap reconnue{}, ressemblance {:.2} (à côté {:.2}, autrement {:.2}), centre ({:.0}, {:.0}), {:.3} unités par mètre, fenêtre {}x{}", if lock.plan.guessed { " à la place d'une autre zone" } else { "" },
+                f.score, f.beside, f.rival, f.fit.x, f.fit.y, f.fit.k, c.2, c.3));
             missed.insert(name, (Instant::now(), true, 2.0));
         }
         Some(lock)
@@ -282,7 +288,7 @@ mod win {
     pub fn run(shared: Arc<Mutex<Scene>>, title: Option<String>) {
         let Some(mut layer) = Layer::new() else { return note("la fenêtre n'a pas pu être créée") };
         let mut painter = Painter::new();
-        let mut known = Known { scales: std::fs::read(dir().join("echelles.json")).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default(), ..Default::default() };
+        let mut known = Known::default();
         let mut game: Option<HWND> = None;
         let mut looked = Instant::now() - Duration::from_secs(10);
         let mut lock: Option<Lock> = None;
@@ -387,16 +393,16 @@ pub fn dev(args: &[String]) -> anyhow::Result<()> {
                     for m in layout["picture"].as_str().map(mm::field_members).unwrap_or_default() { list.push((m.rsplit('/').next().unwrap_or("").to_string(), plan.clone(), open(&m, None)?)); }
                 } else {
                     let Some(room) = rooms[key].as_array().and_then(|r| r.first()) else { println!("{key}: pas de salle"); continue };
-                    let plan = mm::dungeon_plan(layout, key, &rooms, (room[0].as_f64().unwrap_or(0.0), room[1].as_f64().unwrap_or(0.0)), None);
+                    let plan = mm::dungeon_plan(layout, key, &rooms, (room[0].as_f64().unwrap_or(0.0), room[1].as_f64().unwrap_or(0.0)));
                     for f in &floors { if let (Some(p), Some(plan)) = (f["picture"].as_str(), &plan) { list.push((format!("{key} {}", f["label"].as_str().unwrap_or("")), plan.clone(), open(p, f["back"].as_str())?)); } }
                 }
                 for (name, plan, img) in list {
                     let pic = mm::Picture::new(&img);
-                    let real = if plan.guessed { Fit { k: plan.fits[0].k * 1.9, ..plan.fits[0] } } else { Fit { x: plan.fits[0].x + 5.0, y: plan.fits[0].y - 6.0, ..plan.fits[0] } };
+                    let real = if plan.paper { plan.fits[3] } else { Fit { x: plan.fits[0].x + 5.0, y: plan.fits[0].y - 6.0, ..plan.fits[0] } };
                     let laid_on = if what == "maps" { lay(&px, win, &plan, &img, &real) } else { px.clone() };
                     let t = Instant::now();
                     match cut_shot(&laid_on, win, &plan.pane).and_then(|s| mm::find(&s, &pic, &plan)) {
-                        Some(f) => println!("{name}: {} {:.2} à côté {:.2}, {:.0} {:.0} k {:.3}{} ({} ms)", if f.sure(plan.guessed) { "OUI" } else { "non" }, f.score, f.beside, f.fit.x, f.fit.y, f.fit.k,
+                        Some(f) => println!("{name}: {} {:.2} à côté {:.2}, {:.0} {:.0} k {:.3}{} ({} ms)", if f.sure(&plan) { "OUI" } else { "non" }, f.score, f.beside, f.fit.x, f.fit.y, f.fit.k,
                             if what == "maps" { format!(", écart {:.1} unités", f.fit.apart(&real)) } else { String::new() }, t.elapsed().as_millis()),
                         None => println!("{name}: rien"),
                     }

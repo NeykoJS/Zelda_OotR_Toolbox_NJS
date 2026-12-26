@@ -68,6 +68,9 @@ pub fn mods_overview(mods: &str, library: Option<&PartyLibrary>) -> Vec<ModRow> 
             } else if name == crate::comfort_mod::FOLDER {
                 let options = crate::comfort_mod::installed(Path::new(mods)).unwrap_or_default();
                 rows.push(row("Turbo A et Passer avec X", "Quality of life", if options.any() { "Active" } else { "Set aside" }, options.summary().into()));
+            } else if name == crate::comfort_mod::OCARINA_FOLDER {
+                let on = crate::comfort_mod::ocarina_on(Path::new(mods));
+                rows.push(row("Ocarina automatique", "Quality of life", if on { "Active" } else { "Set aside" }, if on { "Joue les chants appris" } else { "Éteint" }.into()));
             } else {
                 rows.push(row(&name, "Other mod", "Active", "Autre mod, jamais déplacé".into()));
             }

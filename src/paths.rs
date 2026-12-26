@@ -69,6 +69,17 @@ pub fn state_dir() -> PathBuf { data_dir().join("app") }
 pub fn seeds_dir() -> PathBuf { data_dir().join("seeds") }
 pub fn error_log() -> PathBuf { data_dir().join("last-error.log") }
 
+/// Writes a file of the Toolbox's own. A folder copied from a read-only place keeps that mark on Windows, and every save
+/// is then refused: the mark is taken off, and the file written again.
+pub fn write_ours(path: &Path, text: &str) -> std::io::Result<()> {
+    let first = std::fs::write(path, text);
+    let Some(mut rights) = first.as_ref().err().and_then(|_| std::fs::metadata(path).ok()).map(|m| m.permissions()).filter(|r| r.readonly()) else { return first };
+    #[allow(clippy::permissions_set_readonly_false)]
+    rights.set_readonly(false);
+    if std::fs::set_permissions(path, rights).is_err() { return first; }
+    std::fs::write(path, text)
+}
+
 pub fn write_error_log(trace: &str) {
     let path = error_log();
     let _ = std::fs::create_dir_all(path.parent().unwrap());
@@ -88,3 +99,18 @@ pub fn now_iso_utc() -> String {
 }
 
 pub fn casefold(s: &str) -> String { s.to_lowercase().replace('ß', "ss") }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_read_only_file_of_ours_is_written_all_the_same() {
+        let t = tempdir::TempDir::new("ours").unwrap();
+        let f = t.path().join("gui_state.json");
+        std::fs::write(&f, "before").unwrap();
+        let mut rights = std::fs::metadata(&f).unwrap().permissions();
+        rights.set_readonly(true);
+        std::fs::set_permissions(&f, rights).unwrap();
+        super::write_ours(&f, "after").unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "after");
+    }
+}

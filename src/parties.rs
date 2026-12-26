@@ -64,11 +64,11 @@ pub fn plain_tree(path: &Path) -> Result<()> {
     let path = absolute(path);
     for e in path.ancestors() {
         if e.as_os_str().is_empty() { continue; }
-        if linked(e) { bail!("Linked folders cannot be used for parties: {}", e.display()); }
+        if linked(e) { bail!("Un dossier lié (raccourci système) ne peut pas servir aux parties : {}", e.display()); }
     }
     if path.exists() {
         for e in crate::fsutil::walk_all(&path) {
-            if linked(&e) { bail!("Linked files cannot be used for parties: {}", e.display()); }
+            if linked(&e) { bail!("Un fichier lié (raccourci système) ne peut pas servir aux parties : {}", e.display()); }
         }
     }
     Ok(())
@@ -79,7 +79,7 @@ fn sha_file(p: &Path) -> Result<String> { Ok(hex::encode(Sha256::digest(std::fs:
 pub fn copy_verified(source: &Path, destination: &Path) -> Result<()> {
     use crate::path_safety::{fs_path, validate_file_path};
     plain_tree(source)?;
-    if fs_path(destination).exists() { bail!("Destination already exists: {}", destination.display()); }
+    if fs_path(destination).exists() { bail!("La destination existe déjà : {}", destination.display()); }
     std::fs::create_dir_all(fs_path(destination))?;
     let mut files = vec![];
     // A folder always comes before what it holds.
@@ -91,7 +91,7 @@ pub fn copy_verified(source: &Path, destination: &Path) -> Result<()> {
         validate_file_path(copied, "Party file")?;
         let (from, to) = (fs_path(original), fs_path(copied));
         crate::fsutil::copy_file(&from, &to)?;
-        if std::fs::read(&from)? != std::fs::read(&to)? { bail!("Copy verification failed: {}", original.display()); }
+        if std::fs::read(&from)? != std::fs::read(&to)? { bail!("La copie ne correspond pas à l'original : {}", original.display()); }
         Ok(())
     })
 }
@@ -118,13 +118,13 @@ pub fn validate_save_root(path: &Path) -> Result<PathBuf> {
     plain_tree(&path)?;
     let path = resolve(&path);
     if path.exists() {
-        if !path.is_dir() { bail!("Choose the save account folder, not a file."); }
+        if !path.is_dir() { bail!("Choisis le dossier du compte de sauvegarde, pas un fichier."); }
         if children(&path).iter().any(|p| p.is_dir() && !name_of(p).starts_with("slot_")) {
-            bail!("Choose the account folder directly containing slot_00, slot_01… Do not choose the emulator NAND or the general save folder.");
+            bail!("Choisis le dossier du compte qui contient directement slot_00, slot_01… et non le dossier général des sauvegardes.");
         }
     }
     if path.parent().is_none() || ["save", "saves", "nand", "mods", "load", "user"].contains(&name_of(&path).to_lowercase().as_str()) {
-        bail!("Choose a dedicated save account folder containing slot_* folders.");
+        bail!("Choisis un dossier de compte de sauvegarde qui contient les dossiers slot_*.");
     }
     Ok(path)
 }
@@ -173,7 +173,7 @@ impl PartyLibrary {
         let mut handle = std::fs::OpenOptions::new().create(true).append(true).read(true).open(self.root.join(".lock"))?;
         if handle.metadata()?.len() == 0 { handle.write_all(b"0")?; handle.flush()?; }
         handle.seek(std::io::SeekFrom::Start(0))?;
-        if handle.try_lock_exclusive().is_err() { bail!("Another randomizer is updating Saves. Wait for it to finish."); }
+        if handle.try_lock_exclusive().is_err() { bail!("Une autre Toolbox modifie déjà les parties. Attends qu'elle ait fini."); }
         guard.set(1);
         let r = (|| {
             if !recovering && self.journal.exists() { self.recover()?; }
@@ -194,25 +194,25 @@ impl PartyLibrary {
             let mut m = Map::new(); m.insert("version".into(), Value::from(1)); m.insert("active".into(), Value::Null); return Ok(m);
         }
         let v = pyjson::read(&self.index_path)?;
-        match v { Value::Object(m) if m.get("version").and_then(|x| x.as_i64()) == Some(1) => Ok(m), _ => bail!("Unsupported party library.") }
+        match v { Value::Object(m) if m.get("version").and_then(|x| x.as_i64()) == Some(1) => Ok(m), _ => bail!("Ces parties viennent d'une version de la Toolbox qui n'est pas prise en charge.") }
     }
 
     pub fn active_id(&self) -> Result<Option<String>> { Ok(self.index()?.get("active").and_then(|v| v.as_str()).map(String::from)) }
 
     pub fn folder(&self, ident: &str) -> Result<PathBuf> {
-        if !is_hex32(ident) { bail!("Invalid party identifier."); }
+        if !is_hex32(ident) { bail!("L'identifiant de la partie n'est pas valide."); }
         Ok(self.root.join(ident))
     }
 
     pub fn get(&self, ident: &str) -> Result<Party> {
         let v = pyjson::read(&self.folder(ident)?.join("party.json"))?;
-        let Value::Object(m) = v else { bail!("Inconsistent party metadata.") };
+        let Value::Object(m) = v else { bail!("Les informations de la partie sont incohérentes.") };
         let p = Party(m);
-        if p.id() != ident { bail!("Inconsistent party metadata."); }
+        if p.id() != ident { bail!("Les informations de la partie sont incohérentes."); }
         if p.is_standard() {
-            if p.0.get("mod_name").and_then(|v| v.as_str()) != Some("") || p.0.get("seed_id").and_then(|v| v.as_str()) != Some("") { bail!("Invalid standard game."); }
+            if p.0.get("mod_name").and_then(|v| v.as_str()) != Some("") || p.0.get("seed_id").and_then(|v| v.as_str()) != Some("") { bail!("La partie standard n'est pas valide."); }
         } else if p.mod_name() != format!("OoT_Randomizer_{}", p.seed_id().chars().take(16).collect::<String>()) {
-            bail!("Invalid party mod folder.");
+            bail!("Le dossier du mod de la partie n'est pas valide.");
         }
         Ok(p)
     }
@@ -235,7 +235,7 @@ impl PartyLibrary {
 
     pub fn bundle(&self, party: &Party) -> Result<PathBuf> {
         let rev = party.revision();
-        if !is_hex32(&rev) { bail!("Invalid party revision."); }
+        if !is_hex32(&rev) { bail!("La version de la partie n'est pas valide."); }
         Ok(self.folder(&party.id())?.join("snapshots").join(rev))
     }
 
@@ -278,16 +278,16 @@ impl PartyLibrary {
         validate_path_headroom(&saves, SAVE_ACCOUNT_HEADROOM, "Save account folder", true)?;
         validate_path_headroom(&self.root, 195, "Parties library folder", false)?;
         for (a, b) in [(&mods, &saves), (&mods, &self.root), (&saves, &self.root)] {
-            if a == b || a.starts_with(b) || b.starts_with(a) { bail!("The library, mods and save folders must be separate."); }
+            if a == b || a.starts_with(b) || b.starts_with(a) { bail!("Les dossiers des parties, des mods et des sauvegardes doivent être séparés."); }
         }
         Ok((mods, saves))
     }
 
     fn check_name(&self, name: &str, ident: Option<&str>) -> Result<String> {
         let name = name.trim();
-        if name.is_empty() || name.chars().count() > 100 || name.chars().any(|c| (c as u32) < 32) { bail!("Give the party a name (1–100 characters)."); }
+        if name.is_empty() || name.chars().count() > 100 || name.chars().any(|c| (c as u32) < 32) { bail!("Donne un nom à la partie (de 1 à 100 caractères)."); }
         let cf = crate::paths::casefold(name);
-        if self.list()?.iter().any(|p| Some(p.id().as_str()) != ident && crate::paths::casefold(&p.name()) == cf) { bail!("A party already has this name."); }
+        if self.list()?.iter().any(|p| Some(p.id().as_str()) != ident && crate::paths::casefold(&p.name()) == cf) { bail!("Une partie porte déjà ce nom."); }
         Ok(name.to_string())
     }
 
@@ -336,43 +336,43 @@ impl PartyLibrary {
             let (mods, saves) = self.targets(mods, saves)?;
             let outgoing = match self.active_id()? { Some(i) => Some(self.get(&i)?), None => None };
             if continuing {
-                let Some(out) = outgoing.as_ref().filter(|o| !o.is_standard()) else { bail!("There is no active party to continue.") };
+                let Some(out) = outgoing.as_ref().filter(|o| !o.is_standard()) else { bail!("Aucune partie active à continuer.") };
                 let old = read_artifact(&self.bundle(out)?.join("seed"))?.manifest;
                 let same = Settings::from_dict(&old["settings"])?.to_dict()? == Settings::from_dict(&Value::Object(settings.to_dict()?))?.to_dict()?;
                 if PathBuf::from(out.mods()) != mods || PathBuf::from(out.saves()) != saves || !same {
-                    bail!("Only a regeneration with the same settings can continue the active save.");
+                    bail!("Seule une seed refaite avec les mêmes réglages peut continuer la sauvegarde active.");
                 }
             }
             if let Some(out) = outgoing.as_ref().filter(|o| Path::new(&o.mods()).exists() && !o.is_standard()) {
                 let out_seed = Path::new(&out.mods()).join(out.mod_name());
                 if out_seed.exists() {
-                    if read_artifact(&out_seed)?.manifest["seed_id"].as_str() != Some(&out.seed_id()) { bail!("The installed seed changed outside Saves. Restore it before switching."); }
+                    if read_artifact(&out_seed)?.manifest["seed_id"].as_str() != Some(&out.seed_id()) { bail!("La seed installée a été modifiée hors de la Toolbox. Rétablis-la avant de changer de partie."); }
                 } else if read_artifact(&self.bundle(out)?.join("seed"))?.manifest["seed_id"].as_str() != Some(&out.seed_id()) {
-                    bail!("The stored seed belongs to another party.");
+                    bail!("La seed rangée appartient à une autre partie.");
                 }
             }
             let owned = outgoing.as_ref().filter(|o| !o.is_standard()).map(|o| Path::new(&o.mods()).join(o.mod_name()));
             if mods.exists() && Self::installed_seeds(&mods).iter().any(|p| Some(p) != owned.as_ref()) {
-                bail!("An unmanaged seed is installed here. Preserve it as a party first.");
+                bail!("Une seed que la Toolbox ne gère pas est installée ici. Garde-la d'abord comme partie.");
             }
             let owns_save = outgoing.as_ref().map(|o| PathBuf::from(o.saves()) == saves).unwrap_or(false);
             if let Some(twin) = work_twin(&saves) {
                 if !owns_save && twin.exists() && dir_nonempty(&twin) {
-                    bail!("Longshot's working copy of this save account (save-work) holds saves. Keep the installed game first or choose an empty save account folder.");
+                    bail!("La copie de travail de Longshot pour ce compte (save-work) contient des sauvegardes. Garde d'abord la partie installée, ou choisis un dossier de compte vide.");
                 }
             }
             if saves.exists() && dir_nonempty(&saves) && !owns_save {
-                bail!("This destination already contains saves. Preserve its installed game first or choose an empty save account folder.");
+                bail!("Ce dossier contient déjà des sauvegardes. Garde d'abord la partie installée, ou choisis un dossier de compte vide.");
             }
             let target_mod = mods.join(format!("OoT_Randomizer_{}", &settings_identity(settings)?[..16]));
-            if target_mod.exists() && Some(&target_mod) != owned.as_ref() { bail!("The target mod folder already exists and is not managed by this party."); }
+            if target_mod.exists() && Some(&target_mod) != owned.as_ref() { bail!("Le dossier du mod existe déjà et n'appartient pas à cette partie."); }
             let mut repl: Vec<PathBuf> = vec![];
             if let Some(out) = &outgoing {
                 if Path::new(&out.mods()).exists() { if let Some(o) = &owned { repl.push(o.clone()); } }
                 if Path::new(&out.saves()).exists() { repl.push(PathBuf::from(out.saves())); }
             }
             for p in [target_mod, saves.clone()] { if !repl.contains(&p) { repl.push(p); } }
-            if overlap(&repl) { bail!("Party destinations overlap. Choose separate save accounts and mods folders."); }
+            if overlap(&repl) { bail!("Les dossiers des parties se chevauchent. Choisis des dossiers de sauvegarde et de mods séparés."); }
             Ok((mods, saves))
         })
     }
@@ -388,19 +388,19 @@ impl PartyLibrary {
             let manifest = read_artifact(&seed)?.manifest;
             let mut continued: Option<PathBuf> = None;
             if continue_active {
-                if self.active_id()?.is_none() { bail!("There is no active party to continue."); }
-                let active = self.refresh(None)?.ok_or_else(|| anyhow!("There is no active party to continue."))?;
-                if active.is_standard() { bail!("The standard game has no seed to continue."); }
+                if self.active_id()?.is_none() { bail!("Aucune partie active à continuer."); }
+                let active = self.refresh(None)?.ok_or_else(|| anyhow!("Aucune partie active à continuer."))?;
+                if active.is_standard() { bail!("La partie standard n'a pas de seed à continuer."); }
                 let old = read_artifact(&self.bundle(&active)?.join("seed"))?.manifest;
                 let same = Settings::from_dict(&old["settings"])?.to_dict()? == Settings::from_dict(&manifest["settings"])?.to_dict()?;
                 if PathBuf::from(active.mods()) != mods || PathBuf::from(active.saves()) != saves || !same {
-                    bail!("Only a regeneration with the same settings can continue the active save.");
+                    bail!("Seule une seed refaite avec les mêmes réglages peut continuer la sauvegarde active.");
                 }
                 continued = Some(self.bundle(&active)?.join("save"));
             }
             if capture {
-                if self.active_id()?.is_some() || seed.parent() != Some(mods.as_path()) { bail!("Only an unmanaged installed seed can be adopted."); }
-                if Self::installed_seeds(&mods) != vec![seed.clone()] { bail!("Keep exactly one randomizer seed in this mods folder before adopting it."); }
+                if self.active_id()?.is_some() || seed.parent() != Some(mods.as_path()) { bail!("Seule une seed installée que la Toolbox ne gère pas encore peut être reprise."); }
+                if Self::installed_seeds(&mods) != vec![seed.clone()] { bail!("Garde une seule seed dans le dossier des mods avant de la reprendre."); }
                 if manifest.get("tracking").map(crate::randomizer::save_patch::truthy).unwrap_or(false) {
                     let tracking = pyjson::read(&seed.join("tracking.json"))?;
                     let marker = tracking["seed_marker"].as_i64().or_else(|| tracking["seed_marker"].as_str().and_then(|s| s.parse().ok())).unwrap_or(0) as u32;
@@ -408,7 +408,7 @@ impl PartyLibrary {
                         let p = slot.join("progress.sav");
                         if name_of(&slot).starts_with("slot_") && p.is_file() {
                             if crate::formats::save_file::load_snapshot(&p)?.bools.get(&marker) != Some(&true) {
-                                bail!("This save account contains a save from another seed: {}. Choose the account of the installed seed.", p.display());
+                                bail!("Ce compte contient une sauvegarde d'une autre seed : {}. Choisis le compte de la seed installée.", p.display());
                             }
                         }
                     }
@@ -459,8 +459,8 @@ impl PartyLibrary {
             let name = self.check_name(name, None)?;
             let (mods, saves) = self.targets(mods, saves)?;
             if capture {
-                if self.active_id()?.is_some() { bail!("A game is already active: its saves are kept at the next switch."); }
-                if mods.exists() && !Self::installed_seeds(&mods).is_empty() { bail!("A randomizer seed is installed: keep it as a randomizer game instead."); }
+                if self.active_id()?.is_some() { bail!("Une partie est déjà active : ses sauvegardes seront gardées au prochain changement."); }
+                if mods.exists() && !Self::installed_seeds(&mods).is_empty() { bail!("Une seed est installée : garde-la plutôt comme partie randomizer."); }
             }
             let mut m = Map::new();
             m.insert("id".into(), Value::from(new_id()));
@@ -493,7 +493,7 @@ impl PartyLibrary {
             if party.is_standard() { return Ok(Some(self.snapshot(&party, None, Some(&saves))?)); }
             let seed = mods.join(party.mod_name());
             if read_artifact(&seed)?.manifest["seed_id"].as_str() != Some(&party.seed_id()) {
-                bail!("The installed seed changed outside Saves. Restore it before switching.");
+                bail!("La seed installée a été modifiée hors de la Toolbox. Rétablis-la avant de changer de partie.");
             }
             if let Some(a) = ap_address { party = party.with("ap_address", a); }
             Ok(Some(self.snapshot(&party, Some(&seed), Some(&saves))?))
@@ -549,7 +549,7 @@ impl PartyLibrary {
 
     pub fn delete(&self, ident: &str) -> Result<()> {
         self.op(false, || {
-            if self.active_id()?.as_deref() == Some(ident) { bail!("Activate another party before deleting this one."); }
+            if self.active_id()?.as_deref() == Some(ident) { bail!("Active une autre partie avant de supprimer celle-ci."); }
             self.get(ident)?;
             let trash = self.root.join(".deleted");
             std::fs::create_dir_all(&trash)?;
@@ -563,9 +563,9 @@ impl PartyLibrary {
     fn deleted_folder(&self, key: &str) -> Result<PathBuf> {
         let (ident, suffix) = key.split_once('-').unwrap_or((key, ""));
         self.folder(ident)?;
-        if suffix.len() != 8 || !suffix.chars().all(|c| "0123456789abcdef".contains(c)) { bail!("Invalid deleted game."); }
+        if suffix.len() != 8 || !suffix.chars().all(|c| "0123456789abcdef".contains(c)) { bail!("La partie supprimée n'est pas valide."); }
         let path = self.root.join(".deleted").join(key);
-        if !path.is_dir() { bail!("This deleted game is no longer there."); }
+        if !path.is_dir() { bail!("Cette partie supprimée n'est plus là."); }
         plain_tree(&path)?;
         Ok(path)
     }
@@ -632,7 +632,7 @@ impl PartyLibrary {
             let path = self.deleted_folder(key)?;
             let ident = key.split('-').next().unwrap().to_string();
             let party = pyjson::read(&path.join("party.json"))?;
-            if self.folder(&ident)?.exists() { bail!("This game is already in Saves."); }
+            if self.folder(&ident)?.exists() { bail!("Cette partie est déjà dans tes parties."); }
             let name = party.get("name").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).unwrap_or("Restored game").to_string();
             let taken: Vec<String> = self.list()?.iter().map(|p| crate::paths::casefold(&p.name())).collect();
             let mut number = 1;
@@ -672,7 +672,7 @@ impl PartyLibrary {
             let mut manifest = None;
             if !standard {
                 let m = read_artifact(&incoming.join("seed"))?.manifest;
-                if m["seed_id"].as_str() != Some(&target.seed_id()) { bail!("The stored seed belongs to another party."); }
+                if m["seed_id"].as_str() != Some(&target.seed_id()) { bail!("La seed rangée appartient à une autre partie."); }
                 manifest = Some(m);
             }
             plain_tree(&incoming)?;
@@ -680,26 +680,26 @@ impl PartyLibrary {
             let bad = integrity.get("version").and_then(|v| v.as_i64()) != Some(1) || !incoming.join("save").is_dir()
                 || Some(&hashes_value(&incoming.join("save"))?) != integrity.get("saves")
                 || (integrity.get("work").is_some() && Some(&hashes_value(&incoming.join("save-work"))?) != integrity.get("work"));
-            if bad { bail!("The stored saves are incomplete or modified. Restore the previous snapshot before switching."); }
+            if bad { bail!("Les sauvegardes rangées sont incomplètes ou modifiées. Rétablis la copie précédente avant de changer de partie."); }
             let mut outgoing = match &active { Some(i) => Some(self.get(i)?), None => None };
             let owned = outgoing.as_ref().filter(|o| !o.is_standard()).map(|o| Path::new(&o.mods()).join(o.mod_name()));
             if mods.exists() && Self::installed_seeds(&mods).iter().any(|p| Some(p) != owned.as_ref()) {
-                bail!("An unmanaged seed is installed here. Preserve it as a party first.");
+                bail!("Une seed que la Toolbox ne gère pas est installée ici. Garde-la d'abord comme partie.");
             }
             let owns_save = outgoing.as_ref().map(|o| PathBuf::from(o.saves()) == saves).unwrap_or(false);
             let twin = work_twin(&saves);
             if let Some(t) = &twin {
                 if !owns_save && t.exists() && dir_nonempty(t) {
-                    bail!("Longshot's working copy of this save account (save-work) holds saves. Keep the installed game first or choose an empty save account folder.");
+                    bail!("La copie de travail de Longshot pour ce compte (save-work) contient des sauvegardes. Garde d'abord la partie installée, ou choisis un dossier de compte vide.");
                 }
             }
             if saves.exists() && dir_nonempty(&saves) && !owns_save {
-                bail!("This destination already contains saves. Preserve its installed game first or choose an empty save account folder.");
+                bail!("Ce dossier contient déjà des sauvegardes. Garde d'abord la partie installée, ou choisis un dossier de compte vide.");
             }
             if mods.exists() && !standard {
                 let skip = outgoing.as_ref().filter(|o| PathBuf::from(o.mods()) == mods).map(|o| o.mod_name()).unwrap_or_default();
                 let conflicts = conflicting_mods(&mods, manifest.as_ref().unwrap(), &skip);
-                if !conflicts.is_empty() { bail!("Conflicting mods: {}", conflicts.join(", ")); }
+                if !conflicts.is_empty() { bail!("Mods en conflit : {}", conflicts.join(", ")); }
             }
             let outgoing_missing = outgoing.as_ref().map(|o| !Path::new(&o.mods()).exists()).unwrap_or(false);
             if let Some(out) = outgoing.clone() {
@@ -726,9 +726,9 @@ impl PartyLibrary {
             put(saves.clone(), Some(incoming.join("save")), &mut repl);
             if let Some(t) = &twin { put(t.clone(), Some(incoming.join(if integrity.get("work").is_some() { "save-work" } else { "save" })), &mut repl); }
             let paths: Vec<PathBuf> = repl.iter().map(|r| r.0.clone()).collect();
-            if overlap(&paths) { bail!("Party destinations overlap. Choose separate save accounts and mods folders."); }
+            if overlap(&paths) { bail!("Les dossiers des parties se chevauchent. Choisis des dossiers de sauvegarde et de mods séparés."); }
             if !standard && mods.join(target.mod_name()).exists() && Some(mods.join(target.mod_name())) != owned {
-                bail!("The target mod folder already exists and is not managed by this party.");
+                bail!("Le dossier du mod existe déjà et n'appartient pas à cette partie.");
             }
             let parked = if !standard { self.park_qol(&mods)? } else { None };
             if let Err(e) = self.install(repl, ident) {
@@ -750,7 +750,7 @@ impl PartyLibrary {
         if !is_qol_install(&source) { return Ok(None); }
         let target = self.parked_qol(mods);
         if target.exists() {
-            if !is_qol_install(&target) { bail!("Unexpected folder in the place kept for {QOL_FOLDER}: {}", target.display()); }
+            if !is_qol_install(&target) { bail!("Dossier inattendu à la place réservée à {QOL_FOLDER} : {}", target.display()); }
             std::fs::remove_dir_all(&target)?;
         }
         std::fs::create_dir_all(target.parent().unwrap())?;
@@ -830,12 +830,12 @@ impl PartyLibrary {
             let ops = journal["operations"].as_array().cloned().unwrap_or_default();
             for op in &ops {
                 let d = PathBuf::from(op["destination"].as_str().unwrap_or(""));
-                if !allowed.contains(&d) { bail!("Recovery destination is not owned by a party: {}", d.display()); }
+                if !allowed.contains(&d) { bail!("La destination de la récupération n'appartient à aucune partie : {}", d.display()); }
                 for (k, prefix) in [("stage", ".party-stage-"), ("backup", ".party-backup-")] {
                     let p = PathBuf::from(op[k].as_str().unwrap_or(""));
                     let n = name_of(&p);
                     let ok = p.parent() == d.parent() && n.starts_with(prefix) && is_hex32(&n[prefix.len()..]);
-                    if !ok { bail!("Invalid recovery path: {}", p.display()); }
+                    if !ok { bail!("Le chemin de récupération n'est pas valide : {}", p.display()); }
                     plain_tree(&p)?;
                 }
                 plain_tree(&d)?;

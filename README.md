@@ -10,7 +10,7 @@ Randomizer, carte interactive et Archipelago pour le remake de *The Legend of Ze
 - **Minimap du jeu** : les checks restants se dessinent directement dessus (F9 pour les masquer).
 - **Notifications en jeu** : les objets trouvés, envoyés et reçus s'affichent par-dessus le jeu.
 - **Parties** : chaque partie garde sa seed et ses sauvegardes.
-- **Confort de jeu** : Turbo A et « Passer avec X », à allumer dans la page **Mods**.
+- **Confort de jeu** : Turbo A, « Passer avec X » et ocarina automatique, à allumer dans la page **Mods**.
 
 L'interface est en français. Windows 10 ou 11, 64 bits.
 
@@ -92,12 +92,13 @@ Chaque partie garde sa seed et ses sauvegardes. Elles sont rangées en trois col
 
 La liste des mods de Longshot et leur état. Il n'y a rien à activer à la main : la Toolbox met en place ceux de la partie choisie et range les autres.
 
-**Confort de jeu** sert à toutes les parties. Les deux options sont éteintes au départ, et Longshot demande votre accord une seule fois, au lancement du jeu.
+**Confort de jeu** sert à toutes les parties : ces options restent actives à côté du mod de la seed. Elles sont éteintes au départ, et Longshot demande votre accord une seule fois par mod, au lancement du jeu.
 
 - **Turbo A** : garder A enfoncé fait défiler les dialogues. Les scènes doublées gardent le rythme de la voix.
 - **Passer avec X** : garder X enfoncé un peu plus d'une seconde passe une scène. Certaines demandent un deuxième appui.
+- **Ocarina automatique** : ocarina en main, gardez ZL (L2 ou LT) pour ouvrir la liste des chants. Gauche et droite de la croix choisissent un chant déjà appris, bas le joue. B arrête.
 
-**Sans randomizer** concerne les parties standard : intro passable et coffres sans cinématique. Fermez le jeu avant de cliquer sur **Mettre à jour les réglages**. Pour une seed, ces choix se font dans **Nouvelle seed**.
+**Sans randomizer** concerne les parties standard : intro passable (une scène du début, pas la tapisserie) et coffres sans cinématique. Ce mod, OoT_QoL, est mis de côté avec une seed et remis avec une partie standard. Fermez le jeu avant de cliquer sur **Mettre à jour les réglages**. Pour une seed, ces choix se font dans **Nouvelle seed**.
 
 ### Tracker
 
@@ -159,7 +160,7 @@ Pour jouer à plusieurs, chacun dans son monde, avec des objets mélangés entre
 3. Glissez-le dans la page **Archipelago** : l'adresse du serveur et le pseudo se remplissent.
 4. Connectez-vous, lancez le jeu et chargez la sauvegarde de cette partie. Les objets reçus n'arrivent qu'une fois la sauvegarde chargée.
 
-Pour une nouvelle partie, l'hôte et tous les joueurs du remake doivent avoir la Toolbox 1.3.0. Une partie déjà commencée continue sans rien refaire.
+Pour une nouvelle partie, l'hôte et tous les joueurs du remake doivent avoir la Toolbox 1.3.0 ou une version plus récente. Une partie déjà commencée continue sans rien refaire.
 
 - **Joueurs** montre la progression et la présence de chacun.
 - **Anti-blocage automatique** renvoie les objets qui ne sont pas arrivés et vérifie que votre jeu correspond à la partie du serveur.
@@ -196,7 +197,7 @@ La vérification n'envoie rien sur vous, votre PC ou votre partie : GitHub voit 
 
 ## État du projet
 
-Essayé en jeu, au clavier : une seed solo, l'envoi de checks vers Archipelago et la réception d'un objet venant d'un autre joueur, les réglages proposés dans **Nouvelle seed** (sur des seeds d'essai, un essai par famille de réglages), les étages de neuf donjons, Turbo A et « Passer avec X ». Pas encore confirmé en jeu : la minimap de toutes les zones et de tous les donjons, les autres options de confort et les textures dorées. Les checks de la minimap demandent à la Toolbox de lire l'image du jeu à l'écran. Pour une zone qu'elle ne reconnaît pas, elle garde une petite image du coin du jeu dans `data\app\minimap`, sur votre PC seulement. Signalez un problème dans les [Issues](https://github.com/NeykoJS/Zelda_OotR_Toolbox_NJS/issues), sans y joindre de fichier du jeu.
+Essayé en jeu, au clavier : une seed solo, l'envoi de checks vers Archipelago et la réception d'objets, les réglages proposés dans **Nouvelle seed** (sur des seeds d'essai, un essai par famille de réglages), les étages de onze donjons, la minimap dans trois donjons et plusieurs zones extérieures, Turbo A, « Passer avec X », l'ocarina automatique, les coffres sans cinématique et une texture dorée. Pas encore confirmé en jeu : la minimap de tous les autres lieux, l'ocarina automatique et Turbo A pendant une leçon de chant, et les appuis sur une vraie manette. Le badge RANDOMIZER ou ARCHIPELAGO ne se voit que sur l'écran-titre, donc pas quand Longshot le saute. Les checks de la minimap demandent à la Toolbox de lire l'image du jeu à l'écran. Pour une zone qu'elle ne reconnaît pas, elle garde une petite image du coin du jeu dans `data\app\minimap`, sur votre PC seulement. Signalez un problème dans les [Issues](https://github.com/NeykoJS/Zelda_OotR_Toolbox_NJS/issues), sans y joindre de fichier du jeu.
 
 Seule la version 4.2.0 de Longshot a été essayée.
 

@@ -15,6 +15,21 @@ const FIELD_SIDE: f64 = 960.0;
 const DUNGEON: (f64, f64) = (1536.0, -690.0);
 const DUNGEON_SIDE: f64 = 552.0;
 const DUNGEON_MAP: f64 = 1300.0;
+/// Sizes the game gives to the dungeons' maps, in the order of its list. It names no dungeon: they
+/// come in the order of the game, seen on the screen for Jabu-Jabu (1.6) and the Fire Temple (1.1).
+/// Which of the Spirit and Shadow temples comes first is not known: both sizes are tried.
+const DUNGEON_SCALES: [f64; 6] = [0.95, 1.0, 1.1, 1.2, 1.6, 1.8];
+fn dungeon_scales(key: &str) -> &'static [f64] {
+    match key {
+        "InsideTheDekuTree" => &[0.95],
+        "InsideJabuJabuBelly" => &[1.6],
+        "FireTemple" => &[1.1],
+        "DodongoCavern" | "ForestTemple" | "WaterTemple" | "IceCavern" => &[1.2],
+        "SpiritTemple" | "ShadowTemple" => &[0.95, 1.1],
+        "BottomOfTheWell" => &[1.8],
+        _ => &DUNGEON_SCALES,
+    }
+}
 
 /// Zone → (shift x, shift y, scale). The game does not name the zones of its list: this order was
 /// deduced (all the drawings then end in the same corner) and checked on a screen of the ranch.
@@ -93,8 +108,10 @@ pub type Pane = [f64; 4];
 pub struct Plan { pub pane: Pane, pub fits: Vec<Fit>,
     /// World covered by the picture: (min x, min z, max x, max z).
     pub frame: [f64; 4],
-    /// Scale not known from the game's files: a find must be clearer.
-    pub guessed: bool }
+    /// Place not known for sure from the game's files: a find must be clearer.
+    pub guessed: bool,
+    /// Dungeon: rooms drawn on brown paper, dark until Link has been there.
+    pub paper: bool }
 
 fn pane(x: f64, y: f64, side: f64) -> Pane {
     let h = side / 2.0;
@@ -109,30 +126,42 @@ fn parts(rooms: &Value, key: &str) -> Vec<(f64, f64, f64)> {
 
 /// The plan for a map outside; None when the game draws no minimap there.
 pub fn field_plan(layout: &Value, key: &str, rooms: &Value) -> Option<Plan> {
-    let (_, dx, dy, scale) = *SHIFTS.iter().find(|s| s.0 == mi::split_banc(key).0)?;
+    let shift = SHIFTS.iter().find(|s| s.0 == mi::split_banc(key).0)?;
+    plan_at(layout, key, rooms, (shift.1, shift.2, shift.3), false)
+}
+
+/// The same map at the place of another zone: the order of the shifts was deduced, so that a zone
+/// never seen at its own place is also looked for at the others', one at a time (`turn`).
+pub fn field_elsewhere(layout: &Value, key: &str, rooms: &Value, turn: usize) -> Option<Plan> {
+    let own = SHIFTS.iter().find(|s| s.0 == mi::split_banc(key).0)?;
+    let mut others: Vec<(f64, f64, f64)> = SHIFTS.iter().map(|s| (s.1, s.2, s.3)).chain([(130.0, -70.0, 1.0)]).filter(|s| *s != (own.1, own.2, own.3)).collect();
+    others.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    others.dedup();
+    plan_at(layout, key, rooms, others[turn % others.len()], true)
+}
+
+fn plan_at(layout: &Value, key: &str, rooms: &Value, (dx, dy, scale): (f64, f64, f64), guessed: bool) -> Option<Plan> {
     let (cx, cz, height) = (layout["center"][0].as_f64()?, layout["center"][1].as_f64()?, layout["height"].as_f64().filter(|h| *h > 0.0)?);
     let (x, y, k) = (FIELD.0 + dx, FIELD.1 + dy, FIELD_SIDE / height * scale);
     let mut fits = vec![Fit { x, y, wx: cx, wz: cz, k }];
     // The fortress and the meadow show one part at a time, enlarged.
     for (wx, wz, zoom) in parts(rooms, key) { fits.push(Fit { x, y, wx, wz, k: k * zoom }); }
-    Some(Plan { pane: pane(x, y, FIELD_SIDE * scale), fits, frame: [cx - height / 2.0, cz - height / 2.0, cx + height / 2.0, cz + height / 2.0], guessed: false })
+    Some(Plan { pane: pane(x, y, FIELD_SIDE * scale), fits, frame: [cx - height / 2.0, cz - height / 2.0, cx + height / 2.0, cz + height / 2.0], guessed, paper: false })
 }
 
-/// The plan for a dungeon floor: the window is centred on a room near Link. The scale of each
-/// dungeon is not in the files; `known` is the one found earlier (units per metre at zoom 1).
-pub fn dungeon_plan(layout: &Value, key: &str, rooms: &Value, link: (f64, f64), known: Option<f64>) -> Option<Plan> {
+/// The plan for a dungeon floor: the window is centred on a room near Link.
+pub fn dungeon_plan(layout: &Value, key: &str, rooms: &Value, link: (f64, f64)) -> Option<Plan> {
     let width = layout["height"].as_f64().filter(|h| *h > 0.0)?;
     let mut near = parts(rooms, key);
     near.sort_by(|a, b| (a.0 - link.0).hypot(a.1 - link.1).total_cmp(&(b.0 - link.0).hypot(b.1 - link.1)));
-    near.truncate(4);
-    let scales: Vec<f64> = match known { Some(k) => vec![k], None => (0..44).map(|i| DUNGEON_MAP / width * 0.45 * 1.04f64.powi(i)).collect() };
+    // The same room is often listed once per floor.
+    let mut rooms: Vec<(f64, f64, f64)> = vec![];
+    for r in near { if !rooms.iter().any(|o| (o.0 - r.0).hypot(o.1 - r.1) < 1.0 && o.2 == r.2) { rooms.push(r); } }
+    rooms.truncate(6);
     let mut fits = vec![];
-    for (wx, wz, zoom) in near { for k in &scales { fits.push(Fit { x: DUNGEON.0, y: DUNGEON.1, wx, wz, k: k * zoom }); } }
-    (!fits.is_empty()).then(|| Plan { pane: pane(DUNGEON.0, DUNGEON.1, DUNGEON_SIDE - 24.0), fits, frame: mi::frame(layout), guessed: known.is_none() })
+    for (wx, wz, zoom) in rooms { for s in dungeon_scales(key) { fits.push(Fit { x: DUNGEON.0, y: DUNGEON.1, wx, wz, k: DUNGEON_MAP / width * s * zoom }); } }
+    (!fits.is_empty()).then(|| Plan { pane: pane(DUNGEON.0, DUNGEON.1, DUNGEON_SIDE - 24.0), fits, frame: mi::frame(layout), guessed: false, paper: true })
 }
-
-/// Zoom of the room a fit is centred on.
-pub fn zoom_at(rooms: &Value, key: &str, fit: &Fit) -> f64 { parts(rooms, key).iter().find(|p| p.0 == fit.wx && p.1 == fit.wz).map(|p| p.2).unwrap_or(1.0) }
 
 // ------------------------------------------------------------------ pictures
 /// Floating RGBA, premultiplied; `halves[n]` is 2^n times smaller.
@@ -282,14 +311,140 @@ impl Expected {
 #[derive(Clone, Copy, Debug)]
 pub struct Found { pub fit: Fit, pub score: f64,
     /// Best score a little aside: a true find stands out from it.
-    pub beside: f64 }
+    pub beside: f64,
+    /// Dungeons: best score of the map laid clearly otherwise (another room or size).
+    pub rival: f64 }
 
 impl Found {
-    pub fn sure(&self, guessed: bool) -> bool { let (s, m) = if guessed { (0.62, 0.22) } else { (0.50, 0.15) }; self.score >= s && self.score - self.beside >= m }
+    pub fn sure(&self, plan: &Plan) -> bool {
+        if plan.paper { return self.score >= 0.67 && self.score - self.beside >= 0.20 && self.score - self.rival >= 0.18; }
+        let (s, m) = if plan.guessed { (0.62, 0.22) } else { (0.50, 0.15) };
+        self.score >= s && self.score - self.beside >= m
+    }
+}
+
+// ------------------------------------------------------------------ dungeons
+/// Brown of the paper under the dungeons' maps, and how far from it a colour is still the paper,
+/// then surely a drawing (sum of the three differences; between the two, nothing is said).
+const PAPER: [f32; 3] = [157.0, 109.0, 51.0];
+const NEAR: f32 = 45.0;
+const FAR: f32 = 75.0;
+
+fn gap(a: &[f32], b: &[f32; 3]) -> f32 { (0..3).map(|i| (a[i] - b[i]).abs()).sum() }
+
+/// Drawn, paper, or neither for sure. Two things lie over the paper without being the map: the white
+/// cone of Link's sight, and the shade along the edges of the paper.
+fn class_of(c: &[f32; 4], paper: &[f32; 3]) -> Option<bool> {
+    let d = gap(&c[..], paper);
+    if d <= NEAR { return Some(false); }
+    if d < FAR { return None; }
+    let more: [f32; 3] = std::array::from_fn(|i| c[i] - paper[i]);
+    // White adds at least as much blue as red; the yellow of the rooms adds less.
+    if more.iter().all(|m| *m > 0.0) && more[2] >= more[0] { return None; }
+    let part: [f32; 3] = std::array::from_fn(|i| c[i] / paper[i].max(1.0));
+    let (low, high) = (part.iter().copied().fold(f32::MAX, f32::min), part.iter().copied().fold(f32::MIN, f32::max));
+    if high < 1.0 && low > 0.6 && high - low < 0.14 { return None; }
+    Some(true)
+}
+
+/// The dungeons' window as seen: which points are drawn on the paper. Rooms show in yellow once
+/// visited, dark before, or not at all without the dungeon map: only the outline of what is drawn
+/// can be trusted, not the colours nor what is missing.
+struct Rooms { drawn: Vec<(f64, f64)>,
+    /// Points close to an outline: x, y, drawn or paper.
+    rim: Vec<(f64, f64, bool)>,
+    /// Points needed on each side of the outlines.
+    least: f64 }
+
+/// Fewer points around the outlines than this say nothing: to find the map, then to see it is
+/// still there under the dots.
+const RIM: usize = 90;
+const RIM_LEFT: usize = 30;
+
+fn rooms_seen(shot: &Shot, plan: &Plan, hidden: &Hidden, rim: usize) -> Option<Rooms> {
+    let side = ((plan.pane[2] - plan.pane[0]) / STEP) as usize;
+    let at = |i: usize, j: usize| (plan.pane[0] + (i as f64 + 0.5) * STEP, plan.pane[1] + (j as f64 + 0.5) * STEP);
+    let mut colours = vec![None; side * side];
+    for j in 0..side { for i in 0..side {
+        let (x, y) = at(i, j);
+        // The name of the floor is written in the corner.
+        let label = x > DUNGEON.0 + 90.0 && y < DUNGEON.1 - 160.0;
+        if !label && !hidden.iter().any(|d| (d.0 - x).hypot(d.1 - y) < d.2 + STEP) { colours[j * side + i] = shot.at(x, y); }
+    } }
+    // The paper's own shade on this screen.
+    let like: Vec<[f32; 4]> = colours.iter().flatten().filter(|c| gap(&c[..], &PAPER) < 90.0).copied().collect();
+    let known = colours.iter().flatten().count();
+    if like.len() < 200 || like.len() * 100 < known * 15 { return None; }
+    let paper: [f32; 3] = std::array::from_fn(|i| { let mut v: Vec<f32> = like.iter().map(|c| c[i]).collect(); v.sort_by(f32::total_cmp); v[v.len() / 2] });
+    let class: Vec<Option<bool>> = colours.iter().map(|c| class_of(&(*c)?, &paper)).collect();
+    let mut out = Rooms { drawn: vec![], rim: vec![], least: rim as f64 / 3.0 };
+    for j in 0..side { for i in 0..side {
+        let Some(drawn) = class[j * side + i] else { continue };
+        let (x, y) = at(i, j);
+        if drawn { out.drawn.push((x, y)); }
+        let other = (j.saturating_sub(2)..(j + 3).min(side)).any(|b| (i.saturating_sub(2)..(i + 3).min(side)).any(|a| class[b * side + a] == Some(!drawn)));
+        if other { out.rim.push((x, y, drawn)); }
+    } }
+    (out.rim.len() >= rim && out.drawn.len() >= rim / 2).then_some(out)
+}
+
+impl Rooms {
+    /// How well what is drawn follows the picture laid by `fit`: 1 = same outlines, 0 = by chance.
+    fn score(&self, pic: &Picture, plan: &Plan, fit: &Fit) -> f64 {
+        let (fw, fh) = (plan.frame[2] - plan.frame[0], plan.frame[3] - plan.frame[1]);
+        let foot = STEP / fit.k / fw * pic.halves[0].0 as f64 / 2.0;
+        // None: a detail of the colour of the paper.
+        let inside = |x: f64, y: f64| -> Option<bool> {
+            let (wx, wz) = fit.to_world(x, y);
+            let Some(p) = pic.at((wx - plan.frame[0]) / fw, (wz - plan.frame[1]) / fh, foot) else { return Some(false) };
+            if p[3] < 0.5 { return Some(false); }
+            (gap(&[p[0] / p[3], p[1] / p[3], p[2] / p[3]], &PAPER) > FAR).then_some(true)
+        };
+        // Same weight to both sides of the outlines.
+        let (mut n, mut good) = ([0f64; 2], [0f64; 2]);
+        for (x, y, drawn) in &self.rim {
+            if let Some(i) = inside(*x, *y) { n[*drawn as usize] += 1.0; if i == *drawn { good[*drawn as usize] += 1.0; } }
+        }
+        if n[0] < self.least || n[1] < self.least { return 0.0; }
+        let out = self.drawn.iter().filter(|(x, y)| inside(*x, *y) == Some(false)).count() as f64 / self.drawn.len() as f64;
+        (good[0] / n[0] + good[1] / n[1] - 1.0) * (1.0 - out).powi(2)
+    }
+}
+
+/// Two ways of laying the map that put the checks clearly elsewhere.
+fn differ(a: &Fit, b: &Fit) -> bool {
+    [(0.0, 0.0), (180.0, 0.0), (0.0, 180.0)].iter().any(|(x, y)| {
+        let (wx, wz) = a.to_world(DUNGEON.0 + x, DUNGEON.1 + y);
+        let p = b.to_screen(wx, wz);
+        (p.0 - DUNGEON.0 - x).hypot(p.1 - DUNGEON.1 - y) > 28.0
+    })
+}
+
+fn find_rooms(shot: &Shot, pic: &Picture, plan: &Plan) -> Option<Found> {
+    let seen = rooms_seen(shot, plan, &[], RIM)?;
+    let moved = |f: &Fit, dx: f64, dy: f64| Fit { x: f.x + dx, y: f.y + dy, ..*f };
+    let top = |f: &Fit, reach: i32, step: f64| -> (f64, Fit) {
+        let mut best = (-1.0, *f);
+        for dy in -reach..=reach { for dx in -reach..=reach {
+            let g = moved(f, dx as f64 * step, dy as f64 * step);
+            let s = seen.score(pic, plan, &g);
+            if s > best.0 { best = (s, g); }
+        } }
+        best
+    };
+    let mut all: Vec<(f64, Fit)> = plan.fits.iter().map(|f| top(f, 3, 8.0)).collect();
+    all.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let (_, mut fit) = *all.first()?;
+    let mut score = -1.0;
+    for step in [4.0, 2.0] { (score, fit) = top(&fit, 2, step); }
+    let beside = (0..8).map(|i| { let a = i as f64 * std::f64::consts::FRAC_PI_4; seen.score(pic, plan, &moved(&fit, 40.0 * a.cos(), 40.0 * a.sin())) }).fold(-1.0, f64::max);
+    let rival = all.iter().filter(|o| differ(&fit, &o.1)).map(|o| o.0).fold(-1.0, f64::max);
+    Some(Found { fit, score, beside, rival })
 }
 
 /// The best place of the map on the screen, sure or not.
 pub fn find(shot: &Shot, pic: &Picture, plan: &Plan) -> Option<Found> {
+    if plan.paper { return find_rooms(shot, pic, plan); }
     let mut best: Option<(f64, Fit)> = None;
     let mut keep = |s: f64, f: Fit| if best.is_none_or(|b| s > b.0) { best = Some((s, f)); };
     let around: &[f64] = &[-16.0, -8.0, 0.0, 8.0, 16.0];
@@ -299,29 +454,28 @@ pub fn find(shot: &Shot, pic: &Picture, plan: &Plan) -> Option<Found> {
         for dy in around { for dx in around { keep(e.score(shot, *dx, *dy), Fit { x: fit.x + dx, y: fit.y + dy, ..*fit }); } }
     }
     let (_, mut fit) = best?;
-    // Closer: the scale (when it is a guess), then the place.
+    // Closer.
     let mut score = -1.0;
     for step in [4.0, 2.0, 1.0] {
-        let zooms: Vec<f64> = if plan.guessed { [-1.0, -0.5, 0.0, 0.5, 1.0].iter().map(|z| 1.0 + z * 0.005 * step).collect() } else { vec![1.0] };
+        let e = expected(pic, plan, &fit, &[]);
         let mut top = (-1.0, fit);
-        for z in zooms {
-            let f = Fit { k: fit.k * z, ..fit };
-            let e = expected(pic, plan, &f, &[]);
-            for dy in -2..=2 { for dx in -2..=2 {
-                let (dx, dy) = (dx as f64 * step, dy as f64 * step);
-                let s = e.score(shot, dx, dy);
-                if s > top.0 { top = (s, Fit { x: f.x + dx, y: f.y + dy, ..f }); }
-            } }
-        }
+        for dy in -2..=2 { for dx in -2..=2 {
+            let (dx, dy) = (dx as f64 * step, dy as f64 * step);
+            let s = e.score(shot, dx, dy);
+            if s > top.0 { top = (s, Fit { x: fit.x + dx, y: fit.y + dy, ..fit }); }
+        } }
         (score, fit) = top;
     }
     let e = expected(pic, plan, &fit, &[]);
     let beside = (0..8).map(|i| { let a = i as f64 * std::f64::consts::FRAC_PI_4; e.score(shot, 40.0 * a.cos(), 40.0 * a.sin()) }).fold(-1.0, f64::max);
-    Some(Found { fit, score, beside })
+    Some(Found { fit, score, beside, rival: -1.0 })
 }
 
 /// Is the map still there? `hidden`: what the Toolbox itself draws over it.
-pub fn still(shot: &Shot, pic: &Picture, plan: &Plan, fit: &Fit, hidden: &Hidden) -> f64 { expected(pic, plan, fit, hidden).score(shot, 0.0, 0.0) }
+pub fn still(shot: &Shot, pic: &Picture, plan: &Plan, fit: &Fit, hidden: &Hidden) -> f64 {
+    if plan.paper { return rooms_seen(shot, plan, hidden, RIM_LEFT).map(|r| r.score(pic, plan, fit)).unwrap_or(-1.0); }
+    expected(pic, plan, fit, hidden).score(shot, 0.0, 0.0)
+}
 
 #[cfg(test)]
 pub mod tests {
@@ -392,7 +546,7 @@ pub mod tests {
             let real = Fit { x: plan.fits[0].x + 5.0, y: plan.fits[0].y - 7.0, ..plan.fits[0] };
             let shot = shoot(&screen(win, &plan, Some((&img, real))), win, &plan);
             let f = find(&shot, &pic, &plan).unwrap();
-            assert!(f.sure(false), "{win:?} {f:?}");
+            assert!(f.sure(&plan), "{win:?} {f:?}");
             assert!(f.fit.apart(&real) < 3.0, "{win:?} {f:?}");
         }
     }
@@ -406,27 +560,75 @@ pub mod tests {
         let wrong = shoot(&screen(win, &plan, Some((&other, plan.fits[0]))), win, &plan);
         let black = shoot(&vec![[0; 3]; (win.0 * win.1) as usize], win, &plan);
         for (what, s) in [("no map", none), ("another map", wrong), ("black", black)] {
-            assert!(!find(&s, &pic, &plan).is_some_and(|f| f.sure(false)), "{what}");
+            assert!(!find(&s, &pic, &plan).is_some_and(|f| f.sure(&plan)), "{what}");
             assert!(still(&s, &pic, &plan, &plan.fits[0], &[]) < 0.35, "{what}");
         }
     }
 
-    #[test]
-    fn the_scale_of_a_dungeon_is_learnt() {
-        let img = island(1400, 1008, 4.0);
-        let pic = Picture::new(&img);
-        let layout = json!({"center": [-36.0, 18.0], "height": 125.0, "aspect": mi::ASPECT, "floors": [{"label": "1F", "y": 93.5}]});
-        let rooms = json!({"InsideTheDekuTree": [[-30.0, 15.0, 1.0, false], [-18.0, 2.0, 0.8, false], [900.0, 0.0, 1.0, true]]});
-        let plan = dungeon_plan(&layout, "InsideTheDekuTree", &rooms, (-28.0, 14.0), None).unwrap();
-        for k in [9.7, 12.48, 17.1] {
-            let real = Fit { x: 1536.0, y: -690.0, wx: -18.0, wz: 2.0, k: k * 0.8 };
-            let shot = shoot(&screen((1920, 1080), &plan, Some((&img, real))), (1920, 1080), &plan);
-            let f = find(&shot, &pic, &plan).unwrap();
-            assert!(f.sure(true), "{k} {f:?}");
-            assert!((f.fit.k / real.k - 1.0).abs() < 0.012 && f.fit.apart(&real) < 5.0, "{k} {f:?}");
+    /// A made-up floor: three rooms and their corridors, each its own number; 0 outside.
+    fn room_of(u: f64, v: f64) -> usize {
+        let corridor = |a: f64, b: f64, c: f64, d: f64| u > a && u < b && v > c && v < d;
+        if (u - 0.36).hypot((v - 0.45) * 0.8) < 0.055 { 1 } else if corridor(0.36, 0.52, 0.43, 0.455) { 1 }
+        else if corridor(0.5, 0.6, 0.38, 0.52) { 2 } else if corridor(0.54, 0.56, 0.5, 0.66) { 2 }
+        else if (u - 0.53).hypot((v - 0.70) * 0.6) < 0.045 { 3 } else { 0 }
+    }
+    fn floor() -> image::RgbaImage {
+        image::RgbaImage::from_fn(1400, 1008, |x, y| if room_of(x as f64 / 1400.0, y as f64 / 1008.0) > 0 { image::Rgba([232, 196, 118, 255]) } else { image::Rgba([0, 0, 0, 0]) })
+    }
+    /// The game's window: `state[n]` = 0 not drawn, 1 dark, 2 visited.
+    fn paper(win: (i32, i32), plan: &Plan, fit: &Fit, state: [u8; 4]) -> Vec<[u8; 3]> {
+        let mut px = screen(win, plan, None);
+        let (l, t, s) = view_of(win.0 as f64, win.1 as f64);
+        for (i, c) in px.iter_mut().enumerate() {
+            let (x, y) = (((i as i32 % win.0) as f64 + 0.5 - l) / s - 1920.0, 1080.0 - ((i as i32 / win.0) as f64 + 0.5 - t) / s);
+            if (x - DUNGEON.0).abs() > DUNGEON_SIDE / 2.0 || (y - DUNGEON.1).abs() > DUNGEON_SIDE / 2.0 { continue; }
+            let (wx, wz) = fit.to_world(x, y);
+            let n = room_of((wx - plan.frame[0]) / (plan.frame[2] - plan.frame[0]), (wz - plan.frame[1]) / (plan.frame[3] - plan.frame[1]));
+            let d = 14.0 * smooth(x / 40.0, y / 40.0, 2.0) - 7.0;
+            *c = match if n == 0 { 0 } else { state[n] } { 2 => [232, 196, 118], 1 => [86, 68, 38], _ => [(157.0 + d) as u8, (109.0 + d) as u8, (51.0 + d) as u8] };
+            // Link's sight, and the shade of the paper's edge.
+            let (a, b) = (x - DUNGEON.0, y - DUNGEON.1);
+            if b > 0.0 && b < 110.0 && a.abs() < b { *c = c.map(|v| (v as f64 + (255.0 - v as f64) * 0.42) as u8); }
+            if a.abs().max(b.abs()) > 215.0 { *c = c.map(|v| (v as f64 * 0.72) as u8); }
         }
-        let shot = shoot(&screen((1920, 1080), &plan, None), (1920, 1080), &plan);
-        assert!(!find(&shot, &pic, &plan).is_some_and(|f| f.sure(true)));
+        px
+    }
+
+    #[test]
+    fn a_dungeon_is_found_with_rooms_dark_or_missing() {
+        let pic = Picture::new(&floor());
+        let layout = json!({"center": [0.0, 0.0], "height": 200.0, "aspect": mi::ASPECT, "floors": [{"label": "1F", "y": 0.0}]});
+        let list = json!([[-28.0, -7.0, 1.0, false], [10.0, -7.0, 1.0, false], [10.3, -7.0, 1.0, false], [6.0, 29.0, 1.0, false], [900.0, 0.0, 1.0, true]]);
+        let rooms = json!({"FireTemple": list, "InsideJabuJabuBelly": list, "Other": list});
+        let plan_of = |key: &str| dungeon_plan(&layout, key, &rooms, (8.0, -5.0)).unwrap();
+        assert_eq!(plan_of("Other").fits.len(), 3 * DUNGEON_SCALES.len(), "the same room only once, hidden ones left out");
+        let plan = plan_of("FireTemple");
+        assert_eq!(plan.fits.len(), 3, "its size is known");
+        for (scale, plan) in [(1.1, plan.clone()), (1.6, plan_of("InsideJabuJabuBelly"))] { for win in [(1280, 720), (2560, 1369)] { for state in [[0, 2, 2, 2], [0, 1, 2, 1], [0, 0, 2, 1]] {
+            let real = Fit { x: 1538.0, y: -700.0, wx: 10.0, wz: -7.0, k: 6.5 * scale };
+            let shot = shoot(&paper(win, &plan, &real, state), win, &plan);
+            let f = find(&shot, &pic, &plan).unwrap();
+            // With a single room left to go by, two sizes may look alike: then nothing is said.
+            if state[1] == 0 && !f.sure(&plan) { continue; }
+            assert!(f.sure(&plan), "{scale} {win:?} {state:?} {f:?}");
+            assert!((f.fit.k / real.k - 1.0).abs() < 0.001 && f.fit.apart(&real) < 8.0, "{scale} {win:?} {state:?} {f:?}");
+            // Also with checks laid over it.
+            let dots: Vec<(f64, f64, f64)> = [(4.0, -10.0), (12.0, 0.0), (10.0, 14.0), (8.0, 30.0), (-10.0, -8.0)].iter().map(|(x, z)| { let p = f.fit.to_screen(*x, *z); (p.0, p.1, 22.0) }).collect();
+            for hidden in [&[][..], &dots[..]] { assert!(still(&shot, &pic, &plan, &f.fit, hidden) > 0.6, "{scale} {win:?} {state:?} {hidden:?}"); }
+        } } }
+        // The window with no room, the scene without the window, and another floor.
+        let real = plan.fits[0];
+        let other = Picture::new(&island(1400, 1008, 4.0));
+        for (what, px, pic) in [("empty", paper((1920, 1080), &plan, &real, [0; 4]), &pic), ("scene", screen((1920, 1080), &plan, None), &pic), ("other", paper((1920, 1080), &plan, &real, [0, 1, 2, 1]), &other)] {
+            assert!(!find(&shoot(&px, (1920, 1080), &plan), pic, &plan).is_some_and(|f| f.sure(&plan)), "{what}");
+        }
+    }
+
+    #[test]
+    fn a_zone_is_also_looked_for_at_the_others_places() {
+        let own = field_plan(&ranch(), "LonLonRanch_Child", &json!({})).unwrap();
+        let places: std::collections::BTreeSet<(i64, i64)> = (0..40).map(|t| field_elsewhere(&ranch(), "LonLonRanch_Child", &json!({}), t).unwrap()).map(|p| { assert!(p.guessed); (p.fits[0].x as i64, p.fits[0].y as i64) }).collect();
+        assert!(places.len() > 14 && !places.contains(&(own.fits[0].x as i64, own.fits[0].y as i64)));
     }
 
     #[test]
