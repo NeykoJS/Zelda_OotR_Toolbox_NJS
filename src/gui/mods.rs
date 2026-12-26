@@ -114,7 +114,9 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     // A seed brings its own: these rows wait for a standard party.
                     if !allowed { ui.set_opacity(0.5); }
                     let mut a = app.qol_options[0].1;
-                    if st::toggle_row(ui, &mut a, "Intro passable", "La cinématique d'intro se passe avec +", allowed) { app.qol_options[0].1 = a; }
+                    if st::toggle_row(ui, &mut a, "Intro passable", "Une scène du début se passe avec +, pas la tapisserie", allowed) { app.qol_options[0].1 = a; }
+                    st::muted(ui, "Pour sauter toute l'ouverture, tapisserie comprise : en jeu, touche Inser, puis « Passer l'introduction » dans Longshot.");
+                    ui.add_space(4.0);
                     let mut b = app.qol_options[1].1;
                     if st::toggle_row(ui, &mut b, "Coffres sans cinématique", "Petits et grands coffres s'ouvrent vite", allowed) { app.qol_options[1].1 = b; }
                     let mut c = true;

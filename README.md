@@ -98,7 +98,7 @@ La liste des mods de Longshot et leur état. Il n'y a rien à activer à la main
 - **Passer avec X** : garder X enfoncé un peu plus d'une seconde passe une scène. Certaines demandent un deuxième appui.
 - **Ocarina automatique** : ocarina en main, gardez ZL (L2 ou LT) pour ouvrir la liste des chants. Gauche et droite de la croix choisissent un chant déjà appris, bas le joue. B arrête.
 
-**Sans randomizer** concerne les parties standard : intro passable et coffres sans cinématique. Ce mod, OoT_QoL, est mis de côté avec une seed et remis avec une partie standard. Fermez le jeu avant de cliquer sur **Mettre à jour les réglages**. Pour une seed, ces choix se font dans **Nouvelle seed**.
+**Sans randomizer** concerne les parties standard : intro passable (une scène du début, pas la tapisserie) et coffres sans cinématique. Ce mod, OoT_QoL, est mis de côté avec une seed et remis avec une partie standard. Fermez le jeu avant de cliquer sur **Mettre à jour les réglages**. Pour une seed, ces choix se font dans **Nouvelle seed**.
 
 ### Tracker
 
