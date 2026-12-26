@@ -3,7 +3,7 @@
 //! of the game. The smith (an ibex), his forge and the medal are original designs (renders in
 //! assets/smith, sources in tools/smith); blows, sparks and light are drawn here.
 use super::app::{App, NoticeKind};
-use super::forge::{centred, halo, hash, light, picture, rays, shade, smooth, soft, FULL, WARM};
+use super::forge::{centred, halo, hash, light, picture, rays, real_time, shade, smooth, soft, FULL, WARM};
 use super::style as st;
 use egui::{pos2, vec2, Color32, Mesh, Painter, Pos2, Rect, Shape, Stroke, TextureHandle, Vec2};
 use std::f32::consts::{PI, TAU};
@@ -44,12 +44,13 @@ pub struct Smith {
     leaving: bool,
     fade: f32,
     clock: f32,
+    seen: Option<f64>,
 }
 
 fn start(app: &mut App, name: &str, kind: &'static str, waits: bool, step: &'static str) {
     if app.job.is_none() { return; }
     if let Some(id) = app.ctx.memory(|m| m.focused()) { app.ctx.memory_mut(|m| m.surrender_focus(id)); }
-    app.ext.smith = Some(Smith { name: name.into(), kind, waits, step, step_time: 1.0, done: None, ready: None, leaving: false, fade: 0.0, clock: 0.0 });
+    app.ext.smith = Some(Smith { name: name.into(), kind, waits, step, step_time: 1.0, done: None, ready: None, leaving: false, fade: 0.0, clock: 0.0, seen: None });
 }
 pub fn start_party(app: &mut App, name: &str, kind: &'static str) { start(app, name, kind, false, STEPS[0].1); }
 pub fn start_files(app: &mut App, name: &str) { start(app, name, "Archipelago", true, STEPS[3].1); }
@@ -71,6 +72,7 @@ pub fn files_ready(app: &mut App, player: &str, folder: &std::path::Path, doubt:
 }
 
 impl Smith {
+    pub fn covers(&self) -> bool { !self.leaving && self.fade >= 1.0 }
     pub fn step(&mut self, message: &str) {
         if let Some((_, say)) = STEPS.iter().find(|(w, _)| message.starts_with(w)) { if *say != self.step { self.step = say; self.step_time = 0.0; } }
     }
@@ -118,7 +120,8 @@ fn art(ctx: &egui::Context) -> Art {
 
 pub fn ui(app: &mut App, ctx: &egui::Context) {
     let Some(f) = &mut app.ext.smith else { return };
-    f.advance(ctx.input(|i| i.stable_dt).min(0.1));
+    let dt = real_time(ctx, &mut f.seen);
+    f.advance(dt);
     if f.leaving && f.fade <= 0.0 {
         f.fade = 0.0;
         if app.job.is_none() { app.ext.smith = None; }
@@ -338,7 +341,7 @@ pub fn rehearse(app: &mut App, what: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn smith(waits: bool) -> Smith { Smith { name: String::new(), kind: "Standard", waits, step: "", step_time: 0.0, done: None, ready: None, leaving: false, fade: 0.0, clock: 0.0 } }
+    fn smith(waits: bool) -> Smith { Smith { name: String::new(), kind: "Standard", waits, step: "", step_time: 0.0, done: None, ready: None, leaving: false, fade: 0.0, clock: 0.0, seen: None } }
     fn run(f: &mut Smith, seconds: f32) { for _ in 0..(seconds * 60.0) as usize { f.advance(1.0 / 60.0); } }
 
     #[test]

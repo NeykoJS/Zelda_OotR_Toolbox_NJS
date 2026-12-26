@@ -19,7 +19,7 @@ const TEACHING_REPLACED: [(&str, &str); 3] = [("LearningOcarinaPlayExample", "Ra
     ("LearningOcarinaPlayAuto", "RandoLearningPlayAuto"), ("LearningOcarinaPlayAutoForSeek", "RandoLearningPlayAutoForSeek")];
 const PLAY_AUTO_WAITS: [(i32, i32); 7] = [(0, 330), (1, 270), (2, 250), (3, 150), (4, 380), (5, 180), (12, 60)];
 const GET_FLOW: &str = "GetPouchContent";
-const SILENT_ENTRY: &str = "GetPouchContentByActorName";
+const GIVE_ENTRY: &str = "GetPouchContentByActorName";
 const DISPLAY_ENTRY: &str = "DisplayGetByActorName";
 const DISPLAY_ENTRIES: [&str; 2] = [DISPLAY_ENTRY, "DisplayRutoGetByActorName"];
 const POSE_FLOW: &str = "Dm_SY_GetInEvent";
@@ -92,12 +92,14 @@ pub fn patch_flow(raw: &[u8], ops: &Value) -> Result<Vec<u8>> {
         match subflow_of(fc, e).map(|(f, en)| (f.to_string(), en.to_string())) {
             Some((f, en)) if f == GET_FLOW && DISPLAY_ENTRIES.contains(&en.as_str()) => continue,
             Some((f, en)) if f == GET_FLOW || f == POSE_FLOW => {
-                if f == POSE_FLOW || en != SILENT_ENTRY {
+                if f == POSE_FLOW || en != GIVE_ENTRY {
                     if let EventData::SubFlow { res_flowchart_name, entry_point_name, params, .. } = &mut fc.events[e].data {
-                        *res_flowchart_name = GET_FLOW.into(); *entry_point_name = SILENT_ENTRY.into();
+                        *res_flowchart_name = GET_FLOW.into(); *entry_point_name = GIVE_ENTRY.into();
                         *params = Some(container(&[("ActorName", s(actor))]));
                     }
                 }
+                // This entry opens the get window by itself, then adds the item: a second window showed the item twice.
+                continue;
             }
             _ => {
                 if !(actor_of(fc, e) == Some("PouchSystemActor") && action_of(fc, e) == Some("EventTriggerAddOrRemovePouchContent")) {

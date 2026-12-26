@@ -8,3 +8,6 @@ pub mod pipeline;
 pub mod finish;
 pub mod new_seed;
 pub mod qol_install;
+pub mod lost_items;
+pub mod repair;
+pub mod second_check;

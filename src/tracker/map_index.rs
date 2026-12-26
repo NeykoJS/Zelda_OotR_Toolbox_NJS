@@ -7,7 +7,7 @@ use anyhow::{bail, Context, Result};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
-pub const FORMAT: &str = "oot-remake-map-index/v4";
+pub const FORMAT: &str = "oot-remake-map-index/v5";
 const MAP_MENU: &str = "Game/MapMenuInfo/MapMenuInfo.game__ui__MapMenuInfo.bgyml";
 const MAP_CAPTURE: &str = "Game/MapCaptureInfo/MapCaptureInfo.game__MapCaptureInfo.bgyml";
 const MAP_PARAM: &str = "Banc/BancBasedResource/MapParam.byml.zs";
@@ -175,7 +175,66 @@ pub fn read_layouts(game: &GameFs) -> Result<Map<String, Value>> {
         Ok(crate::pyv::node_value(&crate::formats::byml::root_of(&data)?))
     };
     let members: Vec<String> = game.members.keys().filter(|m| m.starts_with("UI/CustomTex/Map/")).cloned().collect();
-    Ok(build_layouts(&doc(MAP_MENU)?, &doc(MAP_CAPTURE)?, &doc(MAP_PARAM)?, &members))
+    Ok(build_layouts(&doc(MAP_MENU)?, &doc(MAP_CAPTURE)?, &params(game)?, &members))
+}
+
+fn params(game: &GameFs) -> Result<Value> {
+    Ok(crate::pyv::node_value(&crate::formats::byml::root_of(&game.decompress(&game.read(MAP_PARAM)?)?)?))
+}
+
+/// Where the game itself draws each chest, Skulltula and heart piece on its map, and on which
+/// floor: map → hash → [x, z, floor]. What lies in a grotto is drawn at its entrance.
+pub fn game_icons(params: &Value) -> Map<String, Value> {
+    let mut out = Map::new();
+    for (banc, param) in params.as_object().into_iter().flatten() {
+        let mut found = Map::new();
+        let lowest = param["MinFloor"].as_i64().unwrap_or(0);
+        let floors = param["Floor"].as_array().into_iter().flatten().enumerate().map(|(i, f)| (Some(floor_label(lowest + i as i64)), f));
+        for (floor, block) in std::iter::once((None, param)).chain(floors) {
+            for list in ["TBox", "CollectSign", "CollectSignAll", "CollectHeart", "CollectHeartAll"] {
+                for e in block[list].as_array().into_iter().flatten() {
+                    let (Some(p), Some(hash)) = (xyz(e.get("Trans")), e.get("InstanceID").map(crate::pyv::int_str)) else { continue };
+                    found.entry(hash).or_insert(json!([p[0], p[2], floor]));
+                }
+            }
+        }
+        if !found.is_empty() { out.insert(map_key(banc), Value::Object(found)); }
+    }
+    out
+}
+
+/// The floors each room of a dungeon belongs to, as labels, in the order of the rooms.
+fn room_floors(param: &Value) -> Vec<Vec<String>> {
+    param["Room"].as_array().into_iter().flatten().map(|r| r["Floor"].as_array().into_iter().flatten().filter_map(|f| f.as_i64()).map(floor_label).collect()).collect()
+}
+
+/// The two dungeons the game has no map of (the Gerudo Training Ground and the inside of Ganon's
+/// Castle): their floors, and a plan made of the room each object belongs to.
+fn plan_layout(param: &Value, points: &[Value]) -> Option<Value> {
+    let lowest = param["MinFloor"].as_i64().unwrap_or(0);
+    let floors: Vec<Value> = param["Floor"].as_array()?.iter().enumerate()
+        .map(|(i, f)| json!({"label": floor_label(lowest + i as i64), "y": f["TransY"].as_f64().unwrap_or(0.0), "picture": null, "back": null})).collect();
+    let rooms = room_floors(param);
+    let mut spots: std::collections::BTreeMap<usize, (Vec<f64>, Vec<f64>)> = Default::default();
+    for p in points {
+        let (Some(x), Some(z), Some(r)) = (p[0].as_f64(), p[2].as_f64(), p[3].as_u64()) else { continue };
+        let s = spots.entry(r as usize).or_default();
+        s.0.push(x); s.1.push(z);
+    }
+    let mut plan = vec![];
+    let mut all = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    for (room, (mut xs, mut zs)) in spots {
+        let Some(on) = rooms.get(room).filter(|f| !f.is_empty() && xs.len() > 3) else { continue };
+        xs.sort_by(f64::total_cmp); zs.sort_by(f64::total_cmp);
+        // A room is as large as what stands in it; a stray object does not stretch it.
+        let ends = |v: &[f64]| { let cut = v.len() / 25; (v[cut] - 1.5, v[v.len() - 1 - cut] + 1.5) };
+        let ((x0, x1), (z0, z1)) = (ends(&xs), ends(&zs));
+        all = [all[0].min(x0), all[1].min(z0), all[2].max(x1), all[3].max(z1)];
+        plan.push(json!([on, x0, z0, x1, z1]));
+    }
+    if plan.is_empty() || floors.is_empty() { return None; }
+    let width = ((all[2] - all[0]) * 1.12).max((all[3] - all[1]) * 1.12 * ASPECT);
+    Some(json!({"center": [(all[0] + all[2]) / 2.0, (all[1] + all[3]) / 2.0], "height": width, "aspect": ASPECT, "picture": null, "floors": floors, "markers": [], "plan": plan}))
 }
 
 /// Label of the floor at height `y` (dungeon), or None.
@@ -201,6 +260,47 @@ pub fn floor_range(layout: &Value, label: &str) -> (f64, f64) {
         }
     }
     (f64::NEG_INFINITY, f64::INFINITY)
+}
+
+/// The room of a dungeon a spot is in: that of the closest object. Rooms lie on top of each other:
+/// a metre up or down counts as three.
+pub fn room_of(index: &Value, key: &str, at: [f64; 3]) -> Option<usize> {
+    let near = |p: &Value| (0..3).map(|i| ((p[i].as_f64().unwrap_or(f64::INFINITY) - at[i]) * [1.0, 3.0, 1.0][i]).powi(2)).sum::<f64>();
+    index["rooms"][key]["points"].as_array()?.iter().map(|p| (near(p), p)).filter(|p| p.0 < 900.0).min_by(|a, b| a.0.total_cmp(&b.0)).and_then(|p| p.1[3].as_u64()).map(|r| r as usize)
+}
+
+/// The floor of a dungeon a spot is on. The height alone is wrong in a tall room: the game ties
+/// each room to its floors, so the room (that of the closest object) has the last word.
+pub fn floor_of(index: &Value, key: &str, at: [f64; 3]) -> Option<String> {
+    let layout = &index["layouts"][key];
+    let by_height = floor_at(layout, Some(at[1]))?;
+    let on: Vec<&str> = index["rooms"][key]["floors"][room_of(index, key, at).unwrap_or(usize::MAX)].as_array().into_iter().flatten().filter_map(|f| f.as_str()).collect();
+    if on.is_empty() || on.contains(&by_height.as_str()) { return Some(by_height); }
+    let mut order: Vec<&Value> = layout["floors"].as_array()?.iter().collect();
+    order.sort_by(|a, b| a["y"].as_f64().unwrap_or(0.0).total_cmp(&b["y"].as_f64().unwrap_or(0.0)));
+    let rank = |l: &str| order.iter().position(|f| f["label"] == l).map(|n| n as i64);
+    let here = rank(&by_height)?;
+    on.into_iter().filter_map(|l| Some(((rank(l)? - here).abs(), l))).min_by_key(|x| x.0).map(|x| x.1.to_string()).or(Some(by_height))
+}
+
+/// Where the map marks the boss's door, for a spot inside the boss's room off the picture.
+pub fn boss_door(index: &Value, layout: &Value, key: &str, at: [f64; 3]) -> Option<[f64; 3]> {
+    let boss = index["rooms"][key]["boss"].as_u64()? as usize;
+    let f = frame(layout);
+    if (f[0]..f[2]).contains(&at[0]) && (f[1]..f[3]).contains(&at[2]) || room_of(index, key, at) != Some(boss) { return None; }
+    let m = layout["markers"].as_array()?.iter().find(|m| m["kind"] == "boss")?;
+    let floor = layout["floors"].as_array()?.iter().find(|x| x["label"] == m["floor"])?;
+    Some([m["x"].as_f64()?, floor["y"].as_f64()? + 0.1, m["z"].as_f64()?])
+}
+
+/// A floor in the words of the game's own French map: « RdC », « 1er », « -1 ».
+pub fn floor_fr(label: &str) -> String {
+    match label.strip_suffix('F').and_then(|n| n.parse::<i64>().ok()) {
+        Some(1) => "RdC".into(),
+        Some(2) => "1er".into(),
+        Some(n) => format!("{}e", n - 1),
+        None => label.replacen('B', "-", 1),
+    }
 }
 
 // ------------------------------------------------------------------ index
@@ -245,7 +345,8 @@ pub fn scan_game(nup: &Path, report: &dyn Fn(&str)) -> Result<Value> {
     let (maps, groups, _) = crate::game::remake_world::scan_maps(&game, report)?;
     report("Positions des checks…");
     let extra = crate::game::extra_sources::collect(&game, &maps)?;
-    let layouts = read_layouts(&game).unwrap_or_default();
+    let mut layouts = read_layouts(&game).unwrap_or_default();
+    let params = params(&game).unwrap_or_default();
     let mut checks = Map::new();
     let mut folders = Map::new();
     for (gid, variants) in &groups {
@@ -262,24 +363,33 @@ pub fn scan_game(nup: &Path, report: &dyn Fn(&str)) -> Result<Value> {
         let arr = e.as_array_mut().unwrap();
         for s in found { if !arr.contains(&s) { arr.push(s); } }
     }
-    let seen = scan_actors(&maps);
+    let mut seen = scan_actors(&maps);
     for (gid, entry) in &extra {
         if !EVENT_SOURCES.contains(&entry.get("source").and_then(|s| s.as_str()).unwrap_or("")) { continue; }
         let found = seen.event_spots(entry);
         if !found.is_empty() { checks.entry(gid.clone()).or_insert(Value::Array(found)); }
     }
-    for (gid, actor, folder) in PEOPLE {
-        let found = seen.person(&|n| n == *actor, Some(folder));
-        if !found.is_empty() { checks.entry(gid.to_string()).or_insert(Value::Array(found)); }
-    }
-    let medigoron = seen.person(&|n| n.starts_with("Npc_") && n.contains("Medigoron"), Some("GoronCity"));
-    if !medigoron.is_empty() { checks.insert("ap#GC Medigoron".into(), Value::Array(medigoron)); }
-    let pot = seen.person(&|n| n.contains("LargePot"), Some("GoronCity"));
-    if !pot.is_empty() { checks.insert("ap#GC Pot Freestanding PoH".into(), Value::Array(pot)); }
+    seen.add_people(&mut checks);
+    let (icons, rooms) = (game_icons(&params), rooms_of(&params, std::mem::take(&mut seen.rooms), &mut layouts));
     let paths: Vec<Value> = maps.keys().map(|p| json!({"resource": p})).collect();
     map_folders(&paths, &mut folders);
     Ok(json!({"format": FORMAT, "source": source_of(nup)?, "checks": checks, "maps": folders, "layouts": layouts,
-        "areas": seen.areas, "night": seen.night, "loose": seen.loose}))
+        "icons": icons, "rooms": rooms, "holes": seen.holes, "areas": seen.areas, "night": seen.night, "loose": seen.loose}))
+}
+
+/// The rooms of each dungeon (their floors, and spots known to be in each); adds the layouts the game lacks.
+pub fn rooms_of(params: &Value, points: Map<String, Value>, layouts: &mut Map<String, Value>) -> Map<String, Value> {
+    let mut out = Map::new();
+    for (key, points) in points {
+        let floors = room_floors(&params[&key]);
+        if floors.is_empty() { continue; }
+        if !layouts.contains_key(&key) {
+            if let Some(l) = plan_layout(&params[&key], points.as_array().map(|a| a.as_slice()).unwrap_or_default()) { layouts.insert(key.clone(), l); }
+        }
+        let boss = params[&key]["BossRoomId"].as_u64();
+        out.insert(key, json!({"floors": floors, "points": points, "boss": boss}));
+    }
+    out
 }
 
 const EVENT_SOURCES: &[&str] = &["npc", "scrub", "fairy", "quest", "song"];
@@ -291,11 +401,22 @@ const EVENT_ACTORS: &[(&str, &str, Option<&str>)] = &[
 /// Checks the shuffle leaves out, given by someone who stands on the maps.
 const PEOPLE: &[(&str, &str, &str)] = &[
     ("ap#HC Malon Egg", "Npc_Hylia_Malon_Child", "HyruleCastle"), ("ap#Kak Anju as Adult", "Npc_Hylia_049_Adult", "KakarikoVillage"),
+    ("ap#GV Cow", "Animal_Cow_GerudoValley", "GerudoValley"), ("ap#KF Links House Cow", "Animal_Cow_LinkHouse", "KokiriForest"),
+];
+
+/// The keys the game lets fall in a jail or a room: (object, map folder, check).
+const KEYS: &[(&str, &str, &str)] = &[
+    ("Obj_Dungeon_SmallKey_GerudoFortress_04", "GerudoFortress", "ap#Hideout 1 Torch Jail Gerudo Key"),
+    ("Obj_Dungeon_SmallKey_GerudoFortress_03", "GerudoFortress", "ap#Hideout 2 Torches Jail Gerudo Key"),
+    ("Obj_Dungeon_SmallKey_GerudoFortress_01", "GerudoFortress", "ap#Hideout 3 Torches Jail Gerudo Key"),
+    ("Obj_Dungeon_SmallKey_GerudoFortress_02", "GerudoFortress", "ap#Hideout 4 Torches Jail Gerudo Key"),
+    ("Obj_Dungeon_SmallKey", "BottomOfTheWell", "ap#Bottom of the Well Freestanding Key"),
+    ("Obj_Dungeon_SmallKey", "ShadowTemple", "ap#Shadow Temple Freestanding Key"),
 ];
 
 /// What the maps' actors tell besides the checks' own positions.
 #[derive(Default)]
-struct Seen {
+pub struct Seen {
     /// Characters: name → (map path, position).
     people: std::collections::BTreeMap<String, Vec<(String, [f64; 3])>>,
     /// Map folder → [[zone, centre x y z, half size x y z]].
@@ -304,39 +425,84 @@ struct Seen {
     night: Vec<Value>,
     /// Skulltulas and heart pieces by their hash, for the checks the shuffle leaves out.
     loose: Map<String, Value>,
+    /// Grottos: map → [[x and z of the entrance, its height, height of the ground inside]].
+    pub holes: Map<String, Value>,
+    /// Dungeons: map → [[x, y, z, room]].
+    pub rooms: Map<String, Value>,
+    /// Keys that are not among the shuffled places: check → its spot.
+    pub keys: Map<String, Value>,
+    entrances: Vec<(String, [f64; 3])>,
+    grounds: Vec<(String, [f64; 3])>,
 }
 
 fn scan_actors(maps: &crate::game::remake_world::Maps) -> Seen {
     let mut seen = Seen::default();
     for (path, map) in maps {
-        let folder = path.split('/').nth(1).unwrap_or("").to_string();
         for a in map.root.get("Actors").and_then(|v| v.as_array()).into_iter().flatten() {
             let Some(name) = a.get("Gyaml").and_then(|v| v.as_str()) else { continue };
             let Some(p) = xyz(a.get("Translate")) else { continue };
-            let dynamic = a.get("Dynamic");
-            let hash = a.get("Hash").map(crate::pyv::int_str).unwrap_or_default();
-            if name.starts_with("Npc_") || name.contains("LargePot") { seen.people.entry(name.to_string()).or_default().push((path.clone(), p)); }
-            if name == "LocationArea" {
-                let Some(zone) = dynamic.and_then(|d| d.get("Location")).and_then(|v| v.as_str())
-                    .and_then(|l| match l { "LakeHylia" | "LonLonRanch" => Some(l), "TimeTemple" => Some("TempleOfTime"), _ => None }) else { continue };
-                let half = xyz(a.get("Scale")).unwrap_or([1.0; 3]);
-                let row = json!([zone, p[0], p[1], p[2], half[0], half[1], half[2]]);
-                let list = seen.areas.entry(folder.clone()).or_insert(json!([])).as_array_mut().unwrap();
-                if !list.contains(&row) { list.push(row); }
-            }
-            let gold = name == "Enemy_Skulltula_Gold";
-            if gold && dynamic.and_then(|d| d.get(crate::patching::qol_patches::NOCTURNAL_FIELD)).and_then(|v| v.as_bool()) == Some(true) && !seen.night.contains(&json!(hash)) {
-                seen.night.push(json!(hash));
-            }
-            if (gold || matches!(name, "Obj_Heart_Piece" | "Obj_GerudoValley_Heart_Piece")) && !hash.is_empty() {
-                seen.loose.entry(hash).or_insert(json!([])).as_array_mut().unwrap().push(json!([map_key(path), p[0], p[1], p[2]]));
-            }
+            seen.add(path, name, &a.get("Hash").map(crate::pyv::int_str).unwrap_or_default(), p, xyz(a.get("Scale")), a.get("Dynamic"));
         }
     }
+    seen.finish();
     seen
 }
 
 impl Seen {
+    pub fn add(&mut self, path: &str, name: &str, hash: &str, p: [f64; 3], scale: Option<[f64; 3]>, dynamic: Option<&Value>) {
+        let folder = path.split('/').nth(1).unwrap_or("").to_string();
+        if name.starts_with("Npc_") || name.starts_with("Animal_Cow_") || name.contains("LargePot") { self.people.entry(name.to_string()).or_default().push((path.to_string(), p)); }
+        if name == "LocationArea" {
+            let Some(zone) = dynamic.and_then(|d| d.get("Location")).and_then(|v| v.as_str())
+                .and_then(|l| match l { "LakeHylia" | "LonLonRanch" => Some(l), "TimeTemple" => Some("TempleOfTime"), _ => None }) else { return };
+            let half = scale.unwrap_or([1.0; 3]);
+            let row = json!([zone, p[0], p[1], p[2], half[0], half[1], half[2]]);
+            let list = self.areas.entry(folder.clone()).or_insert(json!([])).as_array_mut().unwrap();
+            if !list.contains(&row) { list.push(row); }
+        }
+        match name {
+            "LookAttentionActor_HidingHoleEntrance" => self.entrances.push((map_key(path), p)),
+            // Where Link lands in a grotto.
+            "Obj_Plant_MagicBeanLeaf_A_02" => self.grounds.push((map_key(path), p)),
+            _ => {}
+        }
+        if let Some((_, _, gid)) = KEYS.iter().find(|k| k.0 == name && k.1 == folder) {
+            // The game has a second one of each jail key, below the ground.
+            let spot = self.keys.entry(gid.to_string()).or_insert(json!([]));
+            if spot[0][2].as_f64().is_none_or(|y| y < p[1]) { *spot = json!([[map_key(path), p[0], p[1], p[2]]]); }
+        }
+        if let Some(room) = dynamic.and_then(|d| d.get("DefaultDungeonRoomIndex")).and_then(|v| v.as_i64()).filter(|r| *r >= 0) {
+            let point = json!([p[0].round(), p[1].round(), p[2].round(), room]);
+            let list = self.rooms.entry(map_key(path)).or_insert(json!([])).as_array_mut().unwrap();
+            if !list.contains(&point) { list.push(point); }
+        }
+        let gold = name == "Enemy_Skulltula_Gold";
+        if gold && dynamic.and_then(|d| d.get(crate::patching::qol_patches::NOCTURNAL_FIELD)).and_then(|v| v.as_bool()) == Some(true) && !self.night.contains(&json!(hash)) {
+            self.night.push(json!(hash));
+        }
+        if (gold || matches!(name, "Obj_Heart_Piece" | "Obj_GerudoValley_Heart_Piece")) && !hash.is_empty() {
+            self.loose.entry(hash.to_string()).or_insert(json!([])).as_array_mut().unwrap().push(json!([map_key(path), p[0], p[1], p[2]]));
+        }
+    }
+    /// The checks the shuffle leaves out: who gives them, and the keys that fall somewhere.
+    pub fn add_people(&self, checks: &mut Map<String, Value>) {
+        let mut add = |gid: &str, found: Vec<Value>| if !found.is_empty() { checks.entry(gid.to_string()).or_insert(Value::Array(found)); };
+        for (gid, spot) in &self.keys { add(gid, spot.as_array().cloned().unwrap_or_default()); }
+        for (gid, actor, folder) in PEOPLE { add(gid, self.person(&|n| n == *actor, Some(folder))); }
+        add("ap#GC Medigoron", self.person(&|n| n.starts_with("Npc_") && n.contains("Medigoron"), Some("GoronCity")));
+        // The pot is a heart piece's: the pot itself, not its lid.
+        add("ap#GC Pot Freestanding PoH", self.person(&|n| n.contains("LargePot") && !n.contains("Lid"), Some("GoronCity")));
+    }
+    /// Each grotto's entrance lies right above its ground.
+    pub fn finish(&mut self) {
+        for (map, e) in std::mem::take(&mut self.entrances) {
+            let under = self.grounds.iter().filter(|(m, g)| *m == map && (g[0] - e[0]).hypot(g[2] - e[2]) < 1.5 && g[1] < e[1] - 8.0).map(|g| g.1[1]).max_by(f64::total_cmp);
+            let Some(ground) = under else { continue };
+            let row = json!([e[0], e[2], e[1], ground]);
+            let list = self.holes.entry(map).or_insert(json!([])).as_array_mut().unwrap();
+            if !list.contains(&row) { list.push(row); }
+        }
+    }
     /// The one spot per map where someone stands, in one map folder only; none when it is unclear.
     fn person(&self, is: &dyn Fn(&str) -> bool, folder: Option<&str>) -> Vec<Value> {
         let of = |path: &str| path.split('/').nth(1).unwrap_or("").to_string();
@@ -495,5 +661,39 @@ mod tests {
         let e = |stem: &str| json!({"variants": [{"resource": format!("Event/EventFlow/{stem}.bfevfl.zs")}, {"resource": format!("Event/EventFlow/{stem}.110.bfevfl.zs")}]});
         assert_eq!(s.event_spots(&e("Npc_SkullKid_Child")), vec![json!(["LostWood_Child", 1.0, 2.0, 3.0])]);
         assert!(s.event_spots(&e("Npc_Two")).is_empty());
+    }
+    #[test]
+    fn floors_are_named_as_in_the_game() {
+        assert_eq!(["B2", "B1", "1F", "2F", "3F"].map(floor_fr), ["-2", "-1", "RdC", "1er", "2e"]);
+    }
+    #[test]
+    fn the_game_s_own_icons_rooms_and_grottos_are_read() {
+        let params = json!({"GerudoTrainingGround": {"MinFloor": -1, "BossRoomId": -1, "Room": [{"Floor": [0]}, {"Floor": [-1]}],
+                "Floor": [{"TransY": 0.0, "TBox": [{"InstanceID": 7, "Trans": [1.0, 2.0, 3.0]}]}, {"TransY": 10.0, "CollectSign": [{"InstanceID": 8, "Trans": [4.0, 5.0, 6.0]}]}]},
+            "KokiriForest_Child": {"CollectHeart": [{"InstanceID": 9, "Trans": [7.0, 8.0, 9.0]}]}});
+        let icons = game_icons(&params);
+        assert_eq!(icons["GerudoTrainingGround"], json!({"7": [1.0, 3.0, "B1"], "8": [4.0, 6.0, "1F"]}));
+        assert_eq!(icons["KokiriForest_Child"], json!({"9": [7.0, 9.0, null]}));
+        let mut seen = Seen::default();
+        let (gtg, kf, gf) = ("Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs", "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs", "Banc/GerudoFortress/GerudoFortress_Adult_Static.bcett.byml.zs");
+        for n in 0..8 { seen.add(gtg, "Obj_Pot", "", [n as f64 * 4.0, 11.0, n as f64 * 2.0], None, Some(&json!({"DefaultDungeonRoomIndex": 0}))); }
+        seen.add(kf, "LookAttentionActor_HidingHoleEntrance", "", [5.0, 30.0, 5.0], None, None);
+        seen.add(kf, "Obj_Plant_MagicBeanLeaf_A_02", "", [5.2, 12.0, 5.0], None, None);
+        // Each jail key has a double under the ground.
+        seen.add(gf, "Obj_Dungeon_SmallKey_GerudoFortress_01", "", [1.0, 2.0, 3.0], None, None);
+        seen.add(gf, "Obj_Dungeon_SmallKey_GerudoFortress_01", "", [4.0, 9.0, 6.0], None, None);
+        seen.finish();
+        assert_eq!(seen.holes["KokiriForest_Child"], json!([[5.0, 5.0, 30.0, 12.0]]));
+        let mut checks = Map::new();
+        seen.add_people(&mut checks);
+        assert_eq!(checks["ap#Hideout 3 Torches Jail Gerudo Key"], json!([["GerudoFortress_Adult", 4.0, 9.0, 6.0]]));
+        // A dungeon without a map of the game gets its floors and a plan of its rooms.
+        let mut layouts = Map::new();
+        let rooms = rooms_of(&params, seen.rooms, &mut layouts);
+        assert_eq!(rooms["GerudoTrainingGround"]["floors"], json!([["1F"], ["B1"]]));
+        let l = &layouts["GerudoTrainingGround"];
+        assert_eq!((l["floors"].as_array().unwrap().len(), l["plan"].as_array().unwrap().len()), (2, 1));
+        let f = frame(l);
+        assert!(f[0] < 0.0 && f[2] > 28.0 && f[1] < 0.0 && f[3] > 14.0);
     }
 }

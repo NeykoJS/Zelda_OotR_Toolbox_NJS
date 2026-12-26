@@ -60,6 +60,16 @@ impl<'a> Gen<'a> {
         self.maps.insert(path.to_string(), out);
         Ok(())
     }
+    /// `fix` with the same edit on many files.
+    pub fn fix_all(&mut self, paths: &[String], f: impl Fn(&str, &[u8]) -> Result<Vec<u8>> + Sync) -> Result<()> {
+        let (game, extra) = (self.game, &self.extra);
+        let fixed = crate::parallel::map(paths, |path| {
+            let cur = match extra.get(path) { Some(b) => b.clone(), None if path.ends_with(".zs") => game.read_plain(path)?, None => game.read(path)? };
+            f(path, &cur).map_err(|e| anyhow!("{path}: {e}"))
+        }, |_| {})?;
+        self.extra.extend(paths.iter().cloned().zip(fixed));
+        Ok(())
+    }
     fn compress_into_files(&mut self, path: &str, raw: &[u8]) -> Result<()> {
         let source = self.game.read(path)?;
         self.files.insert(path.to_string(), recompress(raw, &source, &self.game.dicts)?);
@@ -105,6 +115,15 @@ pub fn compose_until<'a>(game: &'a GameFs, settings: &Settings, report: Report, 
         }
         if nocturnal == 0 { bail!("Night skulltulas not found in the maps."); }
         g.fix(q::NIGHT_SKULLTULA_MODULE, |r| Ok(q::keep_night_skulltulas_by_day(r)?.0))?;
+    }
+    if g.plan.is_some() {
+        for (path, edits) in q::FLAG_MODULES { g.fix(path, |r| q::keep_flagged_checks(r, edits))?; }
+        let shuffled = |id: &str| g.plan.as_ref().and_then(|p| p["placements"].as_array()).is_some_and(|a| a.iter().any(|p| p["id"] == id));
+        let (letter, sun) = (shuffled(q::LETTER_CHECK), shuffled(q::SUN_CHECK));
+        let pond = shuffled(super::full_randomizer::POND_CRATE) || shuffled(super::full_randomizer::POND_SKULLTULA);
+        if pond { g.fix(q::POND_MODULE.0, |r| q::keep_flagged_checks(r, q::POND_MODULE.1))?; }
+        if letter { g.fix(q::LETTER_MODULE.0, |r| q::keep_flagged_checks(r, q::LETTER_MODULE.1))?; }
+        if sun { for path in q::GET_FLOWS { g.fix(path, q::keep_sun_quest)?; } }
     }
     report("Save Warp button in the pause menu…");
     {
@@ -285,6 +304,17 @@ pub fn compose_until<'a>(game: &'a GameFs, settings: &Settings, report: Report, 
         for (k, v) in start_dungeon_values(fo) { values.insert(k, v); }
         for (k, v) in story::story_start_values() { values.insert(k, Value::Bool(v)); }
         for (k, v) in area_presentations::start_values() { values.insert(k, v); }
+        if crate::patching::adult_start::enabled(Some(fo)) {
+            for k in crate::patching::adult_start::MAP_VALUES { values.insert(k.into(), Value::Bool(true)); }
+        }
+        let trials = crate::patching::ganon_trials::start_values(fo.get("trials").and_then(|v| v.as_i64()).unwrap_or(6));
+        if !trials.is_empty() {
+            let known = chart::all_hashes(&byml::load(&g.cur(GAMEDATA)?)?);
+            for (k, v) in trials {
+                if !known.contains(&(crate::catalog::hashing::murmur3(&k) as u64)) { bail!("Ganon's Castle trials: unknown game flag {k}"); }
+                values.insert(k, v);
+            }
+        }
         if settings.auto_skip_cutscenes {
             let known = chart::all_hashes(&byml::load(&g.cur(GAMEDATA)?)?);
             for k in auto_skip::START_FLAGS {
@@ -325,6 +355,7 @@ pub fn compose_until<'a>(game: &'a GameFs, settings: &Settings, report: Report, 
                 g.fix(&path, |r| crate::patching::adult_start::patch_big_poes(r, poe_count))?;
             }
             g.skips["big_poes"] = serde_json::json!(poe_count);
+            g.skips["big_poe_points"] = serde_json::json!(crate::patching::adult_start::poe_points(poe_count));
         }
         let cucco_count = fo.get("chicken_count").and_then(|v| v.as_i64()).unwrap_or(7);
         if cucco_count != 7 {
@@ -335,7 +366,7 @@ pub fn compose_until<'a>(game: &'a GameFs, settings: &Settings, report: Report, 
             g.fix(cuccos::LOGIC_MODULE, |r| cuccos::patch_logic(r, cucco_count))?;
             let mut paths = crate::randomizer::generate::messages(game);
             paths.sort();
-            for path in paths { g.fix(&path, |r| cuccos::patch_messages(r, cucco_count))?; }
+            g.fix_all(&paths, |_, r| cuccos::patch_messages(r, cucco_count))?;
             g.skips["cuccos"] = serde_json::json!(cucco_count);
         }
     }
@@ -356,8 +387,9 @@ pub fn compose_until<'a>(game: &'a GameFs, settings: &Settings, report: Report, 
         let paths: Vec<String> = game.members.keys().filter(|p| p.starts_with("Event/EventFlow/") && p.ends_with(".bfevfl.zs")).cloned().collect();
         let (files, n) = {
             let ex = &g.extra;
-            let current = |p: &str| -> Result<Vec<u8>> { match ex.get(p) { Some(b) => Ok(b.clone()), None => game.unlogged(|| game.read_plain(p)) } };
-            auto_skip::files(&paths, &current, &game.read_plain(q::EVENT_SETTINGS)?)?
+            let current = |p: &str| -> Result<Vec<u8>> { match ex.get(p) { Some(b) => Ok(b.clone()), None => game.read_plain(p) } };
+            let settings_raw = game.read_plain(q::EVENT_SETTINGS)?;
+            game.unlogged(|| auto_skip::files(&paths, &current, &settings_raw))?
         };
         for p in files.keys() { if !g.extra.contains_key(p) { game.read(p)?; } }
         g.skips["auto_skip_cutscenes"] = serde_json::json!({"flows": files.len(), "scenes": n.scenes, "lines": n.lines, "waits": n.waits, "links": n.other});
@@ -482,10 +514,10 @@ pub fn compose_until<'a>(game: &'a GameFs, settings: &Settings, report: Report, 
         g.fix(gh::FLOW, |r| gh::patch_flow(r, &steps, cfg))?;
         let main = match g.plain.get(gh::MAIN_UPDATE) { Some(b) => b.clone(), None => game.read(gh::MAIN_UPDATE)? };
         g.plain.insert(gh::MAIN_UPDATE.into(), gh::patch_main_update(&main, &steps)?);
-        for path in messages(game) {
-            let language = path["Mals/".len()..].split('.').next().unwrap_or("").to_string();
-            g.fix(&path, |r| gh::patch_messages(r, &language, &steps, cfg))?;
-        }
+        g.fix_all(&messages(game), |path, r| {
+            let language = path["Mals/".len()..].split('.').next().unwrap_or("");
+            gh::patch_messages(r, language, &steps, cfg)
+        })?;
         g.skips["gossip_hints"] = serde_json::json!({"stages": cfg.stages, "minutes": cfg.minutes, "steps": steps.len()});
     }
     {

@@ -70,12 +70,12 @@ pub fn tick(app: &mut App) {
             }
         }
     }
-    notify_game(app, view.as_ref());
+    notify_game(app, view.as_deref());
     // F9 shows / hides the checks on the game's minimap.
     let down = running && f9_pressed();
     if down && !app.ext.prefs.f9_down { let on = !app.pref("pref_minimap", true); app.write_state("pref_minimap", serde_json::Value::Bool(on)); }
     app.ext.prefs.f9_down = down;
-    super::minimap::tick(app, view.as_ref());
+    super::minimap::tick(app, view.as_deref());
     if running { app.ctx.request_repaint_after(Duration::from_millis(120)); }
 }
 

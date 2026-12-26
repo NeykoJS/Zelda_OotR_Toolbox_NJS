@@ -1,0 +1,91 @@
+//! Turbo A and « Passer avec X »: a small Longshot mod of ours (assets/comfort_mod), the same for every party.
+//! Its two switches live in the Toolbox; the mod's `src/options.ts` is written from them.
+use anyhow::{bail, Result};
+use serde_json::Value;
+use std::path::Path;
+
+pub const FOLDER: &str = "Toolbox_Confort";
+const ID: &str = "local/toolbox_comfort";
+const FILES: [(&str, &str); 3] = [
+    ("mod.toml", include_str!("../assets/comfort_mod/mod.toml")),
+    ("src/main.ts", include_str!("../assets/comfort_mod/src/main.ts")),
+    ("src/timing.ts", include_str!("../assets/comfort_mod/src/timing.ts")),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Options { pub turbo_a: bool, pub skip_x: bool }
+
+impl Options {
+    pub fn any(self) -> bool { self.turbo_a || self.skip_x }
+    pub fn summary(self) -> &'static str {
+        match (self.turbo_a, self.skip_x) { (true, true) => "Turbo A, Passer avec X", (true, false) => "Turbo A", (false, true) => "Passer avec X", _ => "Éteint" }
+    }
+}
+
+/// The switches of the mod as it is in this mods folder.
+pub fn installed(mods: &Path) -> Option<Options> {
+    let text = std::fs::read_to_string(mods.join(FOLDER).join("src/options.ts")).ok()?;
+    Some(Options { turbo_a: text.contains("TURBO_A = true"), skip_x: text.contains("SKIP_WITH_X = true") })
+}
+
+fn write_if_changed(path: &Path, text: &str) -> Result<()> {
+    if std::fs::read_to_string(path).is_ok_and(|now| now == text) { return Ok(()); }
+    if let Some(dir) = path.parent() { std::fs::create_dir_all(dir)?; }
+    std::fs::write(path, text)?;
+    Ok(())
+}
+
+/// Puts the mod and its switches in the profile's mods folder. Both off: the mod stays there, switched off,
+/// so that Longshot keeps the permission the player gave it.
+pub fn apply(mods: &Path, options: Options) -> Result<()> {
+    let folder = mods.join(FOLDER);
+    if !options.any() && !folder.is_dir() { return Ok(()); }
+    let Some(profile) = crate::longshot4::profile_dir_for_mods(mods) else { bail!("Turbo A et Passer avec X demandent Longshot 4 (page Configuration).") };
+    for (name, text) in FILES { write_if_changed(&folder.join(name), text)?; }
+    write_if_changed(&folder.join("src/options.ts"), &format!(
+        "// Written by the Toolbox (page Mods, « Confort de jeu »).\nexport const TURBO_A = {};\nexport const SKIP_WITH_X = {};\n", options.turbo_a, options.skip_x))?;
+    let path = format!("mods/{FOLDER}");
+    let is_ours = |r: &Value| r.get("path").and_then(|v| v.as_str()).is_some_and(|p| p.replace('\\', "/") == path);
+    let on = Value::Bool(options.any());
+    let doc = crate::longshot4::read_profile(&profile)?;
+    if doc.get("mods").and_then(|v| v.as_array()).is_some_and(|a| a.iter().any(|r| is_ours(r) && r.get("on") == Some(&on) && r.get("copied").is_none())) { return Ok(()); }
+    crate::longshot4::update_profile(&profile, |doc| {
+        let Value::Array(rows) = doc.entry("mods").or_insert_with(|| Value::Array(vec![])) else { bail!("Liste des mods du profil Longshot invalide.") };
+        // First in the list: a seed asks to stay last.
+        if !rows.iter().any(is_ours) { rows.insert(0, serde_json::json!({ "path": path })); }
+        for row in rows.iter_mut().filter(|r| is_ours(r)) {
+            let Value::Object(row) = row else { continue };
+            row.insert("id".into(), Value::from(ID));
+            row.insert("on".into(), on.clone());
+            row.remove("copied");
+        }
+        Ok(())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn installed_beside_a_seed_and_kept_when_off() {
+        let t = tempdir::TempDir::new("comfort").unwrap();
+        let profile = t.path().join("profiles").join("default");
+        let mods = profile.join("mods");
+        std::fs::create_dir_all(mods.join("OoT_Randomizer_abc")).unwrap();
+        std::fs::write(profile.join("profile.json"), r#"{"v":1,"name":"Default","mods":[{"id":"x/y","path":"mods/Other","on":true}]}"#).unwrap();
+        // Never switched on: nothing is written.
+        apply(&mods, Options::default()).unwrap();
+        assert!(!mods.join(FOLDER).exists());
+        apply(&mods, Options { turbo_a: true, skip_x: false }).unwrap();
+        assert!(std::fs::read_to_string(mods.join(FOLDER).join("src/options.ts")).unwrap().contains("TURBO_A = true;\nexport const SKIP_WITH_X = false"));
+        // The game writes the player's yes in the row; a seed registered after leaves the mod on.
+        crate::longshot4::update_profile(&profile, |d| { d["mods"][0]["granted"] = serde_json::json!(["input.write"]); Ok(()) }).unwrap();
+        crate::longshot4::sync_profile(&mods, None).unwrap();
+        assert_eq!(crate::longshot4::profile_mods(&profile), vec![(FOLDER.into(), true), ("Other".into(), true), ("OoT_Randomizer_abc".into(), true)]);
+        apply(&mods, Options::default()).unwrap();
+        apply(&mods, Options { turbo_a: true, skip_x: true }).unwrap();
+        let doc = crate::longshot4::read_profile(&profile).unwrap();
+        assert_eq!(doc["mods"][0], serde_json::json!({"id": ID, "path": "mods/Toolbox_Confort", "on": true, "granted": ["input.write"]}));
+        assert_eq!(doc["mods"].as_array().unwrap().len(), 3);
+    }
+}

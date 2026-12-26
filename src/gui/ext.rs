@@ -11,6 +11,7 @@ pub struct Ext {
     pub artifact_manifest: Option<Value>,
     pub seed_name: String,
     pub ap_address: String,
+    pub shelf: super::shelf::ShelfReader,
     pub mods_rows: Vec<crate::mods_overview::ModRow>,
     pub mods_active_text: String,
     pub qol_where: &'static str,
@@ -38,6 +39,8 @@ pub struct Ext {
     pub sound: Option<bool>,
     /// Map pictures loaded as textures.
     pub map_textures: std::collections::HashMap<PathBuf, egui::TextureHandle>,
+    /// The part of each map picture that is drawn, as fractions: [left, top, right, bottom].
+    pub map_drawn: std::collections::HashMap<std::path::PathBuf, [f64; 4]>,
     /// The same pictures, smaller, for the map of all Hyrule.
     pub map_thumbs: super::atlas::Thumbs,
     /// Game session under way: (start, checks done at the start).
@@ -48,6 +51,8 @@ pub struct Ext {
     pub seed_mode: usize,
     /// Longshot's launcher beside the Toolbox while it has never been opened.
     pub first_launcher: Option<std::path::PathBuf>,
+    /// Last answer of the thread that looks for the game among the processes.
+    game_seen: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub play_events: std::sync::Arc<parking_lot::Mutex<Vec<crate::longshot4::PlayEvent>>>,
     pub launching: Option<Instant>,
     pub ap_tab: usize,
@@ -136,13 +141,21 @@ pub fn started(app: &mut App) {
 }
 
 pub fn tick(app: &mut App) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let first = app.ext.game_checked.is_none();
     if app.ext.game_checked.map(|t| t.elapsed() > Duration::from_secs(3)).unwrap_or(true) {
         app.ext.game_checked = Some(Instant::now());
-        app.ext.game_running = crate::randomizer::save_patch::running_game().is_some();
+        // Listing the processes takes a while: only the first time is waited for.
+        let look = || crate::randomizer::save_patch::running_game().is_some();
+        if first { app.ext.game_seen.store(look(), Relaxed); } else {
+            let (seen, ctx) = (app.ext.game_seen.clone(), app.ctx.clone());
+            std::thread::spawn(move || { let now = look(); if seen.swap(now, Relaxed) != now { ctx.request_repaint(); } });
+        }
         app.ext.first_launcher = if app.longshot.is_none() { crate::longshot4::launcher_beside(&crate::paths::app_dir()) } else { None };
         if app.longshot.as_ref().map(|l| l.version.is_empty()).unwrap_or(true) || app.nup.is_empty() { app.look_again(); }
         app.ctx.request_repaint_after(Duration::from_secs(3));
     }
+    app.ext.game_running = app.ext.game_seen.load(Relaxed);
     super::tracker::ensure_service(app);
     super::tracker::drain_events(app);
     follow_progress(app);

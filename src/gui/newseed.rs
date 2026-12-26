@@ -25,7 +25,7 @@ const CARDS: [(&str, &str, Color32); 6] = [
 ];
 /// The preset cards of each mode, from the smallest seed to the biggest: (preset, places shuffled;
 /// counted with `--dev sim options`).
-const DECK: [&[(usize, usize)]; 2] = [&[(0, 178), (5, 379), (1, 439), (2, 1027)], &[(3, 379), (4, 439), (2, 1027)]];
+const DECK: [&[(usize, usize)]; 2] = [&[(0, 168), (5, 369), (1, 429), (2, 1017)], &[(3, 369), (4, 429), (2, 1017)]];
 
 const TABS: [&str; 8] = ["Logique", "Monde", "Objectif", "Objets", "Donjons", "Âmes", "Confort", "Archipelago"];
 
@@ -57,22 +57,9 @@ fn parse_blocks(text: &str) -> Result<Vec<Value>, String> {
     }
 }
 
-/// A maquette row that the generator does not handle yet (it follows OotrR of 30 November; these
-/// came with the version of 13 December): shown at its place with its fixed value, never changed.
-struct Soon { label: &'static str, sub: &'static str, value: Option<&'static str>, follows: Option<&'static str>, solo: bool }
-/// Already how the generator works: shown on, cannot be turned off yet.
-const ALWAYS: &str = "always";
-const fn soon(label: &'static str, sub: &'static str, value: Option<&'static str>) -> Soon { Soon { label, sub, value, follows: None, solo: false } }
-const fn follows(label: &'static str, sub: &'static str, opt: &'static str) -> Soon { Soon { label, sub, value: None, follows: Some(opt), solo: false } }
-static TRIALS: Soon = soon("Épreuves du château de Ganon", "", Some("Nombre fixe"));
-static COWS: Soon = soon("Vaches", "", None);
-static ADULT_TRADE: Soon = soon("Échanges adulte", "", Some("Normaux"));
-static BIGGORON: Soon = follows("Épée de Biggoron mélangée", "Suit « Récompenses de quête »", "shuffle_quest_rewards");
-static RUPEE: Soon = Soon { label: "Rupee Mania", sub: "Remplace les rubis (solo uniquement)", value: Some("Normaux"), follows: None, solo: true };
-static NPC_SOULS: Soon = soon("Âmes de PNJ", "", Some("Désactivées"));
-static LANGUAGES: Soon = soon("Langues", "Comprendre un peuple demande sa langue", Some("Désactivées"));
-static KEEP: Soon = follows("Garder rubis et cœurs si plein", "Toujours actif", ALWAYS);
-static POE_FIRST: Soon = soon("Gros Poes (Âmes) : 1re récompense", "", Some("Aucune"));
+/// A row that only shows what another option decides: never changed here.
+struct Follows { label: &'static str, sub: &'static str, opt: &'static str }
+static BIGGORON: Follows = Follows { label: "Épée de Biggoron mélangée", sub: "Suit « Récompenses de quête »", opt: "shuffle_quest_rewards" };
 
 /// French label, help and value labels of an option (maquette wording).
 fn fr(name: &str) -> (&'static str, &'static str, &'static [(&'static str, &'static str)]) {
@@ -90,7 +77,7 @@ fn fr(name: &str) -> (&'static str, &'static str, &'static [(&'static str, &'sta
         "open_gerudo_valley_bridge" => ("Pont de la Vallée Gerudo réparé", "", &[]),
         "starting_age" => ("Âge de départ", "", &[("child", "Enfant"), ("adult", "Adulte"), ("random", "Au hasard")]),
         "bridge" => ("Pont arc-en-ciel", "Un panneau devant le pont dit ce qu'il faut", &[("vanilla", "Médaillons Ombre et Esprit (normal)"), ("open", "Ouvert"), ("stones", "Pierres ancestrales"), ("medallions", "Médaillons"), ("dungeons", "Récompenses de donjon"), ("tokens", "Skulltulas d'or"), ("hearts", "Cœurs")]),
-        "trials" => ("Nombre d'épreuves", "Les épreuves à faire sont tirées au hasard", &[]),
+        "trials" => ("Nombre d'épreuves", "Dans l'ordre : Forêt, Feu, Eau, Ombre, Esprit, Lumière. Les autres sont déjà faites (solo uniquement)", &[]),
         "shuffle_ganon_bosskey" => ("Clé du boss de Ganon", "", &[("vanilla", "Normale"), ("remove", "Retirée"), ("dungeon", "Dans son donjon"), ("medallions", "Médaillons"), ("stones", "Pierres ancestrales"), ("dungeons", "Récompenses de donjon"), ("tokens", "Skulltulas d'or")]),
         "triforce_hunt" => ("Chasse à la Triforce", "", &[]),
         "blue_fire_arrows" => ("Les flèches de glace font fondre la glace rouge", "", &[]),
@@ -103,12 +90,12 @@ fn fr(name: &str) -> (&'static str, &'static str, &'static [(&'static str, &'sta
         "shuffle_song_items" => ("Chants", "", &[("song", "Normaux"), ("shuffled", "Entre emplacements de chants"), ("dungeon", "Chants et récompenses de donjon"), ("any", "Partout où une cinématique en donne"), ("everywhere", "Partout, coffres compris")]),
         "shopsanity" => ("Boutiques", "", &[("off", "Normales"), ("1", "1 objet par boutique"), ("2", "2 objets"), ("3", "3 objets"), ("4", "4 objets"), ("5", "5 objets"), ("6", "6 objets"), ("7", "7 objets"), ("8", "8 objets"), ("all", "Boutiques entières"), ("random", "1 à 4 au hasard")]),
         "tokensanity" => ("Skulltulas d'or", "", &[("off", "Normales"), ("dungeons", "Donjons"), ("overworld", "Monde"), ("all", "Toutes")]),
-        "shuffle_scrubs" => ("Pestes Mojo", "", &[("off", "Normales"), ("low", "Prix bas (10 rubis)"), ("regular", "Prix du remake"), ("random", "Prix aléatoires (10 à 99)")]),
+        "shuffle_scrubs" => ("Pestes Mojo", "La peste annonce encore son objet d'origine, mais elle donne celui de la seed.", &[("off", "Normales"), ("low", "Prix bas (10 rubis)"), ("regular", "Prix du remake"), ("random", "Prix aléatoires (10 à 99)")]),
         "shuffle_cows" => ("Vaches", "", &[]),
         "shuffle_ocarinas" => ("Ocarinas", "", &[]),
         "medallion_locked_trials" => ("Épreuves verrouillées par médaillon", "Chaque porte du château de Ganon attend son médaillon", &[]),
         "shuffle_child_trade" => ("Œuf de Malon et Lettre de Zelda", "Malon et Zelda donnent un objet au hasard, les masques ne changent pas", &[("vanilla", "Normaux"), ("shuffle", "Mélangés"), ("skip_child_zelda", "Passés avec Zelda")]),
-        "shuffle_master_sword" => ("Épée de Légende", "", &[]),
+        "shuffle_master_sword" => ("Épée de Légende", "Sans elle, Link adulte redevient enfant au socle du Temple du Temps : se placer devant, côté entrée", &[]),
         "shuffle_gerudo_card" => ("Carte de membre Gerudo", "", &[]),
         "shuffle_beans" => ("Haricots magiques", "", &[]),
         "shuffle_medigoron_carpet_salesman" => ("Médigoron et le marchand de tapis", "", &[]),
@@ -116,6 +103,7 @@ fn fr(name: &str) -> (&'static str, &'static str, &'static [(&'static str, &'sta
         "shuffle_npc_gifts" => ("Cadeaux de PNJ et mini-jeux", "", &[]),
         "shuffle_boss_rewards" => ("Récompenses de donjon", "Pierres et médaillons, avec les réceptacles des boss", &[("False", "Emplacements normaux"), ("True", "N'importe où")]),
         "fill_hardness" => ("Difficulté de placement", "Objets majeurs plus ou moins profonds", &[("easy", "Facile"), ("medium", "Moyenne"), ("hard", "Difficile")]),
+        "rupee_mania" => ("Rupee Mania", "Change les rubis mélangés, sauf en boutique (solo uniquement)", &[("off", "Rubis normaux"), ("better", "Valeur au-dessus"), ("gold", "Rubis dorés partout"), ("ammo", "Munitions au lieu des verts")]),
         "shuffle_boss_hearts" => ("Réceptacles de cœur des boss", "", &[("follow", "Comme les récompenses de donjon"), ("shuffled", "Mélangés"), ("vanilla", "Normaux")]),
         "shuffle_freestanding_hearts" => ("Quarts de cœur posés", "", &[("follow", "Comme les rubis et cœurs au sol"), ("shuffled", "Mélangés"), ("vanilla", "Normaux")]),
         "shuffle_great_fairies" => ("Grandes fées", "", &[]),
@@ -144,7 +132,7 @@ fn fr(name: &str) -> (&'static str, &'static str, &'static [(&'static str, &'sta
         "no_epona_race" => ("Épona sans la course", "", &[]),
         "fast_chests" => ("Coffres sans cinématique", "Le couvercle s'ouvre et l'objet est obtenu", &[]),
         "free_scarecrow" => ("Épouvantails gratuits", "", &[]),
-        "big_poe_count" => ("Gros Poes (Âmes) : 2e récompense", "10 = comme le jeu", &[]),
+        "big_poe_count" => ("Gros Poes (Âmes) à ramener", "L'objet mélangé vient à ce nombre, au 5e au plus tard ; 200 rubis ensuite. 10 = comme le jeu", &[]),
         "chicken_count" => ("Cocottes à rapporter", "", &[]),
         _ => ("", "", &[]),
     }
@@ -192,6 +180,8 @@ pub fn preset_pick(i: usize) -> (Map<String, Value>, Extras) {
     }
     // Chosen by the user for every card, solo and Archipelago.
     set(&[("shuffle_child_trade", json!("shuffle")), ("medallion_locked_trials", json!(true))]);
+    // Asked by the user for the solo cards; Archipelago places the items itself.
+    if !matches!(i, 3 | 4) { set(&[("fill_hardness", json!("medium"))]); }
     let x = Extras { open_forest: i == 3 || i == 4, ..Default::default() };
     (ro::validate(&v, false).unwrap_or_else(|_| v.clone()), x)
 }
@@ -210,10 +200,13 @@ pub fn closest_preset(full: &Map<String, Value>) -> usize {
     }).unwrap_or(0)
 }
 
+/// The forest's way out on a card: with others, everyone starts with the whole world open rather
+/// than the forest only.
+fn forest_default(preset: usize, mode: usize) -> bool { mode == 1 || preset_pick(preset).1.open_forest }
+
 fn apply_preset(app: &mut App, i: usize) {
     let (v, mut x) = preset_pick(i);
-    // With others, everyone starts with the whole world open rather than the forest only.
-    if app.ext.seed_mode == 1 { x.open_forest = true; }
+    x.open_forest = forest_default(i, app.ext.seed_mode);
     app.ext.seed_preset = i;
     app.ext.seed_values = Some(v);
     app.ext.seed_extras = Some(x);
@@ -250,13 +243,13 @@ pub fn open_archipelago(app: &mut App) {
 enum Extra { Forest, SkDay, Skip, Epona, Scarecrow, AutoSkip }
 
 #[derive(Clone, Copy)]
-enum Row { Opt(&'static ro::Opt), Soon(&'static Soon), Extra(Extra), Gossip, GossipMinutes, ApName, ApBalance, ApAcc, ApList(usize) }
+enum Row { Opt(&'static ro::Opt), Follows(&'static Follows), Extra(Extra), Gossip, GossipMinutes, ApName, ApBalance, ApAcc, ApList(usize) }
 
 fn opt(name: &str) -> Option<Row> { ro::by_name(name).map(Row::Opt) }
 
 /// The rows of a category, in the maquette order.
 fn rows(cat: usize, ap: bool, v: &Map<String, Value>, app_gossip: u32) -> Vec<Row> {
-    use Row::{Extra as X, Soon as S};
+    use Row::{Extra as X, Follows as S};
     let o = |n: &str| opt(n);
     let mut r: Vec<Option<Row>> = match cat {
         0 => {
@@ -267,27 +260,26 @@ fn rows(cat: usize, ap: bool, v: &Map<String, Value>, app_gossip: u32) -> Vec<Ro
         }
         1 => vec![Some(X(Extra::Forest)), o("starting_age"), o("open_kakariko"), o("open_door_of_time"), o("door_of_time_requirement"), o("spiritual_stones"),
             o("zora_fountain"), o("gerudo_fortress"), o("open_gerudo_valley_bridge"), Some(X(Extra::Epona))],
-        2 => vec![o("bridge"), Some(S(&TRIALS)), o("trials"), o("medallion_locked_trials"), o("shuffle_ganon_bosskey")],
+        2 => vec![o("bridge"), if ap { None } else { o("trials") }, o("medallion_locked_trials"), o("shuffle_ganon_bosskey")],
         3 => {
             let mut r = vec![o("shuffle_chests"), o("chest_matching"), o("shuffle_kokiri_sword"), o("shuffle_remake_items"), o("shuffle_song_items"), o("shopsanity"),
-                o("tokensanity"), o("shuffle_scrubs"), Some(S(&COWS)), o("shuffle_child_trade"), o("shuffle_master_sword"), o("shuffle_gerudo_card"),
-                o("shuffle_freestanding_items"), o("shuffle_npc_gifts"), Some(S(&ADULT_TRADE)), Some(S(&BIGGORON)), o("shuffle_boss_rewards"), o("shuffle_boss_hearts"),
+                o("tokensanity"), o("shuffle_scrubs"), o("shuffle_child_trade"), o("shuffle_master_sword"), o("shuffle_gerudo_card"),
+                o("shuffle_freestanding_items"), o("shuffle_npc_gifts"), Some(S(&BIGGORON)), o("shuffle_boss_rewards"), o("shuffle_boss_hearts"),
                 o("shuffle_freestanding_hearts"), o("shuffle_great_fairies"), o("shuffle_quest_rewards"), o("blue_fire_arrows"), o("shuffle_pots"), o("shuffle_crates"),
-                o("shuffle_beehives"), o("shuffle_bushes"), o("shuffle_rocks"), o("shuffle_trees"), o("item_pool_value"), Some(S(&RUPEE))];
-            if !ap { r.push(o("fake_item_traps")); }
+                o("shuffle_beehives"), o("shuffle_bushes"), o("shuffle_rocks"), o("shuffle_trees"), o("item_pool_value")];
+            if !ap { r.extend([o("rupee_mania"), o("fake_item_traps")]); }
             r.push(o("start_inventory_from_pool"));
             r
         }
         4 => vec![o("shuffle_mapcompass"), o("shuffle_smallkeys"), o("shuffle_bosskeys"), o("key_rings"), o("key_rings_list")],
-        5 => vec![o("shuffle_enemy_spawns"), Some(S(&NPC_SOULS)), Some(S(&LANGUAGES))],
-        6 => vec![o("skip_child_zelda"), o("fast_chests"), Some(S(&KEEP)), Some(X(Extra::Skip)), Some(X(Extra::AutoSkip)), Some(Row::Gossip),
+        5 => vec![o("shuffle_enemy_spawns")],
+        6 => vec![o("skip_child_zelda"), o("fast_chests"), Some(X(Extra::Skip)), Some(X(Extra::AutoSkip)), Some(Row::Gossip),
             (app_gossip > 0).then_some(Row::GossipMinutes), Some(X(Extra::Scarecrow)),
-            Some(S(&POE_FIRST)), o("big_poe_count"), o("chicken_count")],
+            o("big_poe_count"), o("chicken_count")],
         _ => [Row::ApName, Row::ApBalance, Row::ApAcc].into_iter().chain((0..AP_LISTS.len()).map(Row::ApList)).map(Some).collect(),
     };
     r.retain(|row| match row {
         Some(Row::Opt(o)) if o.kind == "list" => v.get("key_rings").and_then(|x| x.as_str()) == Some("choose"),
-        Some(Row::Soon(s)) => !(s.solo && ap),
         Some(_) => true,
         None => false,
     });
@@ -326,19 +318,14 @@ pub fn warnings(v: &Map<String, Value>) -> Vec<&'static str> {
     let kr = v.get("key_rings").and_then(|x| x.as_str()).unwrap_or("off");
     let moved = sk != "vanilla" && sk != "remove";
     let mut w = vec![];
-    // No seed comes out of it, with or without the other choices: each dungeon has too few places before its first door.
-    if sk == "dungeon" { w.push("Petites clés « Dans leur donjon » : pas assez de lieux avant les portes. Choisis « N'importe quel donjon » (Donjons)."); }
-    else if moved && kr == "off" { w.push("Petites clés déplacées : choisis des trousseaux (Donjons)."); }
+    if moved && kr == "off" { w.push("Petites clés déplacées : choisis des trousseaux (Donjons)."); }
     if !moved && kr != "off" { w.push("Trousseaux : déplace aussi les petites clés (Donjons)."); }
     if kr == "choose" && v.get("key_rings_list").and_then(|x| x.as_array()).map(|a| a.is_empty()).unwrap_or(true) { w.push("Trousseaux : choisis au moins un donjon."); }
     // Settings no seed can be made with (checked with `--dev sim options`).
     let is = |k: &str, x: &str| v.get(k).and_then(|x| x.as_str()) == Some(x);
     let on = |k: &str| v.get(k) == Some(&Value::Bool(true));
-    if (is("shuffle_enemy_spawns", "regional") || is("shuffle_enemy_spawns", "all")) && !is("chest_matching", "scene") {
-        w.push("Âmes d'ennemis : choisis « Accès par zone » (Objets), sinon il n'y a pas assez de lieux.");
-    }
-    if (is("shuffle_song_items", "dungeon") || is("shuffle_song_items", "any")) && !on("shuffle_boss_rewards") {
-        w.push("Chants hors de leurs lieux : mélange aussi les récompenses de donjon (Objets).");
+    if is("shuffle_song_items", "dungeon") && !on("shuffle_boss_rewards") {
+        w.push("Chants dans les donjons : mélange aussi les récompenses de donjon (Objets).");
     }
     let many = ["4", "5", "6", "7", "8", "all"].iter().any(|n| is("shopsanity", n)) || is("shuffle_crates", "all");
     if !on("shuffle_chests") && !(on("shuffle_boss_rewards") && many) {
@@ -352,7 +339,8 @@ fn changed_count(app: &App) -> usize {
     let (dv, dx) = preset_pick(0);
     let v = values(app);
     let x = app.ext.seed_extras.unwrap_or_default();
-    let n = ro::options().iter().filter(|o| !ro::py_eq(v.get(&o.name).unwrap_or(&Value::Null), dv.get(&o.name).unwrap_or(&Value::Null))).count();
+    let hidden = |o: &ro::Opt| app.ext.seed_mode == 1 && ro::LOCAL_ONLY.contains(&o.name.as_str());
+    let n = ro::options().iter().filter(|o| !hidden(o) && !ro::py_eq(v.get(&o.name).unwrap_or(&Value::Null), dv.get(&o.name).unwrap_or(&Value::Null))).count();
     n + [Extra::Forest, Extra::SkDay, Extra::Skip, Extra::Epona, Extra::Scarecrow, Extra::AutoSkip].iter().filter(|e| extra_get(&x, **e) != extra_get(&dx, **e)).count()
         + (x.gossip != dx.gossip) as usize
         + if app.ext.seed_mode == 1 { (app.ext.ap_balance != 50) as usize + app.ext.seed_ap_lists.values().filter(|t| !t.trim().is_empty()).count() } else { 0 }
@@ -369,8 +357,13 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             // An untouched card follows the mode: the same card there, else the recommended one.
             let now = app.ext.seed_preset;
             let untouched = ro::options().iter().all(|o| ro::py_eq(&values(app)[&o.name], &preset_pick(now).0[&o.name]));
+            let before = app.ext.seed_mode;
             app.ext.seed_mode = i;
             if untouched { apply_preset(app, twin(now, i)); }
+            // Changed settings are kept, but a forest left as it was follows the mode.
+            else if let Some(x) = app.ext.seed_extras.as_mut() {
+                if x.open_forest == forest_default(now, before) { x.open_forest = forest_default(twin(now, i), i); }
+            }
         }
     });
     ui.add_space(18.0);
@@ -614,12 +607,9 @@ fn options(app: &mut App, ui: &mut egui::Ui, ap: bool) {
                 });
                 app.ext.seed_extras = Some(x);
             }
-            Row::Soon(w) => {
-                let on = w.follows.map(|k| k == ALWAYS || !matches!(v.get(k), None | Some(Value::Bool(false))) && v.get(k).and_then(|x| x.as_str()) != Some("off")).unwrap_or(false);
-                row_ui(ui, w.label, w.sub, false, |ui| {
-                    match w.value { Some(t) => fixed_pill(ui, t), None => { switch48(ui, on, false); } }
-                    if w.follows.is_none() { tag(ui, "BIENTÔT", st::MUTED, 0.45, "Arrive avec la prochaine mise à jour du générateur (OotrR du 13 décembre 2026)"); }
-                });
+            Row::Follows(w) => {
+                let on = !matches!(v.get(w.opt), None | Some(Value::Bool(false))) && v.get(w.opt).and_then(|x| x.as_str()) != Some("off");
+                row_ui(ui, w.label, w.sub, false, |ui| { switch48(ui, on, false); });
             }
             Row::ApName => {
                 row_ui(ui, "Nom du joueur", "Demandé aussi au moment de créer les fichiers (lettres, chiffres, _ et -)", false, |ui| {
@@ -887,8 +877,7 @@ fn summary(app: &mut App, ui: &mut egui::Ui, ap: bool, h: f32) {
         });
         ui.spacing_mut().item_spacing.y = 10.0;
         ui.add_space(4.0);
-        ui.label(RichText::new("Réglages d'OotrR, générateur du 30 nov. 2026").font(st::text(11.0)).color(st::MUTED))
-            .on_hover_text("Les réglages marqués « Bientôt » viennent de la version du 13 décembre 2026");
+        ui.label(RichText::new("Réglages d'OotrR").font(st::text(11.0)).color(st::MUTED));
         if status { st::cut(ui, app.status.clone(), st::text(12.0), st::GOLD); }
         let label = if ap { "Créer les fichiers" } else { "Créer la seed" };
         if st::wide_button_h(ui, label, !busy && warns.is_empty(), button_h).clicked() {
@@ -923,26 +912,37 @@ fn unb64(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// What a code leaves out: the « Par défaut » card as it was in the first codes, so that they keep their meaning.
+fn code_base() -> Map<String, Value> {
+    let (mut v, _) = preset_pick(0);
+    v.insert("fill_hardness".into(), json!("easy"));
+    v
+}
+
 fn export_code(app: &App) -> String {
-    let (dv, _) = preset_pick(0);
-    let v = values(app);
+    code_of(app.ext.seed_preset, app.ext.seed_mode, &values(app), app.ext.seed_extras.unwrap_or_default(), &json!(app.ext.ap_balance))
+}
+
+/// The code of these settings (also written by the developer tool that looks for trial seeds).
+pub fn code_of(preset: usize, mode: usize, v: &Map<String, Value>, x: Extras, balance: &Value) -> String {
+    let dv = code_base();
     let diff: Map<String, Value> = v.iter().filter(|(k, x)| !ro::py_eq(x, dv.get(*k).unwrap_or(&Value::Null))).map(|(k, x)| (k.clone(), x.clone())).collect();
-    let x = app.ext.seed_extras.unwrap_or_default();
-    let doc = json!({"p": app.ext.seed_preset, "m": app.ext.seed_mode, "v": diff,
-        "x": [x.open_forest, x.skulltulas_day, x.skip_locked, x.skip_dialogues], "c": x.comfort_json(), "b": app.ext.ap_balance});
+    let doc = json!({"p": preset, "m": mode, "v": diff,
+        "x": [x.open_forest, x.skulltulas_day, x.skip_locked, x.skip_dialogues], "c": x.comfort_json(), "b": balance});
     let raw = serde_json::to_vec(&doc).unwrap_or_default();
     let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::best());
     let _ = std::io::Write::write_all(&mut z, &raw);
     format!("{CODE_PREFIX}{}", b64(&z.finish().unwrap_or_default()))
 }
 
-fn import_code(app: &mut App, text: &str) -> anyhow::Result<()> {
+/// The settings held by a code, and the whole document.
+pub fn settings_of(text: &str) -> anyhow::Result<(Map<String, Value>, Extras, Value)> {
     let body = text.trim().strip_prefix(CODE_PREFIX).ok_or_else(|| anyhow::anyhow!("il doit commencer par {CODE_PREFIX}"))?;
     let z = unb64(body).ok_or_else(|| anyhow::anyhow!("caractères inattendus"))?;
     let mut raw = vec![];
     std::io::Read::read_to_end(&mut flate2::read::DeflateDecoder::new(&z[..]), &mut raw)?;
     let doc: Value = serde_json::from_slice(&raw)?;
-    let (mut v, _) = preset_pick(0);
+    let mut v = code_base();
     if let Some(m) = doc.get("v").and_then(|x| x.as_object()) { for (k, x) in m { if ro::by_name(k).is_some() { v.insert(k.clone(), x.clone()); } } }
     let v = ro::validate(&v, false)?;
     let (_, mut ex) = preset_pick(0);
@@ -951,6 +951,11 @@ fn import_code(app: &mut App, text: &str) -> anyhow::Result<()> {
         ex = Extras { open_forest: b(0), skulltulas_day: b(1), fast_chests: true, skip_locked: b(2), skip_dialogues: b(2), ..Default::default() };
     }
     ex.read_comfort(&doc["c"]);
+    Ok((v, ex, doc))
+}
+
+fn import_code(app: &mut App, text: &str) -> anyhow::Result<()> {
+    let (v, ex, doc) = settings_of(text)?;
     app.ext.seed_preset = doc.get("p").and_then(|x| x.as_u64()).unwrap_or(0).min(5) as usize;
     app.ext.seed_mode = doc.get("m").and_then(|x| x.as_u64()).unwrap_or(0).min(1) as usize;
     if let Some(b) = doc.get("b").and_then(|x| x.as_i64()) { app.ext.ap_balance = b.clamp(0, 99); }
@@ -1187,10 +1192,15 @@ mod tests {
             assert!(warnings(&v).is_empty(), "preset {i}: {:?}", warnings(&v));
             new_seed::custom_settings(&v, "test", x).unwrap();
             let yaml = crate::archipelago::bridge::player_yaml(&v, x.open_forest, "Tester").unwrap();
-            assert!(ro::LOCAL_ONLY.iter().all(|k| !yaml.contains(k)), "unknown to the apworld");
+            assert!(ro::LOCAL_ONLY.iter().all(|k| !yaml.lines().any(|l| l.trim_start().split(':').next() == Some(*k))), "unknown to the apworld");
         }
+        assert!((0..6).all(|i| preset_pick(i).0["fill_hardness"] == json!(if matches!(i, 3 | 4) { "easy" } else { "medium" })));
+        // The forest follows the mode, but a card keeps its own way out in solo.
+        assert!((0..6).all(|i| forest_default(i, 1)) && !forest_default(0, 0) && !forest_default(1, 0));
+        // A code of the first versions did not say « easy ».
+        assert_eq!(code_base()["fill_hardness"], json!("easy"));
         // Settings that leave too few places are said before anything is generated.
-        for (k, x) in [("shuffle_enemy_spawns", json!("all")), ("shuffle_enemy_spawns", json!("regional")), ("shuffle_song_items", json!("dungeon")), ("shuffle_song_items", json!("any")), ("shuffle_smallkeys", json!("dungeon")), ("shuffle_chests", json!(false))] {
+        for (k, x) in [("shuffle_song_items", json!("dungeon")), ("shuffle_smallkeys", json!("dungeon")), ("shuffle_chests", json!(false))] {
             let mut v = preset_pick(0).0;
             v.insert(k.into(), x);
             assert_eq!(warnings(&v).len(), 1, "{k}");
@@ -1202,9 +1212,9 @@ mod tests {
             let n = if o.kind == "int" { o.supported_ints.len() } else { o.allowed().iter().filter(|x| o.supported(x)).count() };
             if n > 1 && !["progressive_order", "progressive_strict", "key_rings_list"].contains(&o.name.as_str()) { assert!(seen.contains(&o.name), "{} has no row", o.name); }
         }
-        // Same number of rows as the maquette, solo then Archipelago.
-        assert_eq!((0..7).map(|c| rows(c, false, &v, 0).len()).collect::<Vec<_>>(), [6, 10, 5, 32, 4, 3, 10]);
-        assert_eq!((0..8).map(|c| rows(c, true, &v, 0).len()).collect::<Vec<_>>(), [2, 10, 5, 30, 4, 3, 10, 12]);
+        // Rows of each category, solo then Archipelago.
+        assert_eq!((0..7).map(|c| rows(c, false, &v, 0).len()).collect::<Vec<_>>(), [6, 10, 4, 30, 4, 1, 8]);
+        assert_eq!((0..8).map(|c| rows(c, true, &v, 0).len()).collect::<Vec<_>>(), [2, 10, 3, 28, 4, 1, 8, 12]);
         assert_eq!(parse_blocks("- name: a\n  item_pool: [Bow]").unwrap().len(), 1);
         assert!(parse_blocks("Bow: 1").is_err());
         let data = b"hello world, settings!";

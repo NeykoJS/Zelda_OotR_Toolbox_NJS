@@ -4,12 +4,13 @@ Randomizer, carte interactive et Archipelago pour le remake de *The Legend of Ze
 
 ![Page d'accueil de la Toolbox](docs/captures/accueil.webp)
 
-- **Randomizer solo** : quatre préréglages, de 178 à 1027 checks.
+- **Randomizer solo** : quatre préréglages, de 168 à 1017 checks.
 - **Archipelago** : création des fichiers pour l'hôte, connexion au serveur, envoi et réception des objets pendant la partie.
 - **Tracker** : la carte suit Link et montre ce qui est accessible, bloqué ou déjà fait. **Tout Hyrule** montre toutes les zones ensemble.
 - **Minimap du jeu** : les checks restants se dessinent directement dessus (F9 pour les masquer).
 - **Notifications en jeu** : les objets trouvés, envoyés et reçus s'affichent par-dessus le jeu.
 - **Parties** : chaque partie garde sa seed et ses sauvegardes.
+- **Confort de jeu** : Turbo A et « Passer avec X », à allumer dans la page **Mods**.
 
 L'interface est en français. Windows 10 ou 11, 64 bits.
 
@@ -73,8 +74,6 @@ Les préférences :
 | Mises à jour au démarrage | Cherche une nouvelle version à l'ouverture |
 | Versions de test | Propose aussi les versions pas encore finales |
 
-Les lignes marquées « bientôt » ne sont pas encore disponibles.
-
 ### Parties
 
 ![Parties : les colonnes Standard, Randomizer et Archipelago](docs/captures/parties.webp)
@@ -93,7 +92,12 @@ Chaque partie garde sa seed et ses sauvegardes. Elles sont rangées en trois col
 
 La liste des mods de Longshot et leur état. Il n'y a rien à activer à la main : la Toolbox met en place ceux de la partie choisie et range les autres.
 
-**Confort de jeu** concerne les parties standard : intro passable et coffres sans cinématique. Fermez le jeu avant de cliquer sur **Mettre à jour les réglages**. Pour une seed, ces choix se font dans **Nouvelle seed**.
+**Confort de jeu** sert à toutes les parties. Les deux options sont éteintes au départ, et Longshot demande votre accord une seule fois, au lancement du jeu.
+
+- **Turbo A** : garder A enfoncé fait défiler les dialogues. Les scènes doublées gardent le rythme de la voix.
+- **Passer avec X** : garder X enfoncé un peu plus d'une seconde passe une scène. Certaines demandent un deuxième appui.
+
+**Sans randomizer** concerne les parties standard : intro passable et coffres sans cinématique. Fermez le jeu avant de cliquer sur **Mettre à jour les réglages**. Pour une seed, ces choix se font dans **Nouvelle seed**.
 
 ### Tracker
 
@@ -108,7 +112,7 @@ La carte montre les checks de la zone, et la liste explique ce qui manque pour c
 | Anneau | Déjà fait |
 | Lune | Seulement la nuit |
 
-- **Suivre Link** change de zone avec lui, **Tout Hyrule** montre toutes les zones ensemble.
+- **Suivre Link** change de zone et d'étage avec lui, **Tout Hyrule** montre toutes les zones ensemble.
 - Les onglets **Checks**, **Inventaire** et **Clés** séparent les endroits, vos objets et les clés de donjon.
 - La recherche et les filtres **Tous**, **Accessibles**, **Bloqués** et **Faits** réduisent la liste.
 - Cliquez sur le nom d'un check pour en faire votre objectif : la Toolbox indique ce qu'il vous faut.
@@ -125,14 +129,14 @@ Choisissez **Randomizer solo** ou **Archipelago**, partez d'un préréglage, pui
 
 | Préréglage | Checks | Solo | Archipelago |
 | --- | --- | --- | --- |
-| Par défaut | 178 | Conseillé | |
-| 100 % | 379 | Oui | |
-| 100 %+ | 439 | Oui | |
-| Archipelago | 379 | | Conseillé |
-| Archipelago+ | 439 | | Oui |
-| Tout mélangé | 1027 | Oui | Oui |
+| Par défaut | 168 | Conseillé | |
+| 100 % | 369 | Oui | |
+| 100 %+ | 429 | Oui | |
+| Archipelago | 369 | | Conseillé |
+| Archipelago+ | 429 | | Oui |
+| Tout mélangé | 1017 | Oui | Oui |
 
-Les réglages sont rangés par catégorie : **Logique**, **Monde**, **Objectif**, **Objets**, **Donjons**, **Âmes** et **Confort**. Un clic passe à la valeur suivante, un clic droit revient à la précédente. L'étiquette « non testé en jeu » signale les réglages que personne n'a encore confirmés en jouant.
+Les réglages sont rangés par catégorie : **Logique**, **Monde**, **Objectif**, **Objets**, **Donjons**, **Âmes** et **Confort**. Un clic passe à la valeur suivante, un clic droit revient à la précédente.
 
 **Copier le code** et **Coller un code** partagent vos réglages avec un ami, **Importer un YAML** reprend un fichier Archipelago, et **Seed au hasard** tire une autre seed avec les mêmes réglages.
 
@@ -155,7 +159,7 @@ Pour jouer à plusieurs, chacun dans son monde, avec des objets mélangés entre
 3. Glissez-le dans la page **Archipelago** : l'adresse du serveur et le pseudo se remplissent.
 4. Connectez-vous, lancez le jeu et chargez la sauvegarde de cette partie. Les objets reçus n'arrivent qu'une fois la sauvegarde chargée.
 
-Toute la partie doit être faite avec la Toolbox 1.2.0 ou plus récente.
+Pour une nouvelle partie, l'hôte et tous les joueurs du remake doivent avoir la Toolbox 1.3.0. Une partie déjà commencée continue sans rien refaire.
 
 - **Joueurs** montre la progression et la présence de chacun.
 - **Anti-blocage automatique** renvoie les objets qui ne sont pas arrivés et vérifie que votre jeu correspond à la partie du serveur.
@@ -192,7 +196,7 @@ La vérification n'envoie rien sur vous, votre PC ou votre partie : GitHub voit 
 
 ## État du projet
 
-Essayé en jeu : une seed solo, l'envoi de checks vers Archipelago, la réception d'un objet venant d'un autre joueur et les checks sur la minimap de la forêt Kokiri. Pas encore confirmé en jeu : la minimap des autres zones et des donjons, les options de confort, les textures dorées et les réglages marqués « non testé en jeu ». Les checks de la minimap demandent à la Toolbox de lire l'image du jeu à l'écran. Pour une zone qu'elle ne reconnaît pas, elle garde une petite image du coin du jeu dans `data\app\minimap`, sur votre PC seulement. Signalez un problème dans les [Issues](https://github.com/NeykoJS/Zelda_OotR_Toolbox_NJS/issues), sans y joindre de fichier du jeu.
+Essayé en jeu, au clavier : une seed solo, l'envoi de checks vers Archipelago et la réception d'un objet venant d'un autre joueur, les réglages proposés dans **Nouvelle seed** (sur des seeds d'essai, un essai par famille de réglages), les étages de neuf donjons, Turbo A et « Passer avec X ». Pas encore confirmé en jeu : la minimap de toutes les zones et de tous les donjons, les autres options de confort et les textures dorées. Les checks de la minimap demandent à la Toolbox de lire l'image du jeu à l'écran. Pour une zone qu'elle ne reconnaît pas, elle garde une petite image du coin du jeu dans `data\app\minimap`, sur votre PC seulement. Signalez un problème dans les [Issues](https://github.com/NeykoJS/Zelda_OotR_Toolbox_NJS/issues), sans y joindre de fichier du jeu.
 
 Seule la version 4.2.0 de Longshot a été essayée.
 

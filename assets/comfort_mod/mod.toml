@@ -1,0 +1,14 @@
+#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
+id = "local/toolbox_comfort"
+name = "Toolbox : Turbo A et Passer avec X"
+version = "1.0.0"
+description = "A appuyé : les dialogues défilent. X : la cinématique est passée. Installé et réglé par la Toolbox, page Mods, Confort de jeu."
+license = "MIT"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.read", "input.read", "input.write"]
+requires = ["input.pad.state", "input.pad.intercept", "input.press"]
+
+[game]
+builds = ["*"]

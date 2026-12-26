@@ -27,7 +27,7 @@ const GAP: f32 = 24.0;
 
 /// A check on a map: its place in the map's picture, 0..1 both ways.
 struct Dot { row: usize, at: Vec2, floor: Option<String> }
-struct Tile { zone: String, cell: (usize, usize), key: Option<String>, picture: Option<(String, Option<String>)>, dots: Vec<Dot>, open: usize, left: usize, total: usize }
+struct Tile { zone: String, cell: (usize, usize), key: Option<String>, picture: Option<(String, Option<String>)>, plan: Vec<Rect>, dots: Vec<Dot>, open: usize, left: usize, total: usize }
 
 /// The board, kept until the tracker's next turn, and the camera over it.
 #[derive(Default)]
@@ -63,16 +63,19 @@ fn make(app: &App, v: &View, index: Option<&Value>) -> Vec<Tile> {
         let mut dots = vec![];
         let mut placed: HashSet<usize> = HashSet::new();
         let mut picture = None;
+        let mut plan = vec![];
         // Both ages: what only the other one sees is on the board too.
         for (n, key) in keys.iter().enumerate() {
             let Some(index) = index else { break };
             let m = gamemap::build(app, v, index, key);
             if n == 0 { picture = m.picture.clone(); }
             let Some(f) = m.frame else { continue };
+            let within = |x: f64, z: f64| Pos2::new(((x - f[0]) / (f[2] - f[0])) as f32, ((z - f[1]) / (f[3] - f[1])) as f32);
+            if n == 0 { plan = gamemap::plan(m.layout.as_ref(), None).iter().map(|p| Rect::from_min_max(within(p[0], p[1]), within(p[2], p[3]))).collect(); }
             for p in &m.points {
                 let Some(&row) = number.get(p.row.id.as_str()) else { continue };
                 if picture_zone(&p.row.zone) != zone || !placed.insert(row) { continue; }
-                let at = Vec2::new(((p.x - f[0]) / (f[2] - f[0])) as f32, ((p.z - f[1]) / (f[3] - f[1])) as f32);
+                let at = within(p.x, p.z).to_vec2();
                 let floor = if m.floors.len() > 1 { m.layout.as_ref().and_then(|l| mi::floor_at(l, Some(p.y))) } else { None };
                 dots.push(Dot { row, at: at.clamp(Vec2::splat(0.02), Vec2::splat(0.98)), floor });
             }
@@ -82,7 +85,7 @@ fn make(app: &App, v: &View, index: Option<&Value>) -> Vec<Tile> {
         // Open checks are drawn last, over the others.
         dots.sort_by_key(|d| match v.rows[d.row].state { "done" => 0, "available" | "partial" => 2, _ => 1 });
         let count = |f: &dyn Fn(&CheckRow) -> bool| mine.iter().filter(|i| f(&v.rows[**i])).count();
-        Some(Tile { open: count(&|r| matches!(r.state, "available" | "partial")), left: count(&|r| r.state != "done"), total: mine.len(), zone, cell, key: keys.into_iter().next(), picture, dots })
+        Some(Tile { open: count(&|r| matches!(r.state, "available" | "partial")), left: count(&|r| r.state != "done"), total: mine.len(), zone, cell, key: keys.into_iter().next(), picture, plan, dots })
     }).collect()
 }
 
@@ -152,6 +155,9 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, a: f32, area
         if let Some(tex) = tile.picture.as_ref().and_then(|p| picture(app, &ctx, p, r.width() * ctx.pixels_per_point())) {
             painter.image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::from_gray(165).gamma_multiply(a));
         }
+        for p in &tile.plan {
+            painter.rect_stroke(Rect::from_min_max(r.min + p.min.to_vec2() * r.size(), r.min + p.max.to_vec2() * r.size()), 3.0, Stroke::new(1.0, st::alpha(st::EDGE, 0.8 * a)), egui::StrokeKind::Inside);
+        }
         let line = if here { Stroke::new(2.0, st::alpha(st::GOLD, a)) } else if over { Stroke::new(1.5, st::alpha(st::GOLD, 0.6 * a)) } else { Stroke::new(1.0, st::alpha(st::EDGE, a)) };
         painter.rect_stroke(r, 14.0 * k.min(1.0), line, egui::StrokeKind::Outside);
         // Name on the left, open checks on the right.
@@ -189,7 +195,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, a: f32, area
     let mut aim = None;
     if let Some((_, d, c)) = nearest {
         let row = &v.rows[d.row];
-        let mut lines = vec![(row.zone_fr.clone() + &d.floor.as_ref().map(|f| format!(" · {f}")).unwrap_or_default(), st::MUTED)];
+        let mut lines = vec![(row.zone_fr.clone() + &d.floor.as_ref().map(|f| format!(" · {}", mi::floor_fr(f))).unwrap_or_default(), st::MUTED)];
         lines.extend(gamemap::about(app, v, row));
         if row.state != "done" { lines.push(("Clique pour en faire ton objectif".into(), st::MUTED)); }
         gamemap::tip(&ctx, egui::Id::new("atlas-tip"), area, c, row.name.clone(), lines);

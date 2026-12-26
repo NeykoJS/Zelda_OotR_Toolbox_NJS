@@ -3,7 +3,7 @@
 use crate::catalog::hashing::murmur3;
 use crate::formats::byml::{self, Node};
 use crate::game::item_forms::*;
-use crate::game::item_packs::{add_rsdb_rows, dump_root, map, ReadPack, Tables};
+use crate::game::item_packs::{dump_root, map, ReadPack, Rows, Tables};
 use crate::game::remake_world::Maps;
 use crate::patching::item_build::{bump, ainb_default, copy_ref, get, instrument_pickup_event, put, stable_guid, ReadRaw};
 use anyhow::{anyhow, bail, Result};
@@ -277,7 +277,7 @@ fn bool_selector(template: &Value, index: usize, guid: &str, query_index: usize,
 }
 
 /// Clone the native drop AI so that a pickup spawned after its check is not a reward.
-pub fn instrument_drop_ai(raw: &[u8], flag: &str, filename: &str, event_raw: &[u8], mark_on_spawn: Option<&str>, restore_raw: Option<&[u8]>) -> Result<Vec<u8>> {
+pub fn instrument_drop_ai(raw: &[u8], flag: &str, filename: &str, event_raw: &[u8], mark_on_spawn: bool, restore_raw: Option<&[u8]>) -> Result<Vec<u8>> {
     let original = crate::ainb::load_dict(raw)?;
     let mut document = original.clone();
     if document["Version"].as_i64() != Some(0x408) { bail!("Unexpected AINB version for the drop AI."); }
@@ -342,19 +342,10 @@ pub fn instrument_drop_ai(raw: &[u8], flag: &str, filename: &str, event_raw: &[u
     nodes[start]["Plugs"]["Child"].as_array_mut().unwrap().insert(0, json!({"Node Index": selector_index, "Name": ""}));
     nodes.extend([query, gone, noop, selector]);
     nodes.extend(handover);
-    if let Some(canonical) = mark_on_spawn {
-        let n = nodes.len();
-        let (can_index, setter_index, skip_index, mark_index) = (n, n + 1, n + 2, n + 3);
-        let mut can_add = native(&templates, "QueryPouchMgrIsEnablePushToPouch")?;
-        upd(&mut can_add, json!({"Node Index": can_index, "GUID": stable_guid(&format!("{flag}/drop-can-add")), "Queries": [], "Plugs": {}}));
-        can_add["Parameters"]["Inputs"] = json!({"String": [ainb_default("ActorName", json!(canonical))]});
-        let mut skip = noop_template.clone();
-        upd(&mut skip, json!({"Node Index": skip_index, "GUID": stable_guid(&format!("{flag}/drop-mark-later"))}));
-        nodes.push(can_add);
+    if mark_on_spawn {
+        let setter_index = nodes.len();
         nodes.push(flag_setter(setter_index, flag, &stable_guid(&format!("{flag}/drop-mark"))));
-        nodes.push(skip);
-        nodes.push(bool_selector(&selector_template, mark_index, &stable_guid(&format!("{flag}/drop-mark-if-room")), can_index, setter_index, skip_index));
-        nodes[start]["Plugs"]["Child"].as_array_mut().unwrap().insert(1, json!({"Node Index": mark_index, "Name": ""}));
+        nodes[start]["Plugs"]["Child"].as_array_mut().unwrap().insert(1, json!({"Node Index": setter_index, "Name": ""}));
     }
     document["Nodes"] = Value::Array(nodes);
     document["Filename"] = json!(filename);
@@ -418,10 +409,11 @@ pub fn build_repeatable_packs(records: &[Value], read_pack: ReadPack, read_raw: 
     -> Result<BTreeMap<String, (Vec<u8>, String)>> {
     let mut new = BTreeMap::new();
     if records.is_empty() { return Ok(new); }
-    let mut ai: Option<(Vec<u8>, Vec<u8>, Vec<u8>)> = None;
-    let mut shop_event: Option<Vec<u8>> = None;
-    for (index, record) in records.iter().enumerate() {
-        if index % 20 == 0 { progress(&format!("Building first-collection actors: {}/{}", index + 1, records.len())); }
+    let global = byml::sarc(&read_raw(EVENT_PACK)?)?;
+    let member = |m: &str| get(&global, m).cloned().ok_or_else(|| anyhow!("{m} missing"));
+    let (event, drop_ai, handover_ai, shop_event) = (member(EVENT_MEMBER)?, member(DROP_AI_MEMBER)?, member(HANDOVER_AI_MEMBER)?, member(SHOP_EVENT_MEMBER)?);
+    // The derived reward a record copies, its pack and the template of the pack.
+    let build = |record: &Value| -> Result<(String, (Vec<u8>, String))> {
         let actor = s(&record["actor"]);
         let flag = s(&record["flag"]);
         if s(&record["kind"]) == "shop" {
@@ -434,21 +426,12 @@ pub fn build_repeatable_packs(records: &[Value], read_pack: ReadPack, read_raw: 
             let shop_ai = get(&files, SHOP_AI_MEMBER).cloned().ok_or_else(|| anyhow!("Shop item AI missing from the shop model."))?;
             let root = format!("{actor}.root");
             let ai_info = format!("AI/AIInfo/{actor}.engine__actor__AIInfo.bgyml");
-            if shop_event.is_none() { shop_event = Some(get(&byml::sarc(&read_raw(EVENT_PACK)?)?, SHOP_EVENT_MEMBER).cloned().ok_or_else(|| anyhow!("shop event"))?); }
-            put(&mut files, &format!("AI/{root}.ainb"), instrument_shop_ai(&shop_ai, flag, &root, shop_event.as_ref().unwrap())?);
+            put(&mut files, &format!("AI/{root}.ainb"), instrument_shop_ai(&shop_ai, flag, &root, &shop_event)?);
             put(&mut files, &ai_info, dump_root(map(vec![("RootAIRef", Node::str(&format!("Work/AI/Root/{root}.ain")))])));
             components_of(&mut document).set("AIInfoRef", Node::str(&format!("?{ai_info}")));
             put(&mut files, &format!("Actor/{actor}.engine__actor__ActorParam.bgyml"), byml::dump(&document));
-            new.insert(format!("Pack/Actor/{actor}.pack.zs"), (byml::build_sarc(&files, 8), template));
-            alias_rows(tables, standard, actor)?;
-            continue;
+            return Ok((standard.to_string(), (byml::build_sarc(&files, 8), template)));
         }
-        if ai.is_none() {
-            let global = byml::sarc(&read_raw(EVENT_PACK)?)?;
-            let g = |m: &str| get(&global, m).cloned().ok_or_else(|| anyhow!("{m} missing"));
-            ai = Some((g(EVENT_MEMBER)?, g(DROP_AI_MEMBER)?, g(HANDOVER_AI_MEMBER)?));
-        }
-        let (event, drop_ai, handover_ai) = ai.as_ref().unwrap();
         let canonical = s(&record["canonical"]);
         let mut standard = format!("{DROP_PREFIX}{canonical}");
         if crate::pyv::truthy(&record["underwater"]) { standard = underwater_actor(&standard); }
@@ -478,7 +461,7 @@ pub fn build_repeatable_packs(records: &[Value], read_pack: ReadPack, read_raw: 
         components_of(&mut document).set("EventPerformerRef", Node::str(&format!("?{event_param}")));
         let also: Vec<String> = if canonical.starts_with("Item_Soul_") { vec![format!("{}{canonical}", crate::catalog::souls::flag_prefix())] } else { vec![] };
         let minor = is_minor_reward(canonical) && !placed;
-        put(&mut files, &event_member, instrument_pickup_event(event, flag, event_name, Some(canonical), &also, !minor)?);
+        put(&mut files, &event_member, instrument_pickup_event(&event, flag, event_name, (!minor).then_some(canonical), &also, !minor)?);
         let mut with_doc = files.clone();
         put(&mut with_doc, &old_path, byml::dump(&document));
         let behaviour = resolve_components(&with_doc, &standard)?;
@@ -490,39 +473,22 @@ pub fn build_repeatable_packs(records: &[Value], read_pack: ReadPack, read_raw: 
         if let Some(r) = &drop_ref { components_of(&mut document).set("DropRef", Node::str(r)); }
         let root = format!("{actor}.root");
         let ai_info = format!("AI/AIInfo/{actor}.engine__actor__AIInfo.bgyml");
-        put(&mut files, &format!("AI/{root}.ainb"), instrument_drop_ai(drop_ai, flag, &root, event, if minor { Some(canonical) } else { None },
-            if drop_ref.is_some() { Some(handover_ai) } else { None })?);
+        put(&mut files, &format!("AI/{root}.ainb"), instrument_drop_ai(&drop_ai, flag, &root, &event, minor,
+            if drop_ref.is_some() { Some(&handover_ai) } else { None })?);
         put(&mut files, &ai_info, dump_root(map(vec![("RootAIRef", Node::str(&format!("Work/AI/Root/{root}.ain")))])));
         components_of(&mut document).set("AIInfoRef", Node::str(&format!("?{ai_info}")));
         put(&mut files, &format!("Actor/{actor}.engine__actor__ActorParam.bgyml"), byml::dump(&document));
-        new.insert(format!("Pack/Actor/{actor}.pack.zs"), (byml::build_sarc(&files, 8), template));
-        alias_rows(tables, &standard, actor)?;
+        Ok((standard, (byml::build_sarc(&files, 8), template)))
+    };
+    let packs = crate::parallel::map(records, build, |n| if n % 20 == 0 { progress(&format!("Building first-collection actors: {}/{}", n, records.len())); })?;
+    let mut rows = Rows::new(tables);
+    for (record, (standard, pack)) in records.iter().zip(packs) {
+        let actor = s(&record["actor"]);
+        new.insert(format!("Pack/Actor/{actor}.pack.zs"), pack);
+        rows.alias(&standard, actor)?;
     }
+    rows.sort();
     Ok(new)
-}
-
-fn row_id(r: &Node) -> &str { r.get("__RowId").and_then(|v| v.as_str()).unwrap_or("") }
-
-/// RSDB rows of `actor`: those of the derived reward `standard`, renamed.
-fn alias_rows(tables: &mut Tables, standard: &str, actor: &str) -> Result<()> {
-    let present = tables.iter().any(|(_, rows)| rows.iter().any(|r| row_id(r) == standard));
-    if present {
-        let mut scratch: Tables = tables.iter().map(|(n, rows)| (n.clone(), rows.iter().filter(|r| row_id(r) != standard).cloned().collect())).collect();
-        add_rsdb_rows(&mut scratch, &[standard.to_string()])?;
-        for (name, rows) in &scratch {
-            let mut row = rows.iter().find(|r| row_id(r) == standard).cloned().ok_or_else(|| anyhow!("alias row"))?;
-            row.set("__RowId", Node::str(actor));
-            tables.iter_mut().find(|(n, _)| n == name).unwrap().1.push(row);
-        }
-    } else {
-        add_rsdb_rows(tables, &[standard.to_string()])?;
-        for (_, rows) in tables.iter_mut() {
-            let row = rows.iter_mut().find(|r| row_id(r) == standard).ok_or_else(|| anyhow!("alias row"))?;
-            row.set("__RowId", Node::str(actor));
-        }
-    }
-    for (_, rows) in tables.iter_mut() { rows.sort_by(|a, b| row_id(a).cmp(row_id(b))); }
-    Ok(())
 }
 
 // ---------------------------------------------------------------- shops and maps

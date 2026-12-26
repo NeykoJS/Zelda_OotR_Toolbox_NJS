@@ -68,7 +68,8 @@ pub fn read_artifact(directory: &Path) -> Result<Artifact> {
     let Some(Value::Object(files)) = m.get("files") else { bail!("The mod holds no resource to install.") };
     if files.is_empty() { bail!("The mod holds no resource to install."); }
     let romfs = directory.join("romfs");
-    for (name, info) in files {
+    let files: Vec<(&String, &Value)> = files.iter().collect();
+    crate::parallel::each(&files, |(name, info)| {
         if name.starts_with('/') || name.split('/').any(|p| p == "..") || name.contains('\\') || name.contains(':') { bail!("Invalid resource path."); }
         let path = crate::paths::resolve(&romfs.join(name));
         if !path.starts_with(&romfs) { bail!("Resource outside the mod."); }
@@ -76,7 +77,8 @@ pub fn read_artifact(directory: &Path) -> Result<Artifact> {
         if Some(data.len() as u64) != info.get("size").and_then(|v| v.as_u64()) || Some(sha(&data).as_str()) != info.get("sha256").and_then(|v| v.as_str()) {
             bail!("Modified or incomplete resource: {name}");
         }
-    }
+        Ok(())
+    })?;
     let checks = pyjson::read(&directory.join("checks.json"))?;
     if checks.get("seed_id") != m.get("seed_id") { bail!("The check catalogue belongs to another seed."); }
     let Some(Value::Array(rows)) = checks.get("checks") else { bail!("Invalid tracking catalogue.") };

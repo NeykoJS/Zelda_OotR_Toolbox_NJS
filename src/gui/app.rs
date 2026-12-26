@@ -74,7 +74,6 @@ pub struct App {
     pub job: Option<Job>,
     pub status: String,
     pub qol_options: [(&'static str, bool); 3],
-    pub turbo_enabled: bool,
     pub ext: super::ext::Ext,
     pub longshot: Option<crate::longshot4::Install>,
     pub tracker: Option<super::tracker::Service>,
@@ -84,6 +83,8 @@ pub struct App {
     pub page_opened_at: f64,
     /// Last size of the window when it is neither full screen nor minimized.
     window_size: Option<Vec2>,
+    /// The last choice could not be saved, and the player was told.
+    state_unsaved: bool,
     started: bool,
 }
 
@@ -121,9 +122,8 @@ impl App {
             library: None, library_error: String::new(), party_context: None, party_search: String::new(), party_name: String::new(),
             notices: vec![], toast: None, dialog: None, job: None, status: String::new(),
             qol_options: [("intro_skip", true), ("fast_chests", true), ("tracking_markers", true)],
-            turbo_enabled: state.get("turbo_a").and_then(|v| v.as_bool()) != Some(false),
             ext: Default::default(), longshot, tracker: None, tracker_page: Default::default(), show_trash: false, faq_open: Some(0),
-            page_opened_at: 0.0, window_size: None, state, started: false,
+            page_opened_at: 0.0, window_size: None, state, state_unsaved: false, started: false,
         };
         super::tracker::ensure_catalogue();
         app.write_state("game_file", Value::from(app.nup.clone()));
@@ -133,6 +133,8 @@ impl App {
         if let Ok(k) = std::env::var("OOT_TOOLBOX_PAGE") { if let Some(p) = Page::ALL.iter().find(|p| p.key() == k) { app.page = *p; } }
         if let Ok(z) = std::env::var("OOT_TOOLBOX_ZONE") { app.tracker_page.zone_pick = Some(z); }
         if let Ok(i) = std::env::var("OOT_TOOLBOX_PRESET") { app.ext.seed_preset = i.parse().unwrap_or(0).min(5); }
+        // The name of the next seed: the settings code and this name give the same seed again (trials).
+        if let Ok(s) = std::env::var("OOT_TOOLBOX_SEEDNAME") { app.ext.seed_text = s; }
         if let Ok(i) = std::env::var("OOT_TOOLBOX_SEEDMODE") { app.ext.seed_mode = i.parse().unwrap_or(0).min(1); }
         if let Ok(i) = std::env::var("OOT_TOOLBOX_SEEDCAT") { app.ext.seed_cat = i.parse().unwrap_or(0).min(7); }
         if let Some(s) = std::env::var("OOT_TOOLBOX_FORGE").ok().and_then(|s| s.parse().ok()) { super::forge::rehearse(&mut app, s); }
@@ -148,11 +150,17 @@ impl App {
 
     pub fn pref(&self, key: &str, default: bool) -> bool { self.state.get(key).and_then(|v| v.as_bool()).unwrap_or(default) }
 
-    pub fn write_state(&mut self, key: &str, value: Value) {
+    /// Keeps a choice, and says so on screen when it cannot be saved. False: it was not.
+    pub fn write_state(&mut self, key: &str, value: Value) -> bool {
         self.state.insert(key.to_string(), value);
         let dir = crate::paths::state_dir();
         let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join("gui_state.json"), pyjson::pretty(&Value::Object(self.state.clone())));
+        let saved = std::fs::write(dir.join("gui_state.json"), pyjson::pretty(&Value::Object(self.state.clone())));
+        // Once for a run of failures: some of these are written without the player asking.
+        let first = saved.is_err() && !std::mem::replace(&mut self.state_unsaved, saved.is_err());
+        if let (true, Err(e)) = (first, &saved) { self.error(format!("Tes réglages n'ont pas pu être enregistrés dans {} : {e}", dir.join("gui_state.json").display())); }
+        if saved.is_ok() { self.state_unsaved = false; }
+        saved.is_ok()
     }
 
     pub fn open_library(&mut self) {
@@ -276,8 +284,31 @@ impl App {
     pub fn launch_game(&mut self) {
         self.clear_notices();
         super::prefs::before_launch(self);
+        // A seed made before 1.3.0 with the Master Sword shuffled, or few Big Poes to bring back, is put right before the game starts.
+        if self.ext.launching.is_none() && !self.ext.game_running && !self.mods.is_empty() && !self.nup.is_empty() {
+            if let Err(e) = crate::randomizer::repair::repair_installed(Path::new(&self.mods), Path::new(&self.nup)) {
+                self.error(e);
+            }
+        }
+        if self.ext.launching.is_none() && !self.ext.game_running {
+            // Items lost by a seed made before 1.3.0 (a broken pot whose item was never received): their sources come back.
+            if let Some(party) = self.active_library().and_then(|l| l.get_active()).filter(|p| !p.is_standard()) {
+                let saves = PathBuf::from(party.saves());
+                let accounts: Vec<PathBuf> = std::iter::once(saves.clone()).chain(crate::parties::work_twin(&saves)).collect();
+                let seed = Path::new(&party.mods()).join(party.mod_name());
+                if let Err(e) = crate::randomizer::lost_items::recover(&seed, &accounts, &crate::paths::state_dir().join("saves-before-repair")) {
+                    crate::paths::write_error_log(&format!("Objets perdus : {e:#}"));
+                }
+                if let Err(e) = crate::randomizer::lost_items::recover_adult_maps(&seed, &accounts, &crate::paths::state_dir().join("saves-before-repair")) {
+                    crate::paths::write_error_log(&format!("Cartes du départ adulte : {e:#}"));
+                }
+            }
+        }
         match &self.longshot {
             Some(ls) => {
+                if !self.mods.is_empty() && !self.ext.game_running {
+                    if let Err(e) = crate::comfort_mod::apply(Path::new(&self.mods), super::mods::comfort_options(self)) { crate::paths::write_error_log(&format!("Turbo A et Passer avec X : {e}")); }
+                }
                 if !self.mods.is_empty() { let _ = crate::longshot4::sync_profile(Path::new(&self.mods), ls.nup.as_deref()); }
                 if self.ext.launching.is_some() || self.ext.game_running { return self.notify("Le jeu est déjà en route."); }
                 let events = self.ext.play_events.clone();
@@ -334,6 +365,9 @@ impl App {
         let w = g.size().x;
         ui.painter().galley(egui::pos2(right.x - w, right.y - g.size().y / 2.0), g, c);
         st::glow_dot(ui.painter(), egui::pos2(right.x - w - 12.0, right.y), 4.0, c);
+        if self.page == Page::Home {
+            ui.painter().text(egui::pos2(right.x, right.y + 19.0), Align2::RIGHT_CENTER, format!("Toolbox {}", crate::paths::VERSION), st::text(12.0), st::MUTED);
+        }
     }
 
     fn notices_ui(&mut self, ui: &mut egui::Ui) {
@@ -434,7 +468,8 @@ impl App {
         ctx.request_repaint_after(Duration::from_millis(30));
         let a = (age / 0.35).min(1.0).min((6.0 - age) / 0.5);
         let mut go = None;
-        egui::Area::new(egui::Id::new("toast")).anchor(Align2::RIGHT_BOTTOM, egui::vec2(-40.0, -28.0 + 16.0 * (1.0 - a))).show(ctx, |ui| {
+        // Under the menu: every page keeps its main button at the bottom. Only a message with a button takes clicks.
+        egui::Area::new(egui::Id::new("toast")).anchor(Align2::CENTER_TOP, egui::vec2(0.0, 84.0 - 16.0 * (1.0 - a))).interactable(action.is_some()).show(ctx, |ui| {
             ui.set_opacity(a.clamp(0.0, 1.0));
             egui::Frame::new().fill(st::SURFACE).stroke(egui::Stroke::new(1.0, st::alpha(st::GOLD, 0.5))).corner_radius(18)
                 .inner_margin(egui::Margin::symmetric(16, 12)).show(ui, |ui| {
@@ -509,6 +544,8 @@ impl eframe::App for App {
             let full = ui.max_rect();
             // Soft vignette, then fireflies drifting over the night forest.
             ui.painter().rect_filled(full, 0.0, st::BG);
+            // A scene over the whole window: what is under it is not drawn.
+            if self.ext.forge.as_ref().is_some_and(|f| f.covers()) || self.ext.smith.as_ref().is_some_and(|f| f.covers()) { return; }
             super::map::background(self, ui, full);
             // Not over the tracker: they would pass for checks on its map.
             if self.page != Page::Tracker { st::fireflies(ui, full); }
@@ -547,6 +584,7 @@ impl eframe::App for App {
         self.toast_ui(ctx);
         super::forge::ui(self, ctx);
         super::smith::ui(self, ctx);
+        super::clicks::follow(ctx, self.page.key());
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

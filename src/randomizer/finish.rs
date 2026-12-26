@@ -104,47 +104,47 @@ pub fn compress_all(g: &Gen, skip_locked_cutscenes: bool, report: crate::randomi
     let d = &game.dicts;
     let mut files = g.files.clone();
     let mut growths: BTreeMap<String, i64> = BTreeMap::new();
-    let (mut count, total) = (0, g.maps.len() + g.extra.len() + g.new_files.len());
-    let mut tick = || { count += 1; if count % 20 == 0 { report(&format!("Compression des fichiers : {count}/{total}")); } };
-    for (path, raw) in &g.maps {
-        tick();
-        let source = game.read(path)?;
-        let growth = raw.len() as i64 - game.decompress(&source)?.len() as i64;
-        if growth < 0 { bail!("A composed map shrank unexpectedly."); }
-        growths.insert(path.clone(), growth);
-        files.insert(path.clone(), recompress(raw, &source, d)?);
-    }
+    let mut new_sizes: BTreeMap<String, u64> = BTreeMap::new();
     let rest_raw = game.read_plain(RESTBL)?;
+    // Reading the game is quick and stays on this thread; compressing is not.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Kind { Map, Extra, Plain, New }
+    let mut work: Vec<(Kind, &String, &Vec<u8>, Vec<u8>)> = vec![];
+    for (path, raw) in &g.maps { work.push((Kind::Map, path, raw, game.read(path)?)); }
     for (path, raw) in &g.extra {
-        tick();
-        let source = game.read(path)?;
-        if !path.ends_with(".zs") {
-            growths.insert(path.clone(), (raw.len() as i64 - source.len() as i64).max(0));
-            files.insert(path.clone(), raw.clone());
-            continue;
+        work.push((if path.ends_with(".zs") { Kind::Extra } else { Kind::Plain }, path, raw, game.read(path)?));
+    }
+    for (path, (raw, template)) in &g.new_files {
+        work.push((Kind::New, path, raw, game.read(template)?));
+        let size = ((raw.len() as u64 + 0x1000 + 4095) & !4095).max(allocation(&rest_raw, template).unwrap_or(0) as u64);
+        new_sizes.insert(path.clone(), size);
+    }
+    let total = work.len();
+    let done = crate::parallel::map(&work, |(kind, path, raw, source)| -> Result<(Vec<u8>, i64, Vec<(String, i64)>)> {
+        if *kind == Kind::Plain { return Ok((raw.to_vec(), (raw.len() as i64 - source.len() as i64).max(0), vec![])); }
+        let packed = recompress(raw, source, d)?;
+        if *kind == Kind::New { return Ok((packed, 0, vec![])); }
+        let plain = crate::formats::resources::decompress(source, d)?;
+        let growth = raw.len() as i64 - plain.len() as i64;
+        if *kind == Kind::Map {
+            if growth < 0 { bail!("A composed map shrank unexpectedly."); }
+            return Ok((packed, growth, vec![]));
         }
-        let plain = game.decompress(&source)?;
-        growths.insert(path.clone(), (raw.len() as i64 - plain.len() as i64).max(0));
-        files.insert(path.clone(), recompress(raw, &source, d)?);
+        let mut members = vec![];
         if path.ends_with(".pack.zs") {
-            for (member, growth) in pack_member_growths(&plain, raw)? {
-                if allocation(&rest_raw, &member).is_some() {
-                    let e = growths.entry(member).or_insert(0);
-                    *e = (*e).max(growth);
-                }
-            }
+            for (member, growth) in pack_member_growths(&plain, raw)? { if allocation(&rest_raw, &member).is_some() { members.push((member, growth)); } }
         }
+        Ok((packed, growth.max(0), members))
+    }, |count| if count % 20 == 0 { report(&format!("Compression des fichiers : {count}/{total}")); })?;
+    // In the order of the work: a pack may ask for a member that is also a file of its own.
+    for ((kind, path, _, _), (packed, growth, members)) in work.iter().zip(done) {
+        if *kind != Kind::New { growths.insert((*path).clone(), growth); }
+        files.insert((*path).clone(), packed);
+        for (member, growth) in members { let e = growths.entry(member).or_insert(0); *e = (*e).max(growth); }
     }
     for (path, raw) in &g.plain {
         growths.insert(path.clone(), (raw.len() as i64 - game.read(path)?.len() as i64).max(0));
         files.insert(path.clone(), raw.clone());
-    }
-    let mut new_sizes: BTreeMap<String, u64> = BTreeMap::new();
-    for (path, (raw, template)) in &g.new_files {
-        tick();
-        files.insert(path.clone(), recompress(raw, &game.read(template)?, d)?);
-        let size = ((raw.len() as u64 + 0x1000 + 4095) & !4095).max(allocation(&rest_raw, template).unwrap_or(0) as u64);
-        new_sizes.insert(path.clone(), size);
     }
     let mut allocations = vec![];
     if growths.values().any(|v| *v != 0) || !new_sizes.is_empty() {
@@ -465,10 +465,13 @@ pub fn finish(g: &Gen, settings: &Settings, report: crate::randomizer::generate:
     // Every resource read through `read` (pipeline::compose starts the log), before the tracking reads.
     let mut sources: BTreeMap<String, String> = BTreeMap::new();
     for p in game.take_log() { sources.insert(p.clone(), sha256(&game.read(&p)?)); }
+    let listed: Vec<(&String, &Vec<u8>)> = files.iter().collect();
+    let sums = crate::parallel::map(&listed, |(_, v)| anyhow::Ok(sha256(v)), |_| {})?;
+    let listed: Map<String, Value> = listed.iter().zip(sums).map(|((p, v), sum)| (p.to_string(), json!({"size": v.len(), "sha256": sum}))).collect();
     let mut manifest = json!({"schema_version": 1, "generator_version": GENERATOR_VERSION, "adapter_version": ADAPTER_VERSION,
         "app_version": crate::paths::VERSION, "seed_id": seed_id, "title_id": TITLE, "build_id": BUILD,
         "settings": Value::Object(settings.to_dict()?),
-        "scope": "", "files": files.iter().map(|(p, v)| (p.clone(), json!({"size": v.len(), "sha256": sha256(v)}))).collect::<Map<String, Value>>(),
+        "scope": "", "files": listed,
         "source_files": sources, "resource_allocations": allocations, "coverage": {}, "skips": g.skips.clone(),
         "progression_randomized": true, "complete_randomizer": false,
         "validation": "Static checks done; this composed seed is still to be tested in game."});
@@ -507,6 +510,9 @@ pub fn finish(g: &Gen, settings: &Settings, report: crate::randomizer::generate:
     }
     let tracking_bytes = crate::pyjson::pretty(&tracking).into_bytes();
     manifest["tracking"] = json!({"schema_version": 1, "sha256": sha256(&tracking_bytes), "new_save_required": true, "mode": "save"});
+    if manifest["settings"]["full"]["shuffle_master_sword"] == true {
+        manifest["pedestal_action"] = Value::from(crate::patching::master_sword_item::PEDESTAL_ACTION);
+    }
     let seed = settings.seed.clone();
     let text = spoiler_text(&spoiler, &checks, &seed);
     Ok(Seed { files, manifest, checks, spoiler, tracking: tracking_bytes, spoiler_text: text })
@@ -523,11 +529,11 @@ pub fn publish(output: &Path, seed: &Seed) -> Result<()> {
     let staging_root = parent.join(format!(".oot-stage-{}", uuid::Uuid::new_v4().simple()));
     let staging = staging_root.join("ready");
     let result = (|| -> Result<()> {
-        for (path, data) in &seed.files {
-            let dest = staging.join("romfs").join(path);
-            std::fs::create_dir_all(dest.parent().unwrap())?;
-            std::fs::write(&dest, data)?;
-        }
+        let romfs = staging.join("romfs");
+        let folders: BTreeSet<std::path::PathBuf> = seed.files.keys().filter_map(|p| romfs.join(p).parent().map(|p| p.to_path_buf())).collect();
+        for folder in folders { std::fs::create_dir_all(folder)?; }
+        let files: Vec<(&String, &Vec<u8>)> = seed.files.iter().collect();
+        crate::parallel::each(&files, |(path, data)| std::fs::write(romfs.join(path), data))?;
         std::fs::write(staging.join("manifest.json"), text_bytes(&crate::pyjson::pretty(&seed.manifest)))?;
         std::fs::write(staging.join("checks.json"), text_bytes(&crate::pyjson::pretty(&seed.checks)))?;
         std::fs::write(staging.join("spoiler.json"), text_bytes(&crate::pyjson::pretty(&seed.spoiler)))?;

@@ -140,16 +140,31 @@ class OoTRemakeWorld(World):
         restricted = [i for i in self.multiworld.itempool
                       if i.player == self.player and i.name in self.remake.restricted]
         if not restricted:
-            return
+            self._fill_narrow_places()
+            return self._fill_alone()
         for item in restricted:
-            self.multiworld.itempool.remove(item)
+            self._take(item)
         progression = [i for i in restricted if i.advancement]
         if progression:
-            locations = self.multiworld.get_unfilled_locations(self.player)
-            self.random.shuffle(locations)
-            state = self.multiworld.get_all_state(False)
-            fill_restrictive(self.multiworld, state, locations, progression, single_player_placement=True,
-                             lock=True, allow_excluded=False, name=f'{GAME} dungeon items')
+            free, state = self.multiworld.get_unfilled_locations(self.player), self.multiworld.get_all_state(False)
+            # A key ring can take the place its own boss key needs (Volvagia's heart, behind the boss
+            # door): a dungeon has few places, so the draw is made again.
+            for left in reversed(range(self.DUNGEON_DRAWS)):
+                locations, items = list(free), list(progression)
+                self.random.shuffle(locations)
+                if left < self.DUNGEON_DRAWS - 1:
+                    self.random.shuffle(items)
+                try:
+                    fill_restrictive(self.multiworld, state, locations, items, single_player_placement=True,
+                                     lock=True, allow_excluded=False, name=f'{GAME} dungeon items')
+                    break
+                except FillError:
+                    if not left:
+                        raise
+                    for location in free:
+                        if location.item:
+                            location.item.location = location.item = None
+                            location.locked = False
         for item in [i for i in restricted if not i.advancement]:
             free = [loc for loc in self.multiworld.get_unfilled_locations(self.player)
                     if loc.can_fill(self.multiworld.state, item, False)]
@@ -157,6 +172,81 @@ class OoTRemakeWorld(World):
                 raise FillError(f'{GAME}: no free location for {item.name}.')
             junk = [loc for loc in free if loc.progress_type == LocationProgressType.EXCLUDED]
             self.random.choice(junk or free).place_locked_item(item)
+        self._fill_narrow_places()
+        self._fill_alone()
+
+    def _take(self, item):
+        """This very item out of the pool: ``list.remove`` takes the first one of the same name."""
+        pool = self.multiworld.itempool
+        del pool[next(k for k, other in enumerate(pool) if other is item)]
+
+    DUNGEON_DRAWS = 100
+    NARROW = 10
+
+    def _fill_narrow_places(self):
+        """Places that can give almost no filler of the pool (adult start: the Master Sword and
+        Rauru's Gift, green rupees only) take an item now: Archipelago fills the last places
+        without looking for the few items they accept, and the generation would fail."""
+        from Fill import fill_restrictive
+        world, remake = self.multiworld, self.remake
+        for location in world.get_unfilled_locations(self.player):
+            gid = remake.gids.get(location.name)
+            mine = [i for i in world.itempool if i.player == self.player]
+            if gid is None or sum(not i.advancement and remake.can_hold(gid, i.name) for i in mine) > self.NARROW:
+                continue
+            fits = [i for i in mine if remake.can_hold(gid, i.name)
+                    and not (i.advancement and location.progress_type == LocationProgressType.EXCLUDED)]
+            self.random.shuffle(fits)
+            # A few draws among all the items it can give, then any item without importance.
+            for item in fits[:5] + [i for i in fits if not i.advancement]:
+                self._take(item)
+                if not item.advancement:
+                    location.place_locked_item(item)
+                    break
+                left = [item]
+                fill_restrictive(world, world.get_all_state(False), [location], left, single_player_placement=True,
+                                 lock=True, allow_partial=True, name=f'{GAME} narrow places')
+                if not left:
+                    break
+                world.itempool.append(item)
+
+    ALONE_DRAWS = 30
+
+    def _fill_alone(self):
+        """Link alone in the multiworld: few places are open at first, above all for an adult start or
+        with the songs kept among themselves, and the main fill can run out of them (« No more spots
+        to place »), with no second try. The same fill is made here for the important items, and drawn
+        again when it fails; Archipelago then places the rest."""
+        world = self.multiworld
+        if world.players > 1:
+            return
+        if (world.early_items[self.player] or world.local_early_items[self.player]
+                or self.options.priority_locations.value):
+            return  # The player's own wishes: only the main fill knows them.
+        from Fill import FillError, fill_restrictive, sweep_from_pool
+        items = [i for i in world.itempool if i.advancement]
+        free = world.get_unfilled_locations(self.player)
+        for _ in range(self.ALONE_DRAWS):
+            pool, locations = list(items), list(free)
+            self.random.shuffle(pool)
+            self.random.shuffle(locations)
+            try:
+                fill_restrictive(world, sweep_from_pool(world.state), locations, pool, single_player_placement=True,
+                                 allow_excluded=False, name=f'{GAME} alone')
+            except FillError:
+                pass
+            if all(i.location and i.location.item is i for i in items):
+                for item in items:
+                    self._take(item)
+                return
+            for location in free:
+                location.item = None
+            for item in items:
+                item.location = None
+        raise FillError(f"{GAME} ({self.player_name}): trop peu de lieux ouverts au début avec ces "
+                        f"réglages. Relance la génération, ou mélange plus de lieux. / Too few places "
+                        f"open at first with these settings. Generate again, or shuffle more places.",
+                        multiworld=world)
 
     def _spheres(self):
         """gid → sphere of the multiworld playthrough (reachable locations only)."""

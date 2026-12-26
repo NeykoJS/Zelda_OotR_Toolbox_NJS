@@ -2,7 +2,7 @@
 //! Fraunces titles, Manrope text, opaque panels (no blur in egui), animations via ctx.animate_*.
 use egui::{Align2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Response, RichText, Sense, Stroke, Ui, Vec2};
 
-const fn hex(v: u32) -> Color32 { Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8) }
+pub const fn hex(v: u32) -> Color32 { Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8) }
 
 pub const BG: Color32 = hex(0x0A1410);
 pub const GOLD: Color32 = hex(0xF2C14E);
@@ -150,7 +150,15 @@ pub fn fireflies(ui: &Ui, rect: Rect) {
         halo(&p, at, d / 2.0 + 13.0, alpha(c, a * 0.32));
         p.circle_filled(at, d / 2.0, alpha(c, a));
     }
-    ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+    animate(ui.ctx(), 50);
+}
+
+/// Next picture of an ornament. Slower while another window (the game) is in front, and almost
+/// still while the Toolbox is minimized.
+pub fn animate(ctx: &egui::Context, every: u64) {
+    let (minimized, focused) = ctx.input(|i| (i.viewport().minimized == Some(true), i.viewport().focused != Some(false)));
+    let ms = if minimized { 1000 } else if focused { every } else { every.max(100) };
+    ctx.request_repaint_after(std::time::Duration::from_millis(ms));
 }
 
 /// Soft round light: full colour in the middle, fading to nothing at `r`.
@@ -336,7 +344,7 @@ fn cta(ui: &mut Ui, label: &str, enabled: bool, size: Vec2, font: f32, shine: bo
     let fg = if enabled { GOLD_INK } else { DONE };
     let g = ui.painter().layout_no_wrap(label.to_string(), extra(font), fg);
     ui.painter().galley(rect.center() - g.size() / 2.0, g, fg);
-    if enabled { ui.ctx().request_repaint_after(std::time::Duration::from_millis(33)); }
+    if enabled { animate(ui.ctx(), 33); }
     if enabled { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp }
 }
 
@@ -375,17 +383,23 @@ pub fn toggle_row(ui: &mut Ui, on: &mut bool, label: &str, sub: &str, enabled: b
             if !sub.is_empty() { ui.add_space(2.0); line(ui, sub, text(13.0), MUTED); }
         }).response.rect;
         let sw = Rect::from_min_size(Pos2::new(x + w - 48.0, (top + r.bottom()) / 2.0 - 14.0), Vec2::new(48.0, 28.0));
-        flipped = switch_at(ui, sw, on, label, enabled);
+        // The whole row takes the click, not only its switch.
+        let row = Rect::from_min_max(Pos2::new(x, top - 8.0), Pos2::new(x + w, r.bottom() + 8.0));
+        flipped = switch_in(ui, row, sw, on, label, enabled);
         ui.add_space(8.0);
     });
     flipped
 }
 
 /// The 48×28 switch at a given place; returns true when flipped.
-pub fn switch_at(ui: &mut Ui, rect: Rect, on: &mut bool, id: &str, enabled: bool) -> bool {
-    let resp = ui.interact(rect, ui.id().with(("switch", id)), if enabled { Sense::click() } else { Sense::hover() });
+pub fn switch_at(ui: &mut Ui, rect: Rect, on: &mut bool, id: &str, enabled: bool) -> bool { switch_in(ui, rect, rect, on, id, enabled) }
+
+/// A switch drawn at `rect` and flipped by a click anywhere in `around`.
+fn switch_in(ui: &mut Ui, around: Rect, rect: Rect, on: &mut bool, id: &str, enabled: bool) -> bool {
+    let resp = ui.interact(around, ui.id().with(("switch", id)), if enabled { Sense::click() } else { Sense::hover() });
     let hit = resp.clicked();
     if hit { *on = !*on; }
+    super::clicks::name(ui, &resp, id);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, *on, id));
     let t = ui.ctx().animate_bool_with_time(resp.id, *on, 0.25);
     let dim = if enabled { 1.0 } else { 0.45 };

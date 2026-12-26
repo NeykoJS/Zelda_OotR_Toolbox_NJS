@@ -28,17 +28,6 @@ const SAME_SPOT: &[(&str, &str)] = &[
     ("ap#ZR Frogs in the Rain", "npc#ZR Frogs Ocarina Game"),
     ("npc#ZR Frogs in the Rain", "npc#ZR Frogs Ocarina Game"),
 ];
-/// Keys the game does not list by position: an object of the same room that it does list. The jail
-/// of each carpenter (a pot in it), the coffin room of the Well (the pot of a coffin) and the room
-/// of the giant pot in the Shadow Temple (its Skulltula).
-const JAILS: &[(&str, &str)] = &[
-    ("ap#Hideout 1 Torch Jail Gerudo Key", "GerudoFortress#pots#14149922038181651872"),
-    ("ap#Hideout 2 Torches Jail Gerudo Key", "GerudoFortress#pots#12036531709858383178"),
-    ("ap#Hideout 3 Torches Jail Gerudo Key", "GerudoFortress#pots#17564413325240842430"),
-    ("ap#Hideout 4 Torches Jail Gerudo Key", "GerudoFortress#pots#10284629266025908616"),
-    ("ap#Bottom of the Well Freestanding Key", "BottomOfTheWell#pots#8650410172248468465"),
-    ("ap#Shadow Temple Freestanding Key", "ShadowTemple#gs#15564367841356014861"),
-];
 /// Zones drawn on their own picture although they are part of another map of the game.
 const INSIDE: &[(&str, &str)] = &[("LakeHylia", "HyruleField"), ("LonLonRanch", "HyruleField"), ("TempleOfTime", "Market")];
 
@@ -104,25 +93,89 @@ fn pin_maps(index: &Value, pin: &Value, zone: &str) -> Vec<String> {
     out
 }
 
+/// The game's own word on a spot, over the hand-checked one: the icon it draws for it (place and
+/// floor), the entrance of the grotto it lies in, the boss's room, the floors of its room. Whatever
+/// is still off the picture (a room far under the ground) is brought back to its edge.
+fn as_the_game_shows(index: &Value, row: &Row, p: &mut Place, floor_known: bool) {
+    // The lake and the ranch are part of the plain in the game's files.
+    let (base, age, _) = mi::split_banc(&p.map);
+    let game_map = &match (INSIDE.iter().find(|i| i.0 == base), age) { (Some((_, around)), Some(a)) => with_age(around, if a == "adult" { "Adult" } else { "Child" }), _ => p.map.clone() };
+    let (ax, az) = p.real.unwrap_or((p.x, p.z));
+    let actor_y = p.y;
+    let moved = p.real.is_some();
+    let layout = &index["layouts"][&p.map];
+    // The save's own number for a chest is not always the one the map knows it by.
+    let hashes = [row.id.rsplit('#').next().unwrap_or(""), row.hash];
+    let icon = [p.map.as_str(), game_map].iter().flat_map(|m| hashes.iter().map(move |h| &index["icons"][*m][*h])).find(|i| i.is_array());
+    let marker = |is: &dyn Fn(&Value) -> bool| layout["markers"].as_array().into_iter().flatten().find(|m| is(m)).and_then(|m| Some((m["x"].as_f64()?, m["z"].as_f64()?, m["floor"].as_str().map(String::from))));
+    let boss_room = || row.id.starts_with("boss#") || row.name.ends_with(" Heart")
+        || index["rooms"][&p.map]["boss"].as_u64().is_some_and(|b| mi::room_of(index, &p.map, [ax, actor_y, az]) == Some(b as usize));
+    let mut floor = None;
+    if let Some((x, z)) = icon.and_then(|i| Some((i[0].as_f64()?, i[1].as_f64()?))) {
+        (p.x, p.z) = (x, z);
+        floor = icon.and_then(|i| i[2].as_str()).map(String::from);
+    } else if let Some((x, z, f)) = marker(&|m| m["kind"] == "boss").filter(|_| boss_room()) {
+        // The boss's room is far under or behind the door the map marks, and seldom on the picture.
+        (p.x, p.z) = (x, z);
+        floor = f;
+    } else if let Some((x, z, _)) = marker(&|m| m["icon"] == 11 && m["kind"] == "facility").filter(|_| row.name.ends_with("Great Fairy Reward")) {
+        (p.x, p.z) = (x, z);
+    } else if !moved {
+        if let Some((x, z)) = grotto(index, game_map, [ax, actor_y, az]) { (p.x, p.z) = (x, z); }
+    }
+    if floor.is_none() && !floor_known { floor = mi::floor_of(index, &p.map, [ax, actor_y, az]); }
+    if let Some(f) = floor {
+        let (low, high) = mi::floor_range(layout, &f);
+        if !(low <= p.y && p.y < high) { if let Some(y) = floor_height(index, &p.map, &f) { p.y = y + 0.1; } }
+    }
+    if known(index, &p.map) {
+        let f = mi::frame(layout);
+        let edge = (f[2] - f[0]) * 0.02;
+        (p.x, p.z) = (p.x.clamp(f[0] + edge, f[2] - edge), p.z.clamp(f[1] + edge, f[3] - edge));
+    }
+    p.real = if (p.x - ax).hypot(p.z - az) > 0.5 || moved { Some((ax, az)) } else { None };
+}
+
+/// The entrance of the grotto a spot lies in.
+fn grotto(index: &Value, map: &str, at: [f64; 3]) -> Option<(f64, f64)> {
+    let holes = index["holes"][map].as_array()?;
+    // Dampé's tomb runs under the whole graveyard, and further than its picture.
+    if map == "Graveyard_Adult" && at[1] < 84.5 { return holes.iter().find(|h| (h[0].as_f64().unwrap_or(0.0) + 4.0).hypot(h[1].as_f64().unwrap_or(0.0) + 10.9) < 2.0).and_then(|h| Some((h[0].as_f64()?, h[1].as_f64()?))); }
+    holes.iter().filter_map(|h| {
+        let (x, z, top, ground) = (h[0].as_f64()?, h[1].as_f64()?, h[2].as_f64()?, h[3].as_f64()?);
+        let far = (at[0] - x).hypot(at[2] - z);
+        (far < 24.0 && at[1] < top - 6.0 && (ground - 6.0..ground + 11.0).contains(&at[1])).then_some((far, x, z))
+    }).min_by(|a, b| a.0.total_cmp(&b.0)).map(|h| (h.1, h.2))
+}
+
 fn place_one(index: &Value, row: &Row) -> Vec<Place> {
     let mut places = from_index(index, row.id, row.zone);
     if places.is_empty() && !row.hash.is_empty() {
         places = index["loose"].get(row.hash).map(|v| from_index(&serde_json::json!({"checks": {"x": v}, "layouts": index["layouts"]}), "x", row.zone)).unwrap_or_default();
     }
     let short = row.name.split_once('#').map(|(_, n)| n).unwrap_or(row.name);
-    let Some(pin) = PINS.get(row.name).or_else(|| PINS.get(row.id)).or_else(|| PINS.get(short)) else { return places };
+    let finish = |mut places: Vec<Place>, floor_known: bool| { for p in &mut places { as_the_game_shows(index, row, p, floor_known); } places };
+    let Some(pin) = PINS.get(row.name).or_else(|| PINS.get(row.id)).or_else(|| PINS.get(short)) else { return finish(places, false) };
     if pin["hidden"] == true { return vec![]; }
+    // « … (child) » is there for the child only, even where the pin does not say it.
+    let named_age = ["child", "adult"].into_iter().find(|a| row.name.ends_with(&format!("({a})")));
+    let mut pin = pin.clone();
+    if let (Some(a), true) = (named_age, pin["age"].is_null()) { pin["age"] = a.into(); }
+    let pin = &pin;
     if let Some(age) = pin["age"].as_str().filter(|a| *a != "both") { places.retain(|p| age_of(&p.map).map(|a| a == age).unwrap_or(true)); }
-    let (Some(x), Some(z)) = (pin["x"].as_f64(), pin["z"].as_f64()) else { return places };
+    let (Some(x), Some(z)) = (pin["x"].as_f64(), pin["z"].as_f64()) else { return finish(places, false) };
+    // A pin is drawn on its own zone's map. The bridge of the Lost Woods is on the forest's map too, elsewhere.
+    let area = picture_zone(pin["area"].as_str().unwrap_or(row.zone)).to_string();
+    let ours = |p: &Place| { let base = mi::split_banc(&p.map).0; base == area || pin["maps"].as_array().into_iter().flatten().any(|m| m.as_str().is_some_and(|m| mi::split_banc(m).0 == base)) };
     let floor = pin["floor"].as_str();
     let mut extra = vec![];
     if !pin["maps"].is_null() || places.is_empty() {
         for map in pin_maps(index, pin, row.zone) { if !places.iter().any(|p| p.map == map) { extra.push(Place { map, x, y: 0.0, z, real: None }); } }
     }
-    for p in &mut places { p.real = Some((p.x, p.z)); p.x = x; p.z = z; }
+    for p in places.iter_mut().filter(|p| ours(p)) { p.real = Some((p.x, p.z)); p.x = x; p.z = z; }
     places.extend(extra);
     for p in &mut places { if let Some(y) = floor.and_then(|f| floor_height(index, &p.map, f)) { p.y = y + 0.1; } }
-    places
+    finish(places, floor.is_some())
 }
 
 /// Every check's spots, on every map that shows it.
@@ -130,9 +183,8 @@ pub fn build(index: &Value, rows: &[Row]) -> Places {
     let mut out: Places = rows.iter().map(|r| (r.id.to_string(), place_one(index, r))).collect();
     for r in rows {
         if !out[r.id].is_empty() { continue; }
-        let jail = JAILS.iter().find(|j| j.0 == r.id).map(|j| from_index(index, j.1, r.zone)).unwrap_or_default();
         let twin = SAME_SPOT.iter().find(|s| s.0 == r.id).and_then(|s| out.get(s.1)).cloned().unwrap_or_default();
-        let mut found = if jail.is_empty() { twin } else { jail };
+        let mut found = twin;
         // Whoever is met by one age only: the same spot, on that age's map.
         let age = if r.id.contains(" as Adult") { Some("Adult") } else if r.id.contains(" as Child") { Some("Child") } else { None };
         if let Some(a) = age {
@@ -169,7 +221,7 @@ mod tests {
     use serde_json::json;
 
     fn index() -> Value {
-        let l = json!({"center": [0, 0], "height": 100, "aspect": 1.4, "picture": "p", "floors": [], "markers": []});
+        let l = json!({"center": [0, 0], "height": 1500, "aspect": 1.4, "picture": "p", "floors": [], "markers": []});
         let mut layouts = Map::new();
         for k in ["KakarikoVillage_Child", "KakarikoVillage_Adult", "KokiriForest_Child", "KokiriForest_Adult", "HyruleField_Child", "HyruleField_Adult", "LakeHylia_Child", "LakeHylia_Adult",
             "Market_Child", "Market_Adult", "GerudoFortress_Adult", "GoronCity_Child", "GoronCity_Adult", "DeathMountainCrater_Child", "DeathMountainCrater_Adult"] { layouts.insert(k.into(), l.clone()); }
@@ -181,7 +233,7 @@ mod tests {
             "checks": {
                 "KokiriForest#1": [["KokiriForest_Child", -300.0, 2.0, 10.0], ["KokiriForest_Adult", -300.0, 2.0, 10.0]],
                 "HyruleField#gs#9": [["HyruleField_Child", -210.0, 1.0, 520.0]],
-                "GerudoFortress#pots#14149922038181651872": [["GerudoFortress_Adult", 1.0, 2.0, 3.0]],
+                "ap#Hideout 1 Torch Jail Gerudo Key": [["GerudoFortress_Adult", 1.0, 2.0, 3.0]],
                 "npc#GC Rolling Goron as Child": [["GoronCity_Child", 7.0, 8.0, 9.0]]}})
     }
     fn at(id: &str, name: &str, zone: &str, hash: &str) -> Vec<Place> {
@@ -224,7 +276,7 @@ mod tests {
         let tracked = catalogue["tracking"]["checks"].as_object().unwrap();
         let list = catalogue["checks"].as_array().unwrap();
         assert_eq!(list.len(), 383);
-        let layout = json!({"center": [0, 0], "height": 100, "aspect": 1.4, "picture": "p", "floors": [], "markers": []});
+        let layout = json!({"center": [0, 0], "height": 1500, "aspect": 1.4, "picture": "p", "floors": [], "markers": []});
         let (mut layouts, mut checks) = (Map::new(), Map::new());
         for c in list {
             let (id, zone) = (c["id"].as_str().unwrap(), c["zone"].as_str().unwrap());
@@ -235,7 +287,6 @@ mod tests {
             let folder = id.split('#').next().unwrap();
             if folder.chars().next().unwrap().is_uppercase() { checks.insert(id.into(), json!([[format!("{folder}_Child"), 1.0, 0.0, 1.0], [format!("{folder}_Adult"), 1.0, 0.0, 1.0]])); }
         }
-        for (_, near) in JAILS { let folder = near.split('#').next().unwrap(); let map = if folder == "GerudoFortress" { "GerudoFortress_Adult" } else { folder }; checks.insert(near.to_string(), json!([[map, 1.0, 0.0, 1.0]])); }
         let index = json!({"layouts": layouts, "checks": checks, "loose": {}});
         let zones: Vec<String> = list.iter().map(|c| zone_of(c["name"].as_str().unwrap(), c["zone"].as_str().unwrap())).collect();
         let rows: Vec<Row> = list.iter().zip(&zones).map(|(c, z)| { let id = c["id"].as_str().unwrap(); Row { id, name: c["name"].as_str().unwrap(), zone: z,
@@ -244,9 +295,10 @@ mod tests {
         let mut without: Vec<&str> = rows.iter().filter(|r| !places.contains_key(r.id)).map(|r| r.id).collect();
         without.sort();
         // Read from the characters and loose actors of the game's maps (map_index).
-        assert_eq!(without, ["ap#DMC GS Bean Patch", "ap#DMC GS Crate", "ap#GC Medigoron", "ap#GC Pot Freestanding PoH",
+        assert_eq!(without, ["ap#Bottom of the Well Freestanding Key", "ap#DMC GS Bean Patch", "ap#DMC GS Crate", "ap#GC Medigoron", "ap#GC Pot Freestanding PoH",
             "ap#GV Waterfall Freestanding PoH", "ap#HC Malon Egg",
-            "npc#GC Rolling Goron as Adult", "npc#GC Rolling Goron as Child", "npc#Graveyard Dampe Gravedigging Tour", "npc#Kak Man on Roof", "npc#LH Lab Dive", "quest#HC Zeldas Letter"]);
+            "ap#Hideout 1 Torch Jail Gerudo Key", "ap#Hideout 2 Torches Jail Gerudo Key", "ap#Hideout 3 Torches Jail Gerudo Key", "ap#Hideout 4 Torches Jail Gerudo Key", "ap#Shadow Temple Freestanding Key",
+            "npc#GC Rolling Goron as Adult", "npc#GC Rolling Goron as Child", "npc#Graveyard Dampe Gravedigging Tour", "npc#Kak Man on Roof", "npc#LH Lab Dive"]);
         // Each one is on its own zone's picture, or where the game puts it (the chests in the
         // hands of the Spirit Temple's statue are outside, over the desert).
         for r in &rows {
@@ -255,6 +307,46 @@ mod tests {
                 assert!(zone == picture_zone(r.zone) || r.id.starts_with(&format!("{zone}#")), "{} on {}", r.id, p.map);
             }
         }
+    }
+    /// What the game says of its own map wins: the icon and its floor, a grotto's entrance, the
+    /// door of the boss, the floors of a room.
+    #[test]
+    fn spots_follow_the_game_s_own_map() {
+        let mut i = index();
+        i["layouts"]["ForestTemple"] = json!({"center": [0, 0], "height": 100, "aspect": 1.0, "picture": null,
+            "floors": [{"label": "B1", "y": 0.0}, {"label": "1F", "y": 20.0}, {"label": "2F", "y": 40.0}],
+            "markers": [{"kind": "boss", "icon": 0, "x": 5.0, "z": -5.0, "floor": "B1"}]});
+        i["checks"]["ForestTemple#gs#1"] = json!([["ForestTemple", 10.0, 45.0, 10.0]]);
+        i["checks"]["ForestTemple#2"] = json!([["ForestTemple", -20.0, 45.0, -20.0]]);
+        i["checks"]["ForestTemple#heart#3"] = json!([["ForestTemple", 0.0, 90.0, -80.0]]);
+        i["checks"]["HyruleField#pots#4"] = json!([["HyruleField_Child", 12.0, 80.0, 0.0]]);
+        i["checks"]["HyruleField#pots#5"] = json!([["HyruleField_Child", 12.0, 95.0, 0.0]]);
+        i["checks"]["HyruleField#pots#6"] = json!([["HyruleField_Child", 12.0, 95.0, 3000.0]]);
+        i["icons"] = json!({"ForestTemple": {"1": [30.0, 12.0, "1F"]}});
+        i["holes"] = json!({"HyruleField_Child": [[0.0, 2.0, 100.0, 78.0]]});
+        i["rooms"] = json!({"ForestTemple": {"boss": 1, "floors": [["B1", "1F"], ["B1"]], "points": [[-20, 44, -19, 0], [0, 90, -79, 1]]}});
+        let one = |id: &str, zone: &str| build(&i, &[Row { id, name: id, zone, hash: "" }]).remove(id).unwrap().remove(0);
+        let floor = |p: &Place| mi::floor_at(&i["layouts"][&p.map], Some(p.y)).unwrap();
+        let p = one("ForestTemple#gs#1", "ForestTemple");
+        assert_eq!((p.x, p.z, p.real, floor(&p).as_str()), (30.0, 12.0, Some((10.0, 10.0)), "1F"));
+        // Its height says 2F, its room is only on B1 and 1F.
+        let p = one("ForestTemple#2", "ForestTemple");
+        assert_eq!((p.x, p.z, p.real, floor(&p).as_str()), (-20.0, -20.0, None, "1F"));
+        let p = one("ForestTemple#heart#3", "ForestTemple");
+        assert_eq!((p.x, p.z, floor(&p).as_str()), (5.0, -5.0, "B1"));
+        // In the grotto, then on the grass above it, then off the picture.
+        assert_eq!((one("HyruleField#pots#4", "HyruleField").x, one("HyruleField#pots#5", "HyruleField").x), (0.0, 12.0));
+        let f = mi::frame(&i["layouts"]["HyruleField_Child"]);
+        assert!(one("HyruleField#pots#6", "HyruleField").z < f[3]);
+        // Link too: in that room, never on 2F.
+        assert_eq!(mi::floor_of(&i, "ForestTemple", [-20.0, 45.0, -20.0]).as_deref(), Some("1F"));
+        assert_eq!(mi::floor_of(&i, "ForestTemple", [40.0, 45.0, 90.0]).as_deref(), Some("2F"));
+    }
+    #[test]
+    fn ages_follow_the_names() {
+        // Named for the child: not on the adult's map.
+        assert_eq!(maps(&at("x", "KF GS Bean Patch (child)", "KokiriForest", "")), ["KokiriForest_Child"]);
+        assert_eq!(maps(&at("scrub#DMC Deku Scrub", "scrub#DMC Deku Scrub", "DeathMountainCrater", "")), ["DeathMountainCrater_Child"]);
     }
     #[test]
     fn people_jails_bosses_and_loose_ones() {

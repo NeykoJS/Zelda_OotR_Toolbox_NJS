@@ -24,7 +24,7 @@ const EXTRA: &[(&str, &str)] = &[
     ("Rupees", "Rubis"), ("Rupee (Treasure Chest Game)", "Rubis"), ("Piece of Heart (Treasure Chest Game)", "Quart de cœur"), ("Recovery Heart", "Cœur"),
     ("Arrows", "Flèches"), ("Bombs", "Bombes"), ("Bombchu Drop", "Missiles teigneux"), ("Deku Seeds", "Graines Mojo"), ("Deku Nuts", "Noix Mojo"),
     ("Deku Nut Drop", "Noix Mojo"), ("Deku Sticks", "Bâtons Mojo"), ("Deku Stick (1)", "Bâton Mojo"), ("Deku Stick Drop", "Bâton Mojo"), ("Deku Shield Drop", "Bouclier Mojo"),
-    ("Magic Bean", "Haricot magique"), ("Magic Bean Pack", "Haricots magiques"), ("Magic Jar", "Magie"), ("Scrub Seed", "Graine Mojo"),
+    ("Magic Bean", "Haricot magique"), ("Magic Bean Pack", "Haricots magiques"), ("Magic Jar", "Magie"), ("Scrub Seed", "Noix de Peste marchande"),
     ("Small Key", "Petite clé"), ("Boss Key", "Clé du boss"), ("Map", "Carte"), ("Compass", "Boussole"),
     ("Bottle with Big Poe", "Bouteille (Âme)"), ("Bottle with Blue Fire", "Bouteille (feu bleu)"), ("Bottle with Blue Potion", "Bouteille (potion bleue)"),
     ("Bottle with Bugs", "Bouteille (insectes)"), ("Bottle with Fairy", "Bouteille (fée)"), ("Bottle with Fish", "Bouteille (poisson)"),
@@ -55,6 +55,8 @@ fn split(name: &str) -> Option<(&str, &str)> { name.strip_suffix(')')?.rsplit_on
 pub fn name(item: &str) -> String {
     if crate::catalog::traps::is_trap_item(item) || item == "Ice Trap" { return "Piège de glace".into(); }
     if let Some(other) = item.strip_prefix(crate::catalog::ap_items::PREFIX) { return other.to_string(); }
+    // The seeds write « Soul: Skulltula ».
+    if let Some(soul) = crate::catalog::souls::item_of_label(item) { return name(&soul); }
     if item.starts_with("Soul (") { return format!("Âme : {}", crate::catalog::souls::soul_name(item, true)); }
     let n = plain(item);
     if let Some((_, fr)) = EXTRA.iter().find(|(en, _)| *en == n) { return fr.to_string(); }
@@ -73,7 +75,7 @@ pub fn icon(item: &str) -> Icon {
     if base == "Rupees" || base == "Rupee" {
         return Icon::Rupee(match split(n).map(|s| s.1) { Some("5") => rgb(0x4C86F5), Some("20") => rgb(0xF0484C), Some("50") => rgb(0xB05CF0), Some("200") => rgb(0xF5C542), _ => rgb(0x4FD36B) });
     }
-    if base == "Soul" { return Icon::Drawn(Shape::Soul, rgb(0xB89CF0)); }
+    if base == "Soul" || n.starts_with("Soul: ") { return Icon::Drawn(Shape::Soul, rgb(0xB89CF0)); }
     if let Some(i) = icons::icon_name(match n {
         "Hookshot" => "Progressive Hookshot", "Goron Bracelet" => "Progressive Strength Upgrade", "Silver Scale" => "Progressive Scale", "Fairy Ocarina" => "Ocarina",
         "Zelda's Letter" => "Zeldas Letter", "Magic Jar" => "Magic Meter", _ => n }, 1) { return Icon::Game(i); }
@@ -82,7 +84,7 @@ pub fn icon(item: &str) -> Icon {
         "Goron Tunic" => return Icon::Drawn(Shape::Leaf, rgb(0xE5674F)), "Zora Tunic" => return Icon::Drawn(Shape::Leaf, rgb(0x5FA8E8)), _ => {} }
     match base {
         "Bombs" | "Bombchus" | "Bombchu" | "Bombchu Drop" => return Icon::Game("Item_BombBag_Small"),
-        "Arrows" => return Icon::Game("Weapon_Range_Bow"), "Deku Seeds" | "Scrub Seed" => return Icon::Game("Weapon_Range_SlingShot"),
+        "Arrows" => return Icon::Game("Weapon_Range_Bow"), "Deku Seeds" => return Icon::Game("Weapon_Range_SlingShot"), "Scrub Seed" => return Icon::Drawn(Shape::Leaf, st::GREEN),
         "Deku Shield Drop" => return Icon::Game("Weapon_Shield_Deku"), "Boss Key" => return Icon::Game("Item_Dungeon_BossKey"),
         "Small Key" | "Small Key Ring" => return Icon::Drawn(Shape::Key, rgb(0xD9DEE2)),
         "Map" | "Compass" | "Prescription" | "Claim Check" | "Gerudo Membership Card" => return Icon::Drawn(Shape::Scroll, rgb(0xE6CF9A)),
@@ -148,8 +150,25 @@ mod tests {
     fn every_item_has_a_french_name() {
         for (en, fr) in [("Rupees (20)", "20 rubis"), ("Bombs (5)", "5 bombes"), ("Rupee (1)", "1 rubis"), ("Small Key (Fire Temple)", "Petite clé (Temple du Feu)"),
             ("Gold Skulltula Token", "Skulltula d'or"), ("Small Key Ring (Water Temple)", "Trousseau de clés (Temple de l'Eau)"), ("Buy Bombs (5) for 25 Rupees", "5 bombes"),
-            ("Bottle with Milk", "Bouteille (lait)"), ("Archipelago: Potion (Ami)", "Potion (Ami)"), ("Remake: Magic Jar", "Magie")] { assert_eq!(name(en), fr, "{en}"); }
+            ("Bottle with Milk", "Bouteille (lait)"), ("Archipelago: Potion (Ami)", "Potion (Ami)"), ("Remake: Magic Jar", "Magie"), ("Remake: Scrub Seed", "Noix de Peste marchande")] { assert_eq!(name(en), fr, "{en}"); }
         assert!(name("Soul (Region:Market)").starts_with("Âme : "));
+    }
+
+    #[test]
+    fn every_soul_of_a_seed_is_shown_in_french() {
+        use crate::catalog::souls;
+        let regions = crate::tables::str_map("catalog.souls", "REGION_CODES").into_iter().map(|(folder, _)| format!("Region:{folder}"));
+        let mut seen = 0;
+        for key in souls::families().into_iter().map(|f| f.0).chain(regions) {
+            let item = souls::soul_item(&key);
+            let label = souls::soul_label(&item);
+            assert_eq!(name(&label), format!("Âme : {}", souls::soul_name(&item, true)), "{label}");
+            assert_eq!(name(&label), name(&item));
+            assert_eq!(icon(&label), icon(&item));
+            seen += 1;
+        }
+        assert!(seen > 40, "{seen}");
+        assert_eq!(icon("Soul: Skullwalltula"), Icon::Drawn(Shape::Soul, rgb(0xB89CF0)));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 //! The rule language is the OoTR/AP Python-like expression language. Helpers are expanded as
 //! macros, setting names are folded to constants and the result is compiled to a small rule tree
 //! evaluated against a search state.
+use super::engine::Engine;
 use super::world::World;
 use crate::logic::rando_options;
 use anyhow::{anyhow, bail, Result};
@@ -350,13 +351,22 @@ pub struct Logic {
     pub location_region: indexmap_like::OrderedMap,
     pub location_rules: HashMap<String, Vec<(String, Rule)>>,
     /// Virtual locations: name → members (AP locations, `Child|`/`Adult|` members, `Souls|` guards).
-    pub virtual_: indexmap::IndexMap<String, Vec<String>>,
+    pub virtual_: Watched<indexmap::IndexMap<String, Vec<String>>>,
     /// item → (item it stands for, count): a key ring counts as all its keys.
-    pub bundles: HashMap<String, (String, i64)>,
+    pub bundles: Watched<HashMap<String, (String, i64)>>,
     pub referenced: BTreeSet<String>,
     region: Option<String>,
     night_needs_song: bool,
+    /// The search over numbers, compiled for the present `virtual_` and `bundles`.
+    engine: parking_lot::Mutex<Option<(u64, u64, Option<Arc<Engine>>)>>,
 }
+
+/// A value that counts the times it was opened for writing: what was compiled from it knows when it is out of date.
+#[derive(Default)]
+pub struct Watched<T> { value: T, changes: u64 }
+impl<T> Watched<T> { pub fn changes(&self) -> u64 { self.changes } }
+impl<T> std::ops::Deref for Watched<T> { type Target = T; fn deref(&self) -> &T { &self.value } }
+impl<T> std::ops::DerefMut for Watched<T> { fn deref_mut(&mut self) -> &mut T { self.changes += 1; &mut self.value } }
 
 /// Insertion-ordered set of location → first region (Python dict `setdefault`).
 pub mod indexmap_like {
@@ -420,8 +430,8 @@ impl Logic {
             names: HashMap::new(), bottles: vec![], time_regions: HashSet::new(), regions: BTreeMap::new(),
             region_names: HashSet::new(), region_dungeon: HashMap::new(),
             extra_exit_requirements, extra_location_requirements,
-            location_region: Default::default(), location_rules: HashMap::new(), virtual_: indexmap::IndexMap::new(),
-            bundles: HashMap::new(), referenced: BTreeSet::new(), region: None, night_needs_song: false,
+            location_region: Default::default(), location_rules: HashMap::new(), virtual_: Default::default(),
+            bundles: Default::default(), referenced: BTreeSet::new(), region: None, night_needs_song: false, engine: Default::default(),
         };
         // The remake layer comes with the world: the generator's, or the tracker's newer one.
         let none = Map::new();
@@ -501,6 +511,9 @@ impl Logic {
             if let Some(Value::Object(exits)) = region.get("exits") {
                 for (target, rule) in exits {
                     let mut rule = exit_rules.get(&format!("{name} -> {target}")).and_then(|v| v.as_str()).unwrap_or(rule.as_str().unwrap_or("")).to_string();
+                    // Seen in the game's files (25 Dec 2026): the ice before the adult's shop is scenery, no fire melts it.
+                    // It goes once the Water Temple is done: no Zora Tunic to buy before. Same rule in rules.py of the apworld.
+                    if name == "Zoras Domain" && target == "ZD Shop" { rule = "is_child or 'Water Temple Clear'".into(); }
                     if name == "Temple of Time" && target == "Beyond Door of Time" {
                         let req = logic.settings.get("door_of_time_requirement").and_then(|v| v.as_str()).unwrap_or("");
                         let stones = match req { "all" => "has_all_stones", "vanilla" => "Goron_Ruby and Zora_Sapphire", "song" => "True", other => bail!("door_of_time_requirement: {other}") };
@@ -832,9 +845,29 @@ impl Logic {
         }
     }
 
+    /// The search over numbers for the logic as it stands; None when its rules cannot be compiled to it.
+    pub fn engine(&self) -> Option<Arc<Engine>> {
+        let now = (self.virtual_.changes, self.bundles.changes);
+        let mut kept = self.engine.lock();
+        match &*kept {
+            Some((v, b, e)) if (*v, *b) == now => e.clone(),
+            _ => { let e = Engine::new(self).map(Arc::new); *kept = Some((now.0, now.1, e.clone())); e }
+        }
+    }
+
     /// Collect everything reachable. `placements` maps location → item (None: nothing).
     /// Returns (state, collected, spheres).
     pub fn sweep(&self, placements: &HashMap<String, Option<String>>, state: Option<State>, record_spheres: bool) -> (State, HashSet<String>, Vec<Vec<String>>) {
+        let state = state.unwrap_or_else(|| self.new_state(HashMap::new()));
+        let new = state.reached.iter().all(|r| r.is_empty()) && state.tod == [false, false];
+        match self.engine().filter(|_| new) {
+            Some(e) => e.sweep(placements, state),
+            None => self.sweep_by_names(placements, Some(state), record_spheres),
+        }
+    }
+
+    /// The same search straight from the rules: slow, the reference of the tests.
+    pub fn sweep_by_names(&self, placements: &HashMap<String, Option<String>>, state: Option<State>, record_spheres: bool) -> (State, HashSet<String>, Vec<Vec<String>>) {
         let mut state = state.unwrap_or_else(|| self.new_state(HashMap::new()));
         let mut collected: HashSet<String> = HashSet::new();
         let mut spheres = vec![];
@@ -852,7 +885,7 @@ impl Logic {
                 }
             }
             let mut access: HashMap<&str, bool> = HashMap::new();
-            for (name, members) in &self.virtual_ {
+            for (name, members) in self.virtual_.iter() {
                 if collected.contains(name) || !placements.contains_key(name) { continue; }
                 let mut all_ok = true;
                 for m in members {

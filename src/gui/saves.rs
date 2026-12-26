@@ -48,7 +48,14 @@ pub fn size_text(size: u64) -> String {
     unreachable!()
 }
 
-struct Game { party: Party, active: bool, kind: &'static str, saves: Option<PathBuf>, slots: Vec<(u32, chrono::DateTime<chrono::Local>)>, error: String }
+/// A kept game; `read` = its saves were looked at.
+pub struct Game { pub party: Party, active: bool, kind: &'static str, saves: Option<PathBuf>, slots: Vec<(u32, chrono::DateTime<chrono::Local>)>, error: String, read: bool }
+impl Game {
+    pub fn unread(party: Party, active_id: &Option<String>) -> Game {
+        let active = active_id.as_deref() == Some(party.id().as_str());
+        Game { kind: if party.is_standard() { "Standard" } else { "Randomizer" }, party, active, saves: None, slots: vec![], error: String::new(), read: false }
+    }
+}
 
 fn party_saves(lib: &PartyLibrary, party: &Party) -> anyhow::Result<PathBuf> {
     let bundle = lib.bundle(party)?;
@@ -62,9 +69,8 @@ fn party_saves(lib: &PartyLibrary, party: &Party) -> anyhow::Result<PathBuf> {
     Ok(if active { live } else { snap })
 }
 
-fn describe(ctx: &egui::Context, lib: &PartyLibrary, party: Party, active_id: &Option<String>) -> Game {
-    let active = active_id.as_deref() == Some(party.id().as_str());
-    let mut g = Game { kind: if party.is_standard() { "Standard" } else { "Randomizer" }, party, active, saves: None, slots: vec![], error: String::new() };
+pub fn describe(ctx: &egui::Context, lib: &PartyLibrary, party: Party, active_id: &Option<String>) -> Game {
+    let mut g = Game { read: true, ..Game::unread(party, active_id) };
     let r = (|| -> anyhow::Result<()> {
         g.saves = Some(party_saves(lib, &g.party)?);
         if !g.party.is_standard() {
@@ -90,6 +96,7 @@ fn describe(ctx: &egui::Context, lib: &PartyLibrary, party: Party, active_id: &O
 fn info_line(g: &Game) -> String {
     match g.slots.iter().map(|s| s.1).max() {
         Some(last) => format!("{} sauvegarde{} · {}", g.slots.len(), if g.slots.len() > 1 { "s" } else { "" }, last.format("%d/%m %H:%M")),
+        None if !g.read => "Lecture des sauvegardes…".into(),
         None => "Pas encore de sauvegarde".into(),
     }
 }
@@ -101,10 +108,8 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
         st::panel().show(ui, |ui| { st::h2(ui, "Bibliothèque indisponible"); st::body(ui, &app.library_error.clone()); });
         return;
     };
-    let parties = lib.list().unwrap_or_default();
-    let active_id = lib.active_id().ok().flatten();
-    let games: Vec<Game> = parties.into_iter().map(|pt| describe(&app.ctx, &lib, pt, &active_id)).collect();
-    let (deleted, reading) = trash_games(app, &lib);
+    let shelf = super::shelf::shelf(app, &lib);
+    let (games, deleted, reading) = (&shelf.games, &shelf.trash, shelf.trash_reading);
 
     let trash_open = app.show_trash;
     st::head_with(ui, "Parties", if trash_open { "La corbeille" } else { "Tes parties" },
@@ -125,15 +130,14 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     });
     ui.add_space(20.0);
     if app.show_trash { return trash(app, ui, &lib, deleted, reading); }
-    if !games.iter().any(|g| g.active) { not_kept_card(app, ui); ui.add_space(14.0); }
+    if !games.iter().any(|g| g.active) { not_kept_card(app, ui, &shelf.installed); ui.add_space(14.0); }
     let query = crate::paths::casefold(app.party_search.trim());
-    let pending: Vec<serde_json::Map<String, Value>> = lib.pending_archipelago();
     let w = (ui.available_width() - 36.0) / 3.0;
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 18.0;
         for (kind, title, sub, color) in GROUPS {
             let members: Vec<&Game> = games.iter().filter(|g| g.kind == kind && crate::paths::casefold(&g.party.name()).contains(&query)).collect();
-            let extra: Vec<&serde_json::Map<String, Value>> = if kind == "Archipelago" { pending.iter().collect() } else { vec![] };
+            let extra: Vec<&serde_json::Map<String, Value>> = if kind == "Archipelago" { shelf.pending.iter().collect() } else { vec![] };
             ui.allocate_ui_with_layout(Vec2::new(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                 st::panel().inner_margin(20).show(ui, |ui| {
                     ui.set_width(w - 42.0);
@@ -178,7 +182,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
         ui.add_space(18.0);
         super::savecard::full(ui, view.as_ref().and_then(|v| v.card.as_ref()), &g.party.name(), progress);
     }
-    for (folder, err) in lib.unreadable.lock().clone() {
+    for (folder, err) in &shelf.unreadable {
         ui.add_space(10.0);
         st::panel().show(ui, |ui| { st::h2(ui, "Partie illisible"); st::body(ui, &format!("Parties/{folder}/party.json n'a pas pu être lu ({err}). Les autres parties marchent ; restaure ce fichier ou déplace le dossier.")); });
     }
@@ -227,19 +231,16 @@ fn game_card(app: &mut App, ui: &mut egui::Ui, lib: &Arc<PartyLibrary>, g: &Game
 }
 
 /// No game is kept yet: offer to keep what Longshot holds now (standard game or seed).
-fn not_kept_card(app: &mut App, ui: &mut egui::Ui) {
+fn not_kept_card(app: &mut App, ui: &mut egui::Ui, installed: &super::shelf::Installed) {
     let mods = if app.mods.is_empty() { None } else { Some(PathBuf::from(&app.mods)) };
-    let seeds: Vec<PathBuf> = mods.as_ref().filter(|m| m.is_dir()).map(|m| crate::fsutil::children(m).into_iter().filter(|p| is_randomizer_seed(p)).collect()).unwrap_or_default();
-    let account = longshot_account(mods.as_deref());
-    let accounts: Vec<PathBuf> = save_accounts(mods.as_deref()).into_iter().filter(|a| !save_slots(Some(a)).is_empty()).collect();
-    let slots = save_slots(account.as_deref());
+    let (seeds, accounts, slots) = (&installed.seeds, &installed.accounts, installed.slots);
     egui::Frame::new().fill(st::alpha(st::GOLD, 0.08)).stroke(egui::Stroke::new(1.0, st::alpha(st::GOLD, 0.35))).corner_radius(20).inner_margin(egui::Margin::symmetric(20, 14)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.label(RichText::new("La partie de Longshot n'est pas encore gardée").font(st::extra(15.0)).color(st::GOLD));
         let what = match seeds.first() {
             Some(s) => format!("Longshot contient la seed {}", crate::fsutil::name_of(s)),
             None => "Longshot contient le jeu sans randomizer".into(),
-        } + &if slots.is_empty() { ".".to_string() } else { format!(" et {} sauvegarde{}.", slots.len(), if slots.len() > 1 { "s" } else { "" }) };
+        } + &if slots == 0 { ".".to_string() } else { format!(" et {} sauvegarde{}.", slots, if slots > 1 { "s" } else { "" }) };
         st::body(ui, &format!("{what} Garde-la pour ne jamais la perdre quand tu changes de partie."));
         ui.add_space(6.0);
         ui.horizontal(|ui| {
@@ -261,7 +262,7 @@ fn trash_games(app: &App, lib: &Arc<PartyLibrary>) -> (Vec<DeletedGame>, usize) 
     lib.deleted_cached(move || ctx.request_repaint())
 }
 
-fn trash(app: &mut App, ui: &mut egui::Ui, lib: &Arc<PartyLibrary>, entries: Vec<DeletedGame>, reading: usize) {
+fn trash(app: &mut App, ui: &mut egui::Ui, lib: &Arc<PartyLibrary>, entries: &[DeletedGame], reading: usize) {
     let total: u64 = entries.iter().map(|e| e.size).sum();
     st::panel().show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -276,7 +277,7 @@ fn trash(app: &mut App, ui: &mut egui::Ui, lib: &Arc<PartyLibrary>, entries: Vec
         if entries.is_empty() && reading == 0 { st::muted(ui, "La corbeille est vide."); return; }
         st::muted(ui, &if reading > 0 { "Calcul de la place prise sur le disque…".to_string() } else { format!("Place prise sur le disque : {}.", size_text(total)) });
         ui.add_space(6.0);
-        for e in &entries {
+        for e in entries {
             st::row_frame().show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {

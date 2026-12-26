@@ -552,7 +552,10 @@ pub fn collect(game: &GameFs, maps: &Maps) -> Result<Entries> {
         }
         Ok(p[actor].clone())
     };
-    let mut instance_param = |actor: &str, field: &str| -> Result<bool> {
+    // Asked again for every actor of the maps: each answer is worked out once.
+    let mut params: HashMap<(String, String), bool> = HashMap::new();
+    let mut respawns: HashMap<String, bool> = HashMap::new();
+    let instance_param = |actor: &str, field: &str| -> Result<bool> {
         let data = pack(actor)?.unwrap_or_default();
         for (path, raw) in &data {
             if path.contains("BlackboardParamTable/") && path.ends_with(".bgyml") {
@@ -564,11 +567,24 @@ pub fn collect(game: &GameFs, maps: &Maps) -> Result<Entries> {
         }
         Ok(false)
     };
-    let mut world_respawn = |actor: &str| -> Result<bool> {
+    let world_respawn = |actor: &str| -> Result<bool> {
         let Some(data) = pack(actor)? else { return Ok(true) };
         let comps = item_forms::resolve_components(&data, actor)?;
         let setting = comps.iter().find(|(k, _)| k == "ActorGameDataSetting").and_then(|(_, v)| v.as_str()).unwrap_or("");
         Ok(!setting.contains("NoRespawn"))
+    };
+    let mut instance_param = |actor: &str, field: &str| -> Result<bool> {
+        let key = (actor.to_string(), field.to_string());
+        if let Some(known) = params.get(&key) { return Ok(*known); }
+        let answer = instance_param(actor, field)?;
+        params.insert(key, answer);
+        Ok(answer)
+    };
+    let mut world_respawn = |actor: &str| -> Result<bool> {
+        if let Some(known) = respawns.get(actor) { return Ok(*known); }
+        let answer = world_respawn(actor)?;
+        respawns.insert(actor.to_string(), answer);
+        Ok(answer)
     };
     let mut entries = scan_map_sources(maps, &mut instance_param, &mut world_respawn)?;
     for (k, v) in scan_npc_sources(game)? { entries.insert(k, v); }

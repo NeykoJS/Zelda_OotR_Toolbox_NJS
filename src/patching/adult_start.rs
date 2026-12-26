@@ -11,6 +11,10 @@ const ERA_FLAG: &str = "Sequence_IsChildhood";
 const ERA_EVENT: &str = "RandoAdultStart_Era";
 const WARP_EVENT: &str = "RandoAdultStart_Warp";
 const WAIT_EVENT: &str = "RandoAdultStart_Wait";
+/// What an adult start never lives through and the game's own maps wait for. Leaving the Temple brings
+/// the minimap back; without Kokiri Forest visited, the map of the menu stays shut everywhere.
+/// The Temple and the Market are where Link starts: an unvisited place shows no map.
+pub const MAP_VALUES: [&str; 4] = ["HavePlayedEvent.Dm_TimeTemple_0065", "IsVisitLocation.KokiriForest", "IsVisitLocation.TimeTemple", "IsVisitLocation.Market"];
 const ARRIVAL: [&str; 3] = ["RandoAdultStart_AllSage", "RandoAdultStart_Forest", "RandoAdultStart_GotoAdult"];
 
 pub fn enabled(options: Option<&Map<String, Value>>) -> bool {
@@ -46,16 +50,29 @@ pub fn patch_opening(raw: &[u8]) -> Result<(Vec<u8>, Value)> {
 
 pub const POE_FLOW: &str = "Npc_Hylia_048_BottleShop";
 
-/// Collector flow asking for `count` Big Poes (1 to 10).
+/// Points (100 for a Big Poe) the collector must have counted before the sale that gives the check, then the
+/// one that gives his 200 rupees and ends his quest. In the game: the 5th Big Poe, then the 10th. `count` is
+/// the second one; the check must come first, for he counts nothing more afterwards.
+pub fn poe_points(count: i64) -> (i32, i32) {
+    let first = count.min(5) as i32;
+    (100 * (first - 1), 100 * first.max(count as i32 - 1))
+}
+
+/// Collector flow asking for `count` Big Poes (1 to 10). Also puts right a flow patched before 1.3.0, which
+/// ended the quest without the check when `count` was 5 or less.
 pub fn patch_big_poes(raw: &[u8], count: i64) -> Result<Vec<u8>> {
     if count == 10 { return Ok(raw.to_vec()); }
     if !(1..=10).contains(&count) { bail!("Big Poe count out of range."); }
-    let reward = 100 * (count as i32 - 1);
+    let (first, second) = poe_points(count);
+    let old = 100 * (count as i32 - 1);
     let mut flow = parse_flow(raw)?;
     let fc = flow.chart_mut();
-    for (name, before, after) in [("Event70", 900, reward), ("Event265", 400, 400.min(reward - 100))] {
+    // 265: which offer he makes; 2, 21, 258: the reward itself; 259, 261, 262: what he says of it; 70: the end.
+    let firsts = ["Event265", "Event2", "Event21", "Event258", "Event259", "Event261", "Event262"].map(|name| (name, 400, 400.min(old - 100), first));
+    for (name, before, earlier, after) in firsts.into_iter().chain([("Event70", 900, old, second)]) {
         let e = event(fc, name);
-        let ok = e.and_then(|e| fc.events[e].params()).map(|p| p.get("GameDataName") == Some(&s("GhostShop_CouponNum")) && p.get("Value") == Some(&i(before))).unwrap_or(false);
+        let ok = e.and_then(|e| fc.events[e].params()).map(|p| p.get("GameDataName") == Some(&s("GhostShop_CouponNum"))
+            && [before, earlier, after].iter().any(|v| p.get("Value") == Some(&i(*v)))).unwrap_or(false);
         if !ok { bail!("Unexpected Big Poe threshold: {name}"); }
         set_param(fc, e.unwrap(), "Value", i(after))?;
     }

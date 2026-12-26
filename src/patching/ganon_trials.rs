@@ -21,6 +21,21 @@ pub fn enabled(full: &serde_json::Map<String, serde_json::Value>) -> bool {
     full.get("medallion_locked_trials").map(crate::pyv::truthy).unwrap_or(false)
 }
 
+/// GameData written at the start so that only the first `required` trials (order of `rules::TRIALS`,
+/// which the logic, the hints and the tracker follow too) are left to do; nothing for all six.
+/// The others start completed. With none left, the tower barrier is already gone and its elevator works.
+pub fn start_values(required: i64) -> Vec<(String, serde_json::Value)> {
+    let trials = crate::logic::rules::TRIALS;
+    if required >= trials.len() as i64 { return vec![]; }
+    let required = required.max(0);
+    let mut values: Vec<(String, serde_json::Value)> = trials.iter().skip(required as usize).map(|t| (format!("InsideGanonCastle_Dungeon_BarrierRemove_{t}"), true.into())).collect();
+    values.push(("InsideGanonCastle_Dungeon_Barrier_Count".into(), required.into()));
+    if required == 0 {
+        for k in ["InsideGanonCastle_IsAllBarrierClear", "HavePlayedEvent.Dm_InsideGanonCastle_0090"] { values.push((k.into(), true.into())); }
+    }
+    values
+}
+
 /// One record per trial door. `map_root`: root of `MAP`; `rows`: EventSetting rows by id.
 pub fn door_records(map_root: &Node, rows: &HashMap<String, Node>) -> Result<Vec<Record>> {
     let actors = map_root.get("Actors").and_then(|a| a.as_arr()).ok_or_else(|| anyhow!("Actors"))?;
@@ -61,4 +76,18 @@ pub fn add_entries(raw: &[u8], records: &[&Record]) -> Result<Vec<u8>> {
         fc.entry_points.push(EntryPoint { name: r.event.clone(), main_event: Some(check), variable_defs: vec![], sub_flow_event_indices: vec![run as u16] });
     }
     flow.write()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::start_values;
+    #[test]
+    fn trials_left_out_start_completed() {
+        assert!(start_values(6).is_empty());
+        let two = start_values(2);
+        assert_eq!(two.len(), 5);
+        assert!(!two.iter().any(|(k, _)| k.ends_with("_Forest") || k.ends_with("_Fire")));
+        assert!(two.contains(&("InsideGanonCastle_Dungeon_Barrier_Count".into(), 2.into())));
+        assert_eq!(start_values(0).len(), 9);
+    }
 }

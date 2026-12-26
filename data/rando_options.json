@@ -394,14 +394,27 @@
    "label": "Ganon's Castle trials",
    "values": null,
    "default": 6,
-   "help": "The remake keeps all six trials.",
+   "help": "Port of OotrR of 13 December 2026. Solo only: the trials left out start completed.",
    "kind": "int",
    "minimum": 0,
    "maximum": 6,
    "supported_ints": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
     6
    ],
-   "experimental": []
+   "experimental": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ]
   },
   {
    "name": "medallion_locked_trials",
@@ -2030,6 +2043,44 @@
    ]
   },
   {
+   "name": "rupee_mania",
+   "tab": "Items",
+   "label": "Rupee Mania",
+   "values": [
+    [
+     "off",
+     "Vanilla",
+     null
+    ],
+    [
+     "better",
+     "Next tier",
+     null
+    ],
+    [
+     "gold",
+     "Gold Rush",
+     null
+    ],
+    [
+     "ammo",
+     "More ammo",
+     null
+    ]
+   ],
+   "default": "off",
+   "help": "Shuffled rupees only. Not available for Archipelago.",
+   "kind": "choice",
+   "minimum": 0,
+   "maximum": 0,
+   "supported_ints": [],
+   "experimental": [
+    "better",
+    "gold",
+    "ammo"
+   ]
+  },
+  {
    "name": "shuffle_boss_hearts",
    "tab": "Items",
    "label": "Boss heart containers",
@@ -2110,6 +2161,7 @@
   "blue_fire_arrows": false,
   "fake_item_traps": "none",
   "fill_hardness": "easy",
+  "rupee_mania": "off",
   "shuffle_boss_hearts": "follow",
   "shuffle_freestanding_hearts": "follow",
   "medallion_locked_trials": false

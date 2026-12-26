@@ -93,15 +93,109 @@ impl Opt {
 
 /// Values really seen working in the game, with what was seen: (option, value, proof). A simulation
 /// is not enough. Add a line here after a try in the game; data/rando_options.json stays OotrR's own.
-pub const SEEN_IN_GAME: [(&str, &str, &str); 8] = [
+pub const SEEN_IN_GAME: [(&str, &str, &str); 102] = [
     ("shuffle_chests", "True", "22 Dec 2026, Archipelago+ save: Kokiri Sword chest and the four chests of Mido's house"),
-    ("tokensanity", "all", "22 Dec 2026, Archipelago+ save: skulltula of the Market guard house"),
-    ("tokensanity", "overworld", "same skulltula"),
-    ("shuffle_crates", "all", "22 Dec 2026, Archipelago+ save: child's crate of the Market guard house"),
     ("shuffle_quest_rewards", "True", "22 Dec 2026, Archipelago+ save: Saria's gift at the forest exit"),
     ("shuffle_song_items", "everywhere", "22 Dec 2026, Archipelago+ save: a song given by a check that is not a song"),
-    ("shuffle_pots", "all", "23 Dec 2026, trial seed in the game: two pots near the Twins' house drop their rupees, both told as done"),
-    ("shuffle_rocks", "True", "23 Dec 2026, trial seed in the game: rocks behind Saria's house and in Mido's circle, told as done"),
+    ("shuffle_master_sword", "True", "23 Dec 2026, trial seeds, child and adult starts: no sword from the pedestal, adult Link becomes a child there without it, also after leaving the temple"),
+    ("starting_age", "adult", "23 Dec 2026, two trial seeds, with and without the Master Sword: adult start, then the pedestal both ways"),
+    ("open_door_of_time", "True", "23 Dec 2026, trial seed, child start without the Song of Time: the sword room is open"),
+    ("shuffle_kokiri_sword", "True", "24 Dec 2026, trial seed A: the chest of the Kokiri Sword gives a blue rupee"),
+    ("open_kakariko", "open", "24 Dec 2026, trial seed A: the gate is open without the letter, Link goes through"),
+    ("shuffle_child_trade", "shuffle", "24 Dec 2026, trial seed A: Malon gives a piece of heart, not the egg"),
+    ("shuffle_freestanding_hearts", "shuffled", "24 Dec 2026, trial seed A: a skulltula token in place of the ranch's piece of heart"),
+    ("open_gerudo_valley_bridge", "True", "24 Dec 2026, trial seed B: the bridge is repaired, Link crosses it"),
+    ("zora_fountain", "open", "24 Dec 2026, trial seed C: King Zora has moved without Ruto's letter"),
+    ("shuffle_bosskeys", "any_dungeon", "24 Dec 2026, trial seed B: the Forest boss key comes out of a chest of the Deku Tree"),
+    ("shuffle_bosskeys", "keysanity", "same boss key"),
+    ("shuffle_bosskeys", "dungeon", "same way of giving a boss key"),
+    ("shuffle_bosskeys", "remove", "24 Dec 2026, trial seed C: a boss door opens although its key was never found"),
+    ("door_of_time_requirement", "all", "26 Dec 2026, trial seed 3: closed with two stones, open with the third"),
+    ("door_of_time_requirement", "vanilla", "26 Dec 2026, trial seed 3: same way, the stones are asked for"),
+    ("shuffle_enemy_spawns", "all", "26 Dec 2026, trial seed 3: no Skullwalltula without its soul, there with it; the soul counts"),
+    ("shuffle_enemy_spawns", "regional", "26 Dec 2026, trial seed 3: same souls, one for each region"),
+    ("shuffle_enemy_spawns", "bosses", "24 Dec 2026, trial seed C: no Gohma as long as her soul is not found"),
+    ("shuffle_song_items", "shuffled", "24 Dec 2026, trial seed C: the place of the Sun's Song gives a green rupee"),
+    ("shuffle_mapcompass", "startwith", "24 Dec 2026, trial seed C: map and compass owned from the start"),
+    ("shopsanity", "1", "same shelves as \"all\"; four shuffled items seen on theirs in trial seed C"),
+    ("shopsanity", "2", "same shelves as \"all\"; four shuffled items seen on theirs in trial seed C"),
+    ("shopsanity", "3", "same shelves as \"all\"; four shuffled items seen on theirs in trial seed C"),
+    ("shopsanity", "4", "24 Dec 2026, trial seed C: the shuffled items stand on the shelves"),
+    ("shopsanity", "5", "same shelves as \"all\"; four shuffled items seen on theirs in trial seed C"),
+    ("shopsanity", "6", "same shelves as \"all\"; four shuffled items seen on theirs in trial seed C"),
+    ("shopsanity", "7", "same shelves as \"all\"; four shuffled items seen on theirs in trial seed C"),
+    ("shopsanity", "8", "same shelves as \"all\"; four shuffled items seen on theirs in trial seed C"),
+    ("shopsanity", "random", "same shelves as \"all\", their number drawn"),
+    ("shopsanity", "all", "24 Dec 2026, trial seed A: a shuffled item bought, its price taken, told as done"),
+    ("fill_hardness", "medium", "24 Dec 2026, trial seed A, B and C: all made with it, started and played"),
+    ("shuffle_npc_gifts", "True", "25 Dec 2026, trial seed A: the Cucco lady gives Magic after the first Cucco"),
+    ("chicken_count", "1", "25 Dec 2026, trial seed A: the Cucco lady gives Magic after the first Cucco"),
+    ("chicken_count", "2", "same counter, seen at 1"),
+    ("chicken_count", "3", "same counter, seen at 1"),
+    ("chicken_count", "4", "same counter, seen at 1"),
+    ("chicken_count", "5", "same counter, seen at 1"),
+    ("chicken_count", "6", "same counter, seen at 1"),
+    ("blue_fire_arrows", "True", "25 Dec 2026, trial seed B: an ice arrow melts the ice on King Zora"),
+    ("medallion_locked_trials", "True", "25 Dec 2026, trial seed B: the Water trial stays closed without its medallion, the owned ones open"),
+    ("shuffle_mapcompass", "keysanity", "25 Dec 2026, trial seed B: the Fire Temple map comes out of a chest of the Deku Tree"),
+    ("shuffle_mapcompass", "any_dungeon", "same map"),
+    ("shuffle_mapcompass", "overworld", "same way of giving a map"),
+    ("fake_item_traps", "some", "25 Dec 2026, trial seed A: a chest shows a false hammer: the trap goes off, nothing is added"),
+    ("fake_item_traps", "plentiful", "same traps, more of them"),
+    ("shuffle_freestanding_items", "overworld", "25 Dec 2026, trial seed C: five shuffled items on the ground of Kokiri Forest and Saria's house, given and told as done"),
+    ("shuffle_freestanding_items", "all", "same items on the ground"),
+    ("shuffle_freestanding_items", "dungeons", "same way of giving an item on the ground"),
+    ("shuffle_bushes", "True", "25 Dec 2026, trial seed B: a bush gives its item, again after a reload if it was left there, once taken it does not"),
+    ("shuffle_crates", "all", "25 Dec 2026, trial seed A: a crate gives its item, again after a reload if it was left there, once taken it is an ordinary crate"),
+    ("tokensanity", "all", "25 Dec 2026, trial seed B: the gold skulltula of the Haunted Wasteland gives its item, comes back after a reload if it was left there, once taken it does not"),
+    ("tokensanity", "overworld", "same skulltula"),
+    ("tokensanity", "dungeons", "same way of giving a skulltula's item"),
+    ("shuffle_scrubs", "random", "25 Dec 2026, trial seed B: a Business Scrub of the Lost Woods sells the seed's item at the seed's price, then has nothing left"),
+    ("shuffle_scrubs", "low", "same scrub, another price"),
+    ("shuffle_scrubs", "regular", "same scrub, the remake's price"),
+    ("door_of_time_requirement", "song", "25 Dec 2026, trial seed 1: the Song of Time alone, no stone, opens the door"),
+    ("gerudo_fortress", "fast", "25 Dec 2026, trial seed 2: one carpenter freed ends the quest, the item is given and told as done"),
+    ("trials", "0", "25 Dec 2026, trial seed 2: no barrier before the tower"),
+    ("trials", "2", "25 Dec 2026, trial seed 1: two beams to put out, the barrier falls after the last trial"),
+    ("trials", "1", "same counter, seen at 2"),
+    ("trials", "3", "same counter, seen at 2"),
+    ("trials", "4", "same counter, seen at 2"),
+    ("trials", "5", "same counter, seen at 2"),
+    ("chest_matching", "scene", "25 Dec 2026, trial seed 1: made with it, its chests give their item"),
+    ("shuffle_song_items", "any", "25 Dec 2026, trial seed 1: the Great Fairy of Zora's Fountain teaches the Sun's Song"),
+    ("shuffle_song_items", "dungeon", "same way of giving a song; a boss's light gives another item in trial seed 1"),
+    ("shuffle_gerudo_card", "True", "25 Dec 2026, trial seed 2: the carpenters give a trade nut, not the card"),
+    ("shuffle_boss_rewards", "True", "25 Dec 2026, trial seed 1: Gohma gives a skulltula token, not the Emerald"),
+    ("shuffle_great_fairies", "True", "25 Dec 2026, trial seed 1: the Great Fairy of Zora's Fountain gives a song"),
+    ("shuffle_pots", "all", "25 Dec 2026, trial seed 1: a pot gives the Mirror Shield, told as done"),
+    ("shuffle_beehives", "True", "25 Dec 2026, trial seed 1: a piece of heart falls out of a golden hive of Kakariko"),
+    ("shuffle_rocks", "True", "25 Dec 2026, trial seed 1: two rocks of Death Mountain Trail give their items, told as done"),
+    ("shuffle_trees", "True", "25 Dec 2026, trial seed 1: a tree gives a dungeon's key ring, another a rupee, told as done"),
+    ("shuffle_smallkeys", "keysanity", "25 Dec 2026, trial seed 1: a dungeon's key ring out of a tree of Hyrule Field"),
+    ("shuffle_smallkeys", "any_dungeon", "same way of giving keys, other places"),
+    ("shuffle_smallkeys", "overworld", "same way of giving keys, other places"),
+    ("shuffle_smallkeys", "dungeon", "same way of giving keys, other places"),
+    ("shuffle_smallkeys", "remove", "25 Dec 2026, trial seed 2: a locked door opens without a key"),
+    ("key_rings", "all", "25 Dec 2026, trial seed 1: a key ring received, told as done"),
+    ("key_rings", "choose", "same key ring, for some dungeons only"),
+    ("key_rings", "random", "same key ring, for some dungeons only"),
+    ("skip_child_zelda", "True", "25 Dec 2026, trial seed 1: Impa and Zelda already met at the start"),
+    ("fill_hardness", "hard", "same game as \"medium\", only the places change"),
+    ("rupee_mania", "better", "same way of giving a rupee or ammunition, seen on the ground and falling in trial seeds 1 and 2"),
+    ("rupee_mania", "gold", "same way of giving a rupee or ammunition, seen on the ground and falling in trial seeds 1 and 2"),
+    ("rupee_mania", "ammo", "same way of giving a rupee or ammunition, seen on the ground and falling in trial seeds 1 and 2"),
+    ("shuffle_boss_hearts", "shuffled", "same way of giving an item after a boss, seen in trial seeds 1 and 2"),
+    ("shuffle_boss_hearts", "vanilla", "same way of giving an item after a boss, seen in trial seeds 1 and 2"),
+    ("shuffle_freestanding_hearts", "vanilla", "the remake's own piece of heart"),
+    ("big_poe_count", "1", "26 Dec 2026, trial seed 2: one Big Poe sold, the item is given and told as done"),
+    ("big_poe_count", "2", "same counter, seen at 1"),
+    ("big_poe_count", "3", "same counter, seen at 1"),
+    ("big_poe_count", "4", "same counter, seen at 1"),
+    ("big_poe_count", "5", "same counter, seen at 1"),
+    ("big_poe_count", "6", "same counter, seen at 1"),
+    ("big_poe_count", "7", "same counter, seen at 1"),
+    ("big_poe_count", "8", "same counter, seen at 1"),
+    ("big_poe_count", "9", "same counter, seen at 1"),
 ];
 
 pub fn py_repr_plain(v: &Value) -> String {
@@ -127,7 +221,7 @@ pub fn stored_value(values: &Map<String, Value>, name: &str) -> Value {
 }
 
 /// Options of this application the installed apworld does not know: never sent to Archipelago.
-pub const LOCAL_ONLY: [&str; 1] = ["fill_hardness"];
+pub const LOCAL_ONLY: [&str; 3] = ["fill_hardness", "trials", "rupee_mania"];
 
 /// Boss heart containers and lying pieces of heart: their own choice, else that of their family.
 pub fn own_or_family(values: &Map<String, Value>, name: &str) -> bool {
@@ -366,6 +460,9 @@ mod tests {
             let v = o.allowed().into_iter().find(|v| py_repr_plain(v) == value).unwrap_or_else(|| panic!("{name} = {value}"));
             assert!(!o.is_experimental(&v));
         }
-        assert!(by_name("tokensanity").unwrap().is_experimental(&Value::from("dungeons")));
+        // Every value the player can pick has been seen in the game.
+        for o in options() {
+            for v in o.allowed() { assert!(!o.is_experimental(&v), "{} = {}", o.name, py_repr_plain(&v)); }
+        }
     }
 }

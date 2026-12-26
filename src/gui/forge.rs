@@ -9,13 +9,13 @@ use std::f32::consts::{PI, TAU};
 
 /// Steps of a generation: (words that open a progress message, caption, usual seconds).
 const STAGES: [(&[&str], &str, f32); 7] = [
-    (&["Lecture du jeu", "Vérification du jeu"], "Lecture du jeu…", 2.0),
-    (&["Reading"], "Exploration d'Hyrule…", 8.0),
-    (&["Glitchless", "Applying the Archipelago", "Beatable", "Archipelago placements"], "Les trésors changent de cachette…", 8.0),
-    (&["Composition", "Building", "Event"], "Hyrule se transforme…", 10.0),
-    (&["Opening the way", "Save Warp"], "Dernières retouches…", 5.0),
-    (&["Compress"], "Écriture de la seed…", 25.0),
-    (&["Création de la partie", "Installation de la partie", "Mise à jour du profil", "Seed créée"], "Installation dans Longshot…", 4.0),
+    (&["Lecture du jeu", "Vérification du jeu"], "Lecture du jeu…", 0.6),
+    (&["Reading"], "Exploration d'Hyrule…", 1.0),
+    (&["Glitchless", "Applying the Archipelago", "Beatable", "Archipelago placements"], "Les trésors changent de cachette…", 0.5),
+    (&["Composition", "Building", "Event"], "Hyrule se transforme…", 4.5),
+    (&["Opening the way", "Save Warp"], "Dernières retouches…", 4.0),
+    (&["Compress"], "Écriture de la seed…", 3.0),
+    (&["Création de la partie", "Installation de la partie", "Mise à jour du profil", "Seed créée"], "Installation dans Longshot…", 5.0),
 ];
 const N: usize = STAGES.len();
 
@@ -44,11 +44,13 @@ pub struct Forge {
     shown: f32,
     /// Work done: the text under « La seed est prête ».
     done: Option<String>,
-    /// Seconds since the blade left the stump.
+    /// Time since the blade left the stump, at the pace of the end scene.
     ready: Option<f32>,
     leaving: bool,
     fade: f32,
     clock: f32,
+    /// Time of the last picture.
+    seen: Option<f64>,
 }
 
 /// Show the scene for the job that has just been started.
@@ -58,7 +60,7 @@ pub fn start(app: &mut App, name: &str) {
     for i in 0..N { usual[i] = known.as_ref().and_then(|a| a[i].as_f64()).map(|x| x as f32).filter(|x| x.is_finite()).unwrap_or(STAGES[i].2).clamp(0.3, 600.0); }
     if let Some(id) = app.ctx.memory(|m| m.focused()) { app.ctx.memory_mut(|m| m.surrender_focus(id)); }
     app.ext.forge = Some(Forge { name: name.into(), stage: 0, share: None, stage_time: 0.0, times: [0.0; N], usual, eased: 0.0, shown: 0.0,
-        done: None, ready: None, leaving: false, fade: 0.0, clock: 0.0 });
+        done: None, ready: None, leaving: false, fade: 0.0, clock: 0.0, seen: None });
 }
 
 /// The seed is made: the sword finishes its way out, then the end screen shows `text`. When the
@@ -70,7 +72,16 @@ pub fn finished(app: &mut App, text: String) {
     app.write_state("forge_times", serde_json::json!(times));
 }
 
+/// Seconds since the last picture: a scene follows the clock, however late the pictures come.
+pub(super) fn real_time(ctx: &egui::Context, seen: &mut Option<f64>) -> f32 {
+    let now = ctx.input(|i| i.time);
+    (now - seen.replace(now).unwrap_or(now)).max(0.0) as f32
+}
+
 impl Forge {
+    /// Nothing of the page is seen under the scene.
+    pub fn covers(&self) -> bool { !self.leaving && self.fade >= 1.0 }
+
     /// A progress message of the job.
     pub fn step(&mut self, message: &str) {
         let Some(s) = STAGES.iter().position(|(words, _, _)| words.iter().any(|w| message.starts_with(w))) else { return };
@@ -93,11 +104,11 @@ impl Forge {
         if self.done.is_none() { self.stage_time += dt; self.times[self.stage] += dt; }
         self.fade = if self.leaving { self.fade - dt / 0.35 } else { (self.fade + dt / 0.6).min(1.0) };
         // Two filters in a row: neither the place nor the speed of the sword ever jumps.
-        let rate = if self.done.is_some() { 3.2 } else { 1.6 };
+        let rate = if self.done.is_some() { 6.0 } else { 1.6 };
         let k = 1.0 - (-dt * rate).exp();
         self.eased += (self.target() - self.eased) * k;
         self.shown += (self.eased - self.shown) * k;
-        match &mut self.ready { Some(r) => *r += dt, None => if self.done.is_some() && self.shown > 0.985 { self.ready = Some(0.0) } }
+        match &mut self.ready { Some(r) => *r += dt * PACE, None => if self.done.is_some() && self.shown > 0.985 { self.ready = Some(0.0) } }
     }
 }
 
@@ -188,7 +199,8 @@ fn petal(p: &Painter, root: Pos2, dir: f32, long: f32, wide: f32, open: f32, ton
 // ------------------------------------------------------------------ the scene
 pub fn ui(app: &mut App, ctx: &egui::Context) {
     let Some(f) = &mut app.ext.forge else { return };
-    f.advance(ctx.input(|i| i.stable_dt).min(0.1));
+    let dt = real_time(ctx, &mut f.seen);
+    f.advance(dt);
     if f.leaving && f.fade <= 0.0 {
         // Hidden during the work: kept silent until the job ends, for the usual times.
         f.fade = 0.0;
@@ -201,9 +213,11 @@ pub fn ui(app: &mut App, ctx: &egui::Context) {
     let mut close = false;
     egui::Area::new(egui::Id::new("forge")).order(egui::Order::Foreground).fixed_pos(full.min).constrain(false).show(ctx, |ui| {
         ui.set_opacity(smooth(0.0, 1.0, f.fade));
-        ui.allocate_rect(full, egui::Sense::click_and_drag());
+        let anywhere = ui.allocate_rect(full, egui::Sense::click_and_drag());
         scene(f, &art, ui.painter(), full);
-        close = words(f, ui, full);
+        // The seed is there: a click anywhere or Enter goes on, without waiting for the end of the scene.
+        let over = f.ready.is_some() && (anywhere.clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)));
+        close = words(f, ui, full) || over;
     });
     if close || (f.fade > 0.5 && ctx.input(|i| i.key_pressed(egui::Key::Escape))) { f.leaving = true; }
 }
@@ -351,6 +365,10 @@ pub(super) fn rays(p: &Painter, c: Pos2, k: f32, t: f32, joined: f32) {
     p.add(Shape::mesh(m));
 }
 
+/// The end scene is told in its own seconds, this many for a real one: the player waits for nothing any more.
+const PACE: f32 = 1.5;
+/// When the button comes, long before the flower is whole.
+const BUTTON: f32 = 0.3;
 /// Seconds after the blade is out when the petals meet.
 const MEET: f32 = 2.35;
 
@@ -403,13 +421,13 @@ fn words(f: &Forge, ui: &mut egui::Ui, full: Rect) -> bool {
         centred(p, pos2(x, y(52.0)), &f.name, st::semi(14.0 * k), st::MUTED, work);
         centred(p, pos2(x, y(88.0) + 8.0 * (1.0 - new)), STAGES[f.stage].1, st::title(29.0 * k), st::TEXT, work * new);
     }
-    let shown = smooth(MEET, MEET + 0.7, r);
+    let shown = smooth(BUTTON, BUTTON + 0.6, r);
     if shown > 0.0 {
         let p = ui.painter();
         shade(p, [pos2(full.left(), y(430.0)), pos2(full.right(), y(430.0)), pos2(full.left(), y(640.0)), pos2(full.right(), y(640.0))], [Color32::TRANSPARENT, Color32::TRANSPARENT, st::alpha(st::BG, 0.86 * shown), st::alpha(st::BG, 0.86 * shown)]);
         p.rect_filled(Rect::from_min_max(pos2(full.left(), y(640.0)), full.max), 0.0, st::alpha(st::BG, 0.86 * shown));
         centred(p, pos2(x, y(574.0) + 16.0 * (1.0 - shown)), "La seed est prête, bon jeu !", st::title(46.0 * k), st::GOLD_LIGHT, shown);
-        let later = smooth(MEET + 0.35, MEET + 1.0, r);
+        let later = shown;
         centred(p, pos2(x, y(630.0)), f.done.as_deref().unwrap_or(""), st::text(15.0 * k), st::TEXT, later);
         if later > 0.0 {
             let b = Rect::from_center_size(pos2(x, y(696.0)), vec2(220.0, 52.0));
@@ -452,7 +470,7 @@ mod tests {
     fn forge() -> Forge {
         let mut usual = [0.0; N];
         for i in 0..N { usual[i] = STAGES[i].2; }
-        Forge { name: String::new(), stage: 0, share: None, stage_time: 0.0, times: [0.0; N], usual, eased: 0.0, shown: 0.0, done: None, ready: None, leaving: false, fade: 0.0, clock: 0.0 }
+        Forge { name: String::new(), stage: 0, share: None, stage_time: 0.0, times: [0.0; N], usual, eased: 0.0, shown: 0.0, done: None, ready: None, leaving: false, fade: 0.0, clock: 0.0, seen: None }
     }
 
     #[test]

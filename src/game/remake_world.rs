@@ -425,11 +425,14 @@ pub fn scan_maps(game: &GameFs, report: &dyn Fn(&str)) -> Result<(Maps, Groups, 
     let mut walls: HashMap<String, Vec<(Option<&str>, Vec<f64>)>> = HashMap::new();
     let mut gimmicks: HashMap<String, Vec<(Option<&str>, &'static str, f64, Vec<f64>)>> = HashMap::new();
     let names: Vec<String> = game.members.keys().filter(|p| p.starts_with("Banc/") && p.ends_with(".bcett.byml.zs")).cloned().collect();
-    for (index, path) in names.iter().enumerate() {
-        if index % 20 == 0 { report(&format!("Reading maps: {}/{}", index + 1, names.len())); }
+    let read = |path: &String| -> Result<MapData> {
         let compressed = game.read(path)?;
         let raw = game.decompress(&compressed)?;
         let root = pyv::node_value(&crate::formats::byml::root_of(&raw)?);
+        Ok(MapData { raw, root, compressed })
+    };
+    let read = crate::parallel::map(&names, read, |n| if n % 20 == 0 { report(&format!("Reading maps: {}/{}", n, names.len())); })?;
+    for (path, MapData { raw, root, compressed }) in names.iter().zip(read) {
         let folder = path.split('/').nth(1).unwrap_or("").to_string();
         let room_locks = enemy_counter_locks(path, &root);
         let mechanics = enemy_mechanics(&root);

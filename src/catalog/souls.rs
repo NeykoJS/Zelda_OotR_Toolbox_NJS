@@ -42,6 +42,13 @@ pub fn soul_actor(item: &str) -> String {
 
 pub fn soul_label(item: &str) -> String { format!("Soul: {}", soul_name(item, false)) }
 
+/// The soul item behind a label written in a seed: `"Soul: Skulltula"` -> `"Soul (Skulltula)"`.
+pub fn item_of_label(label: &str) -> Option<String> {
+    let name = label.strip_prefix("Soul: ")?;
+    let regions = tables::str_map(M, "REGION_CODES").into_iter().map(|(folder, _)| format!("Region:{folder}"));
+    families().into_iter().map(|f| f.0).chain(regions).map(|k| soul_item(&k)).find(|i| soul_name(i, false) == name)
+}
+
 fn spaced(name: &str) -> String {
     name.chars().enumerate().map(|(i, c)| if c.is_uppercase() && i > 0 { format!(" {c}") } else { c.to_string() }).collect()
 }

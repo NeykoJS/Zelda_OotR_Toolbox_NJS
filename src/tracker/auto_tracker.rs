@@ -94,6 +94,12 @@ pub fn soul_zones(metadata: Option<&Value>, counts: &HashMap<String, i64>) -> Ve
 /// Logic items the world keeps offering, whatever the player picked up.
 pub const RENEWABLE_ITEMS: [&str; 5] = ["Bugs", "Fish", "Fairy", "Blue Fire", "Big Poe"];
 
+/// The ten chests of the dream left out of a seed are no check of it: not shown, not counted.
+fn hide_dream(checks: &mut Vec<Value>) {
+    let dream = format!("{}#", crate::randomizer::full_randomizer::DREAM_FOLDER);
+    checks.retain(|c| c["randomized"].as_bool() == Some(true) || !s(&c["id"]).starts_with(&dream));
+}
+
 /// Places whose item never moves, whatever the seed (the bean salesman is never shuffled).
 const FIXED_LOCATIONS: [&str; 2] = ["Master Sword Pedestal", "ZR Magic Bean Salesman"];
 /// Logic items bought in shops, and the save's items that prove Link has them.
@@ -194,7 +200,15 @@ fn own_nodes(checks: &[Value], rows: Option<&Value>, logic: &mut Logic) -> HashM
             else if let Some((_, m, _)) = LABELS.iter().find(|(re, _, guard)| !guard && kind != "group" && re.is_match(label)) { members = m.clone(); }
             else if gid.contains('#') && places.contains(gid.split_once('#').unwrap().1) { members.push(gid.split_once('#').unwrap().1.to_string()); }
         }
+        // « (adult) » and « (child) »: that object is only in the map of that age.
+        let age = if name.ends_with(" (adult)") { "Adult|" } else if name.ends_with(" (child)") { "Child|" } else { "" };
+        if members.is_empty() && !age.is_empty() {
+            if let Some(l) = row.and_then(|r| r.get("location")).and_then(|v| v.as_str()) {
+                members = logic.virtual_.get(l).cloned().unwrap_or_else(|| if places.contains(l) { vec![l.to_string()] } else { vec![] });
+            }
+        }
         if members.is_empty() { continue; }
+        for m in members.iter_mut().filter(|m| !age.is_empty() && !m.starts_with("Souls|") && !m.starts_with("Adult|") && !m.starts_with("Child|")) { m.insert_str(0, age); }
         if members.iter().any(|m| (!m.contains('|') || m.starts_with("Adult|") || m.starts_with("Child|")) && !m.contains("Region|") && !places.contains(split_age_member(m).1)) { continue; }
         for (re, m, _) in LABELS.iter().filter(|l| l.2) { if re.is_match(label) { members.extend(m.clone()); } }
         // The souls the seed asks for that check still count.
@@ -315,7 +329,12 @@ impl TrackerSession {
             }
         };
         let seed_id = s(&manifest["seed_id"]).to_string();
-        let checks = catalogue["checks"].as_array().cloned().unwrap_or_default();
+        let mut checks = catalogue["checks"].as_array().cloned().unwrap_or_default();
+        // An adult start never plays the first sword pull: those two places hold a green rupee nobody can take.
+        if manifest["settings"]["full"]["starting_age"] == "adult" {
+            checks.retain(|c| !matches!(s(&c["id"]), "boss#Links Pocket" | "master_sword#ToT Master Sword"));
+        }
+        if vanilla.is_none() { hide_dream(&mut checks); }
         let manual_dir = manual_directory.map(PathBuf::from).unwrap_or_else(|| crate::paths::state_dir().join("tracker"));
         let manual = ManualTracker::new(&manual_dir, &seed_id, slot, checks.iter().map(|c| s(&c["id"]).to_string()))?;
         let metadata = if let Some(v) = vanilla { Some(v["tracking"].clone()) }
@@ -387,12 +406,14 @@ impl TrackerSession {
                 let items: BTreeSet<String> = e[2].as_array().map(|a| a.iter().map(|x| s(x).to_string()).collect()).unwrap_or_default();
                 exits.insert((s(&e[0]).to_string(), s(&e[1]).to_string()), items);
             }
+            // To place a key ring the generator asks for it at every place of its dungeon, even before the first
+            // lock: the doors of the tracker's logic already ask for the keys where they are needed.
             let locations: HashMap<String, BTreeSet<String>> = graph["locations"].as_object().map(|m| m.iter().map(|(k, v)| (k.clone(),
-                v.as_array().map(|a| a.iter().map(|x| s(x).to_string()).collect()).unwrap_or_default())).collect()).unwrap_or_default();
+                v.as_array().map(|a| a.iter().map(|x| s(x).to_string()).filter(|x| !x.starts_with("Small Key (")).collect()).unwrap_or_default())).collect()).unwrap_or_default();
             let mut settings = graph["settings"].as_object().cloned().unwrap_or_default();
             for k in ["free_epona", "free_scarecrow"] { if self.manifest["settings"][k] == Value::Bool(true) { settings.insert(k.into(), Value::Bool(true)); } }
             let mut logic = Logic::new(&TRACKER_WORLD, Some(&settings), exits, locations)?;
-            logic.virtual_ = graph["virtual"].as_object().map(|m| m.iter().map(|(k, v)| (k.clone(),
+            *logic.virtual_ = graph["virtual"].as_object().map(|m| m.iter().map(|(k, v)| (k.clone(),
                 v.as_array().map(|a| a.iter().map(|x| s(x).to_string()).collect()).unwrap_or_default())).collect()).unwrap_or_default();
             Ok(logic)
         })();
@@ -608,12 +629,14 @@ impl TrackerSession {
                 && counts.get(*i).copied().unwrap_or(0) == 0 && (known.is_empty() || known.contains(*i) || i.starts_with("Small Key") || i.starts_with("Boss Key"))).collect();
             for item in candidates {
                 let mut with = counts.clone();
-                *with.entry(item.clone()).or_insert(0) += 1;
+                // A key ring brings every small key of its dungeon at once.
+                let shown = self.asked_as(item, 1).0;
+                *with.entry(item.clone()).or_insert(0) += if shown == *item { 1 } else { 10 };
                 let (_, opened, _) = logic.sweep(placements, Some(logic.new_state(with)), false);
                 let mut gids: Vec<String> = opened.iter().filter(|l| !available.contains(*l)).filter_map(|l| by_location.get(l)).flatten().cloned().collect();
                 if gids.is_empty() { continue; }
                 gids.sort();
-                out.push((item.clone(), gids));
+                out.push((shown, gids));
             }
             out.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.len().cmp(&b.0.len())).then(a.0.cmp(&b.0)));
             // Bottles with different contents open the same checks: keep the plainest name.
@@ -670,6 +693,14 @@ impl TrackerSession {
         Some(need)
     }
 
+    /// What a requirement is called in this seed: the small keys of a dungeon with a key ring are that ring.
+    pub fn asked_as(&self, item: &str, count: i64) -> (String, i64) {
+        let rows = self.metadata.as_ref().and_then(|m| m.get("keys")).and_then(|v| v.as_array());
+        let ring = item.strip_prefix("Small Key (").and_then(|x| x.strip_suffix(')')).filter(|d| rows.into_iter().flatten()
+            .any(|r| s(&r["dungeon"]) == *d && r["small"].get("ring").is_some_and(|x| !x.is_null() && as_u32(x) != 0)));
+        match ring { Some(d) => (format!("Small Key Ring ({d})"), 1), None => (item.to_string(), count) }
+    }
+
     /// Regions the logic reaches with the observed inventory, per age (developer check).
     pub fn debug_regions(&mut self) -> Vec<(String, Vec<String>)> {
         if !self.ensure_logic() { return vec![]; }
@@ -687,16 +718,24 @@ impl TrackerSession {
     /// The whole game played with the tracker's (newest) rules, every item where the seed put it
     /// (developer check): what Link ends up with, and the seed's places that stay closed.
     pub fn debug_play(&mut self, seed: &Logic, fixed: &HashMap<String, Option<String>>, placed: &HashMap<String, String>, start: HashMap<String, i64>) -> (HashMap<String, i64>, Vec<String>) {
-        if !self.ensure_logic() { return Default::default(); }
-        self.logic.as_mut().unwrap().bundles = seed.bundles.clone(); // key rings
+        let Some((logic, mut placements, nodes)) = self.play_ground(seed, fixed, &mut placed.keys()) else { return Default::default() };
+        for (g, n) in &nodes { placements.insert(n.clone(), Some(placed[g].clone())); }
+        let (state, found, _) = logic.sweep(&placements, Some(logic.new_state(start)), false);
+        (state.counts.clone(), nodes.into_iter().filter(|(_, n)| !found.contains(n)).map(|(g, _)| g).collect())
+    }
+
+    /// What such a game starts from: the tracker's logic, what its places hold before the shuffled items
+    /// (`fixed`: what the seed leaves in place), and the logic place of each check of `gids`.
+    #[allow(clippy::type_complexity)]
+    pub fn play_ground(&mut self, seed: &Logic, fixed: &HashMap<String, Option<String>>, gids: &mut dyn Iterator<Item = &String>) -> Option<(&Logic, HashMap<String, Option<String>>, Vec<(String, String)>)> {
+        if !self.ensure_logic() { return None; }
+        *self.logic.as_mut().unwrap().bundles = (*seed.bundles).clone(); // key rings
         let logic = self.logic.as_ref().unwrap();
         let mut placements: HashMap<String, Option<String>> = logic.location_names().into_iter().map(|l| (l, None)).collect();
         for (k, v) in &self.renewables { placements.insert(k.clone(), v.clone()); }
         for (k, v) in fixed.iter().filter(|(_, v)| v.is_some()) { placements.insert(k.clone(), v.clone()); }
-        let nodes: Vec<(&String, String)> = placed.keys().filter_map(|g| Some((g, self.node(g, self.meta_check(g))?))).collect();
-        for (g, n) in &nodes { placements.insert(n.clone(), Some(placed[*g].clone())); }
-        let (state, found, _) = logic.sweep(&placements, Some(logic.new_state(start)), false);
-        (state.counts.clone(), nodes.into_iter().filter(|(_, n)| !found.contains(n)).map(|(g, _)| g.clone()).collect())
+        let nodes = gids.filter_map(|g| Some((g.clone(), self.node(g, self.meta_check(g))?))).collect();
+        Some((logic, placements, nodes))
     }
 
     /// For every check, what decides it (developer check): its logic places, then the items without
@@ -1120,6 +1159,60 @@ mod tests {
         let bombs = ["Ocarina", "Boomerang", "Song of Storms", "Kokiri Sword", "Bomb Bag"];
         assert!(opens(&bombs, hive) && !opens(&bombs, chest));
         assert!(opens(&["Ocarina", "Bomb Bag", "Song of Time", "Kokiri Sword"], chest));
+    }
+
+    #[test]
+    fn the_dream_is_only_shown_in_the_seeds_that_shuffle_it() {
+        let mut checks = vec![json!({"id": "DreamWorld#1", "randomized": false}), json!({"id": "DreamWorld#2", "randomized": true}), json!({"id": "KokiriForest#1", "randomized": false})];
+        hide_dream(&mut checks);
+        assert_eq!(checks.iter().map(|c| s(&c["id"])).collect::<Vec<_>>(), ["DreamWorld#2", "KokiriForest#1"]);
+    }
+
+    #[test]
+    fn an_adult_start_comes_back_without_the_sword() {
+        // The pedestal takes an adult back to his childhood with or without the sword (seen in the game, 23 Dec 2026, both starts).
+        let travels = |age: &str, sword: i64| {
+            let mut settings = Map::new();
+            settings.insert("shuffle_master_sword".into(), json!(true));
+            settings.insert("open_door_of_time".into(), json!(true));
+            settings.insert("open_forest".into(), json!("open"));
+            settings.insert("starting_age".into(), json!(age));
+            let logic = Logic::new(&TRACKER_WORLD, Some(&settings), HashMap::new(), HashMap::new()).unwrap();
+            let placements = renewable_placements(&logic);
+            let items = [("Ocarina", 1), ("Prelude of Light", 1), ("Master Sword", sword)];
+            let held = logic.new_state(items.iter().filter(|i| i.1 > 0).map(|(i, n)| (i.to_string(), *n)).collect());
+            logic.sweep(&placements, Some(held), false).0.has("Time Travel", 1)
+        };
+        assert!(travels("adult", 0));
+        assert!(travels("adult", 1));
+        assert!(travels("child", 0));
+    }
+
+    #[test]
+    fn pots_and_rupees_have_their_own_place() {
+        let (rupee, lobby, well) = ("DeathMountainTrail#free#9972535766636368278", "ForestTemple#pots#9600596241209359414", "BottomOfTheWell#pots#2443543311722520559");
+        let checks = json!([{"id": rupee, "name": "DMT Storms Grotto Rupee 1", "randomized": true}, {"id": lobby, "name": "FoT Lobby Pot 1", "randomized": true},
+            {"id": well, "name": "Well Center Skulltula Pot 1", "randomized": true}]);
+        let mut logic = Logic::new(&TRACKER_WORLD, None, HashMap::new(), HashMap::new()).unwrap();
+        let nodes = own_nodes(checks.as_array().unwrap(), None, &mut logic);
+        assert_eq!(nodes.len(), 3);
+        // Story events in their place, as in a seed.
+        let events = renewable_placements(&logic);
+        let placements: HashMap<String, Option<String>> = logic.location_names().into_iter().chain(logic.virtual_.keys().cloned())
+            .map(|l| { let i = events.get(&l).cloned().flatten(); (l, i) }).collect();
+        let opens = |items: &[(&str, i64)], gid: &str| logic.sweep(&placements, Some(logic.new_state(items.iter().map(|(i, n)| (i.to_string(), *n)).collect())), false).1.contains(&nodes[gid]);
+        // The only grotto of Death Mountain opens with the Song of Storms, bombs do nothing there.
+        assert!(!opens(&[("Ocarina", 1), ("Bomb Bag", 1), ("Kokiri Sword", 1)], rupee));
+        assert!(opens(&[("Ocarina", 1), ("Song of Storms", 1), ("Kokiri Sword", 1), ("Bomb Bag", 1)], rupee));
+        // The first door of the Forest Temple is locked; the first rooms of the well are not.
+        let adult = [("Ocarina", 1), ("Song of Time", 1), ("Kokiri Emerald", 1), ("Goron Ruby", 1), ("Zora Sapphire", 1), ("Master Sword", 1), ("Progressive Hookshot", 2), ("Minuet of Forest", 1),
+            ("Soul (Bubble)", 1), ("Soul (Floormaster)", 1), ("Soul (Stalfos)", 1), ("Soul (Wolfos)", 1), ("Soul (DeadHand)", 1),
+            // Out of Kokiri Forest, closed by default.
+            ("Kokiri Sword", 1), ("Slingshot", 1), ("Deku Shield", 1), ("Soul (Gohma)", 1), ("Soul (DekuScrub)", 1), ("Soul (Skulltula)", 1), ("Soul (Skullwalltula)", 1), ("Soul (DekuBaba)", 1)];
+        assert!(!opens(&adult, lobby));
+        assert!(opens(&[adult.as_slice(), &[("Small Key (Forest Temple)", 1)]].concat(), lobby));
+        let child = [("Song of Storms", 1), ("Lens of Truth", 1), ("Magic Meter", 1)];
+        assert!(opens(&[child.as_slice(), &adult].concat(), well));
     }
 
     #[test]

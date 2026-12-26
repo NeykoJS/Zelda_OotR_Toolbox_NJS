@@ -19,7 +19,7 @@ static VENDOR: &[u8] = include_bytes!("../../assets/apworld_vendor.zip");
 static WORLD_INIT: &str = include_str!("../../assets/apworld_init.py");
 
 fn manifest() -> Value {
-    json!({"game": "OoT Remake", "world_version": "0.2.0", "minimum_ap_version": "0.6.2",
+    json!({"game": "OoT Remake", "world_version": "0.3.0", "minimum_ap_version": "0.6.2",
         "authors": ["OoT Randomizer"], "version": 7, "compatible_version": 7})
 }
 
@@ -87,7 +87,8 @@ pub fn build_catalog(data: &'static World, groups: &Groups, enemies: &[Value], e
     let groups_v: Map<String, Value> = groups.iter().map(|(k, v)| (k.clone(), Value::Array(v.clone()))).collect();
     let extra_v: Map<String, Value> = extra.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     Ok(json!({"version": CATALOG_VERSION, "game_build": game_build, "world": data.fingerprint(),
-        "scan": scan_fingerprint(groups, enemies, extra), "careful": crate::randomizer::full_randomizer::CAREFUL.keys().filter(|g| names.contains_key(*g)).collect::<Vec<_>>(),
+        "scan": scan_fingerprint(groups, enemies, extra), "newest": {"rules": *crate::logic::world::TRACKER, "labels": crate::game::check_names::LABEL_OVERRIDES.iter().collect::<BTreeMap<_, _>>()},
+        "careful": crate::randomizer::full_randomizer::CAREFUL.keys().filter(|g| names.contains_key(*g)).collect::<Vec<_>>(),
         "locations": locations, "items": items.into_iter().collect::<Vec<_>>(),
         "groups": groups_v, "enemies": enemies, "extra": extra_v}))
 }

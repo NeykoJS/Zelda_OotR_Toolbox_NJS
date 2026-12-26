@@ -206,6 +206,28 @@ pub struct ItemEvent {
     pub gid: Option<String>,
 }
 
+/// A line of the messages, and where the players' names stand in it.
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct LogLine {
+    pub text: String,
+    /// (bytes of the name, slot of the player), in the order of the text.
+    pub names: Vec<(std::ops::Range<usize>, i64)>,
+}
+
+impl LogLine {
+    fn with(mut self, text: &str) -> Self { self.text += text; self }
+    fn player(mut self, name: &str, slot: i64) -> Self {
+        let start = self.text.len();
+        self.text += name;
+        self.names.push((start..self.text.len(), slot));
+        self
+    }
+}
+impl std::ops::Deref for LogLine { type Target = str; fn deref(&self) -> &str { &self.text } }
+impl std::fmt::Display for LogLine { fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str(&self.text) } }
+impl From<String> for LogLine { fn from(text: String) -> Self { LogLine { text, names: vec![] } } }
+impl From<&str> for LogLine { fn from(text: &str) -> Self { text.to_string().into() } }
+
 const EVENTS: usize = 400;
 /// The list of everything already received comes right after the connection.
 const HISTORY: Duration = Duration::from_secs(3);
@@ -220,7 +242,7 @@ struct State {
     status: String,
     connected: bool,
     fatal: bool,
-    log: VecDeque<String>,
+    log: VecDeque<LogLine>,
     log_count: usize,
     received: Vec<Value>,
     slot: Option<i64>,
@@ -283,10 +305,30 @@ impl State {
         list.sort_by_key(|p| p.slot);
         list
     }
-    fn log(&mut self, text: impl Into<String>) {
+    fn log(&mut self, text: impl Into<LogLine>) {
         self.log.push_back(text.into());
         if self.log.len() > LOG_LINES { self.log.pop_front(); }
         self.log_count += 1;
+    }
+    /// The slot of a player known by the name of their slot (the seed's files say no more).
+    fn slot_named(&self, name: &str) -> i64 { self.slot_info.iter().find(|(_, i)| i["name"].as_str() == Some(name)).map(|(s, _)| *s).unwrap_or(0) }
+    /// The server's message, with its players marked. A chat line only says who speaks beside its text.
+    fn message(&self, packet: &Value) -> LogLine {
+        let mut line = LogLine::default();
+        for part in packet["data"].as_array().into_iter().flatten() {
+            let raw = match &part["text"] { Value::String(t) => t.clone(), Value::Null => String::new(), v => v.to_string() };
+            let id = raw.parse::<i64>().unwrap_or(0);
+            line = match part["type"].as_str().unwrap_or("text") {
+                "player_id" => line.player(&self.name("player", id, None), id),
+                "item_id" => line.with(&self.name("item", id, part["player"].as_i64())),
+                "location_id" => line.with(&self.name("location", id, part["player"].as_i64())),
+                _ => line.with(&raw),
+            };
+        }
+        if let (true, Some(slot)) = (line.names.is_empty(), packet["slot"].as_i64()) {
+            if let Some(name) = self.players.get(&slot).filter(|n| !n.is_empty() && line.starts_with(n.as_str())) { line.names.push((0..name.len(), slot)); }
+        }
+        line
     }
     fn name(&self, kind: &str, value: i64, player: Option<i64>) -> String {
         if kind == "player" {
@@ -356,7 +398,7 @@ pub struct Summary {
     pub from_other_worlds: usize,
     pub delivery: String,
     pub goal: bool,
-    pub log: Vec<String>,
+    pub log: Vec<LogLine>,
     pub log_count: usize,
     /// Every player of the team; slot is ours.
     pub players: Vec<PlayerState>,
@@ -400,10 +442,16 @@ impl ArchipelagoClient {
                     s.delivery_status = status;
                     s.waiting = waiting;
                     for item in stuck {
-                        s.log(format!("{} (de {}) n'a pas été pris par le jeu : mis de côté, les suivants passent ; réessayé dans une minute.",
-                            item["item"].as_str().unwrap_or(""), item["player"].as_str().unwrap_or("")));
+                        let from = item["player"].as_str().unwrap_or("");
+                        let line = LogLine::from(item["item"].as_str().unwrap_or("")).with(" (de ").player(from, s.slot_named(from))
+                            .with(") n'a pas été pris par le jeu : mis de côté, les suivants passent ; réessayé dans une minute.");
+                        s.log(line);
                     }
-                    if let Some(r) = record { s.log(format!("Remise de {} (de {}) dans le jeu…", r["item"].as_str().unwrap_or(""), r["player"].as_str().unwrap_or(""))); }
+                    if let Some(r) = record {
+                        let from = r["player"].as_str().unwrap_or("");
+                        let line = LogLine::from("Remise de ").with(r["item"].as_str().unwrap_or("")).with(" (de ").player(from, s.slot_named(from)).with(") dans le jeu…");
+                        s.log(line);
+                    }
                     drop(s);
                     notify();
                 }
@@ -442,6 +490,9 @@ impl ArchipelagoClient {
 
     /// Reception keys of every item the server has given us so far.
     pub fn received_keys(&self) -> Vec<String> { self.state.lock().unwrap().received_keys() }
+
+    /// Why the connection is over for good, if it is.
+    pub fn fatal(&self) -> Option<String> { let s = self.state.lock().unwrap(); s.fatal.then(|| s.status.clone()) }
 
     pub fn summary(&self) -> Summary {
         let s = self.state.lock().unwrap();
@@ -677,7 +728,8 @@ impl Network {
                         s.received.extend(items.iter().cloned());
                         for item in &items {
                             if item["player"].as_i64() != s.slot {
-                                let line = format!("Reçu {} de {}", s.name("item", item["item"].as_i64().unwrap_or(0), s.slot), s.name("player", item["player"].as_i64().unwrap_or(0), None));
+                                let from = item["player"].as_i64().unwrap_or(0);
+                                let line = LogLine::from("Reçu ").with(&s.name("item", item["item"].as_i64().unwrap_or(0), s.slot)).with(" de ").player(&s.name("player", from, None), from);
                                 s.log(line);
                             }
                         }
@@ -724,17 +776,7 @@ impl Network {
             }
             "PrintJSON" => {
                 let mut s = self.state.lock().unwrap();
-                let text: String = packet["data"].as_array().map(|parts| parts.iter().map(|part| {
-                    let kind = part["type"].as_str().unwrap_or("text");
-                    let raw = match &part["text"] { Value::String(t) => t.clone(), Value::Null => String::new(), v => v.to_string() };
-                    let id = raw.parse::<i64>().unwrap_or(0);
-                    match kind {
-                        "player_id" => s.name("player", id, None),
-                        "item_id" => s.name("item", id, part["player"].as_i64()),
-                        "location_id" => s.name("location", id, part["player"].as_i64()),
-                        _ => raw,
-                    }
-                }).collect()).unwrap_or_default();
+                let text = s.message(packet);
                 let kind = packet["type"].as_str();
                 if kind == Some("ItemSend") { s.count_check(&packet["item"]); }
                 // The counts of the players: read, and shown only when the player asked for them.
@@ -745,14 +787,17 @@ impl Network {
                 }
                 if kind == Some("Chat") && packet["message"] == STATUS_COMMAND && (s.status_waited || packet["slot"].as_i64() != s.slot) { return Ok(()); }
                 let text = match kind {
-                    Some("Hint") if !text.is_empty() => format!("[Indice] {text}"),
+                    Some("Hint") if !text.is_empty() => {
+                        const MARK: &str = "[Indice] ";
+                        LogLine { names: text.names.into_iter().map(|(r, p)| (r.start + MARK.len()..r.end + MARK.len(), p)).collect(), text: MARK.to_string() + &text.text }
+                    }
                     Some("ItemSend") if packet["item"]["player"].as_i64() == s.slot && s.slot.is_some() => {
                         let to = packet["receiving"].as_i64().unwrap_or(0);
                         if Some(to) == s.slot { s.event(Way::Own, &packet["item"], to); text }
                         else {
                             s.event(Way::Sent, &packet["item"], to);
                             let e = s.events.back().unwrap();
-                            format!("Envoyé : {} à {} ({})", e.item, e.player, e.location)
+                            LogLine::from("Envoyé : ").with(&e.item).with(" à ").player(&e.player, to).with(&format!(" ({})", e.location))
                         }
                     }
                     _ => text,
@@ -792,6 +837,20 @@ mod event_tests {
         let (a, b) = (s.events[0].clone(), s.events[1].clone());
         assert_eq!((a.item.as_str(), a.player.as_str(), a.ours, a.gid.as_deref(), a.location.as_str()), ("Gold Skulltula Token", "Link", true, Some("K#1"), "KF Kokiri Sword Chest"));
         assert_eq!((b.item.as_str(), b.player.as_str(), b.ours), ("Clef", "Ami", false));
+    }
+
+    #[test]
+    fn names_are_marked_in_the_messages() {
+        let mut s = state();
+        s.players.insert(2, "Zoé de l'île".into());
+        let marked = |l: &LogLine| l.names.iter().map(|(r, p)| (l.text[r.clone()].to_string(), *p)).collect::<Vec<_>>();
+        let hint = s.message(&json!({"type": "Hint", "data": [{"text": "[Hint]: "}, {"type": "player_id", "text": "2"}, {"text": "'s "}, {"type": "item_id", "text": "5", "player": 2},
+            {"text": " is at "}, {"type": "location_id", "text": "20", "player": 3}, {"text": " in "}, {"type": "player_id", "text": "3"}, {"text": "'s World."}]}));
+        assert_eq!(hint.text, "[Hint]: Zoé de l'île's Gold Skulltula Token is at Coin 1 in Ami's World.");
+        assert_eq!(marked(&hint), [("Zoé de l'île".to_string(), 2), ("Ami".to_string(), 3)]);
+        let chat = s.message(&json!({"type": "Chat", "slot": 3, "data": [{"text": "Ami: salut Neyko"}]}));
+        assert_eq!(marked(&chat), [("Ami".to_string(), 3)]);
+        assert!(s.message(&json!({"type": "Tutorial", "data": [{"text": "Ami"}]})).names.is_empty());
     }
 
     #[test]

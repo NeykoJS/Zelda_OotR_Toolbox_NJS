@@ -484,14 +484,14 @@ fn set_always_start(raw: &[u8], value: bool) -> Result<Vec<u8>> {
 }
 
 /// Every resource of the save warp. `read`: raw resource; `read_archive`: decompressed archive.
-pub fn patch_save_warp(read: &dyn Fn(&str) -> Result<Vec<u8>>, messages: &[String], read_archive: &dyn Fn(&str) -> Result<Vec<u8>>) -> Result<BTreeMap<String, Vec<u8>>> {
+pub fn patch_save_warp(read: &dyn Fn(&str) -> Result<Vec<u8>>, messages: &[String], read_archive: &(dyn Fn(&str) -> Result<Vec<u8>> + Sync)) -> Result<BTreeMap<String, Vec<u8>>> {
     let mut files = BTreeMap::new();
     files.insert(ON_LOAD_MODULE.to_string(), rewire_on_load(&read(ON_LOAD_MODULE)?)?);
     files.insert(SAVE_MODULE.to_string(), patch_save(&read(SAVE_MODULE)?)?);
     files.insert(PLUS_MENU_MODULE.to_string(), patch_plus_menu(&read(PLUS_MENU_MODULE)?)?);
     files.insert(MENU_LOAD_MODULE.to_string(), patch_menu_load(&read(MENU_LOAD_MODULE)?)?);
     files.insert(LAYOUT_ARCHIVE.to_string(), patch_layout_archive(&read_archive(LAYOUT_ARCHIVE)?)?);
-    for path in messages { files.insert(path.clone(), add_button_text(&read_archive(path)?)?); }
+    files.extend(crate::parallel::map(messages, |path| Ok::<_, anyhow::Error>((path.clone(), add_button_text(&read_archive(path)?)?)), |_| {})?);
     let zones = zones();
     let mut parents: BTreeMap<String, Option<String>> = BTreeMap::new();
     for name in zones.iter().chain(VANILLA_LOAD.iter()) {

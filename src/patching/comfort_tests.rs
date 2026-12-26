@@ -2,7 +2,7 @@
 //! (`--dev comfort` runs the same patches on them).
 use super::{auto_skip, free_calls, gossip_hints as gh};
 use crate::evfl::{parse_flow, CValue, Container, EntryPoint, EventData, EventFlow, Flowchart};
-use crate::patching::flowedit::{b, container, ensure_actor, event, gamedata_actor_params, i, push_action, push_switch, s, subflow_of};
+use crate::patching::flowedit::{b, container, ensure_actor, event, gamedata_actor_params, i, param_str, push_action, push_subflow, push_switch, s, subflow_of};
 use serde_json::json;
 use std::collections::HashMap;
 
@@ -239,4 +239,57 @@ fn the_sequence_counts_and_forgets() {
         assert_eq!(node["Node Index"], n);
         for c in node["Plugs"]["Child"].as_array().into_iter().flatten() { assert!((c["Node Index"].as_u64().unwrap() as usize) < nodes.len()); }
     }
+}
+
+/// The give entry already opens the get window: the item is announced once. A bare pouch action needs the added window.
+#[test]
+fn a_song_place_announces_its_item_once() {
+    let mut fc = Flowchart::default();
+    let pouch = actor(&mut fc, "PouchSystemActor");
+    push_subflow(&mut fc, "Give", "GetPouchContent", "GetPouchContentByActorName", Some(container(&[("ActorName", s("Item_Melody_SunSong"))])), None);
+    push_subflow(&mut fc, "Pose", "Dm_SY_GetInEvent", "GetInEvent", Some(container(&[("ActorName", s("Item_Stone_Forest"))])), None);
+    push_action(&mut fc, "Bare", pouch, "EventTriggerAddOrRemovePouchContent", Some(container(&[("Actor", s("Item_Melody_SunSong"))])), None);
+    let ops = json!({"text_get": [["Give", "Obj_Rupee_Blue", true], ["Pose", "Item_Melody_SunSong", true], ["Bare", "Item_Melody_SunSong", true]]});
+    let out = parse_flow(&super::song_adapter::patch_flow(&write("Song", fc), &ops).unwrap()).unwrap();
+    let fc = out.chart();
+    for (name, item) in [("Give", "Item_Melody_SunSong"), ("Pose", "Item_Melody_SunSong")] {
+        let e = event(fc, name).unwrap();
+        assert_eq!(subflow_of(fc, e), Some(("GetPouchContent", "GetPouchContentByActorName")));
+        assert_eq!(param_str(fc, e, "ActorName"), Some(item));
+        assert_eq!(fc.events[e].nxt(), None);
+    }
+    let shown = fc.events[event(fc, "Bare").unwrap()].nxt().expect("a window");
+    assert_eq!(subflow_of(fc, shown), Some(("GetPouchContent", "DisplayGetByActorName")));
+}
+
+/// The collector's quest ends with his second reward: the check must come at an earlier sale, whatever the count.
+#[test]
+fn the_big_poe_check_comes_before_the_end() {
+    use super::adult_start::{patch_big_poes, poe_points};
+    assert_eq!(poe_points(10), (400, 900));
+    for count in 1..=10 {
+        let (first, second) = poe_points(count);
+        assert!(first < second && first <= 100 * (count as i32 - 1), "{count}");
+    }
+    const FIRST: [&str; 7] = ["Event265", "Event2", "Event21", "Event258", "Event259", "Event261", "Event262"];
+    let shop = |offer: i32, end: i32| {
+        let mut fc = Flowchart::default();
+        let data = actor(&mut fc, "GameDataActor");
+        for (name, value) in FIRST.iter().map(|n| (*n, if *n == "Event265" { offer } else { 400 })).chain([("Event70", end)]) {
+            push_switch(&mut fc, name, data, "EventQueryIsGameDataInt", Some(container(&[("GameDataName", s("GhostShop_CouponNum")), ("Index", i(-1)), ("Value", i(value))])), vec![]);
+        }
+        write("Shop", fc)
+    };
+    let values = |raw: &[u8]| {
+        let out = parse_flow(raw).unwrap();
+        let fc = out.chart();
+        FIRST.iter().chain(&["Event70"]).map(|n| fc.events[event(fc, n).unwrap()].params().unwrap().get("Value").cloned().unwrap()).collect::<Vec<_>>()
+    };
+    let expected = |first: i32, end: i32| { let mut v = vec![i(first); 7]; v.push(i(end)); v };
+    assert_eq!(values(&patch_big_poes(&shop(400, 900), 1).unwrap()), expected(0, 100));
+    // The flow of a seed made before 1.3.0, then the same once more.
+    let old = patch_big_poes(&shop(100, 200), 3).unwrap();
+    assert_eq!(values(&old), expected(200, 300));
+    assert_eq!(patch_big_poes(&old, 3).unwrap(), old);
+    assert_eq!(values(&patch_big_poes(&shop(400, 900), 7).unwrap()), expected(400, 600));
 }

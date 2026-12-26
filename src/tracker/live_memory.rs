@@ -184,6 +184,7 @@ pub struct LiveGameData {
     pub memory: ProcessMemory,
     layout: Option<(u64, u32, u64, u32)>,
     bool64_offset: Option<u64>,
+    whereabouts: Whereabouts,
 }
 
 impl LiveGameData {
@@ -277,6 +278,38 @@ impl LiveGameData {
         Ok(bool_slot(&t, size, hash).filter(|i| *i < count).map(|i| objects + i as u64 * stride))
     }
 
+    /// The Vector3 values of the GameData named by `hashes`, None for one it does not know.
+    fn vectors(&self, manager: u64, hashes: &[u32]) -> Result<Vec<Option<[f32; 3]>>, LiveUnavailable> {
+        let Some((objects, count, table, size)) = self.vector_type(manager)? else { return Ok(vec![None; hashes.len()]) };
+        let t = self.memory.read(table, size as usize * 8)?;
+        hashes.iter().map(|h| match bool_slot(&t, size, *h).filter(|i| *i < count) {
+            Some(i) => self.vector_at(objects, i).map(Some),
+            None => Ok(None),
+        }).collect()
+    }
+
+    fn vector_type(&self, manager: u64) -> Result<Option<(u64, u32, u64, u32)>, LiveUnavailable> {
+        let raw = self.memory.read(manager + VECTOR3_TYPE, 0x28)?;
+        let word = |i: usize| u32::from_le_bytes(raw[i..i + 4].try_into().unwrap());
+        let long = |i: usize| u64::from_le_bytes(raw[i..i + 8].try_into().unwrap());
+        let (count, objects, table, size) = (word(0x08), long(0x10), long(0x18), word(0x24));
+        Ok((count > 0 && count < 0x10000 && size > 0 && size <= MAX_TABLE && objects != 0 && table != 0).then_some((objects, count, table, size)))
+    }
+
+    fn vector_at(&self, objects: u64, index: u32) -> Result<[f32; 3], LiveUnavailable> {
+        let raw = self.memory.read(objects + index as u64 * VECTOR3_STRIDE + 0x24, 12)?;
+        Ok([0, 4, 8].map(|i| f32::from_le_bytes(raw[i..i + 4].try_into().unwrap())))
+    }
+
+    /// Developer aid: every Vector3 of the GameData, by hash.
+    pub fn all_vectors(&mut self) -> Result<HashMap<u32, [f32; 3]>, LiveUnavailable> {
+        let manager = self.manager()?;
+        let Some((objects, count, table, size)) = self.vector_type(manager)? else { return un("table Vector3 introuvable") };
+        let t = self.memory.read(table, size as usize * 8)?;
+        t.chunks_exact(8).map(|s| (u32::from_le_bytes(s[..4].try_into().unwrap()), u32::from_le_bytes(s[4..].try_into().unwrap())))
+            .filter(|(h, i)| *h != 0 && *i < count).map(|(h, i)| Ok((h, self.vector_at(objects, i)?))).collect()
+    }
+
     /// (loaded map name such as `KokiriForest_Child`, Link's map position) of the running game.
     pub fn location(&mut self) -> Result<(Option<String>, Option<[f32; 3]>), LiveUnavailable> {
         let manager = self.manager()?;
@@ -291,21 +324,45 @@ impl LiveGameData {
             }
             None => None,
         };
-        let pos = match self.field_object(manager, 0x3C8, 0x40, PLAYER_POS)? {
-            Some(obj) => {
-                let raw = self.memory.read(obj + 0x24, 12)?;
-                let v = [0, 4, 8].map(|i| f32::from_le_bytes(raw[i..i + 4].try_into().unwrap()));
-                if v.iter().all(|x| x.is_finite() && x.abs() < 100000.0) { Some(v) } else { None }
-            }
-            None => None,
-        };
+        let found = self.vectors(manager, &POSITIONS)?;
+        let pos = self.whereabouts.update(Instant::now(), [found[0], found[1], found[2]]);
         Ok((banc.filter(|b| !b.is_empty()), pos))
     }
 }
 
-/// murmur3('Sequence_CurrentBanc'), murmur3('Player_Pos_For_Map').
+/// murmur3('Sequence_CurrentBanc').
 pub const CURRENT_BANC: u32 = 0x1D61_89DA;
-pub const PLAYER_POS: u32 = 0x960A_D56A;
+/// The GameData's Vector3 type in the manager, and the size of one entry.
+const VECTOR3_TYPE: u64 = 0x3C8;
+const VECTOR3_STRIDE: u64 = 0x40;
+/// murmur3 of 'Player_Pos_For_Map', 'PlayerStatus.CurrentPos' and 'World_PlayerPos'. The first one is
+/// what the game's own map draws, and it stands still wherever that map is not available: grottos,
+/// Ganon's Castle, the Gerudo Training Ground, any dungeon while the game keeps its map shut. The
+/// second one follows Link everywhere; the third one only changes when a place is loaded.
+pub const POSITIONS: [u32; 3] = [0x960A_D56A, 0x307D_7D97, 0x8773_F02D];
+
+/// Link's position, out of the ones the game keeps: the one that moves with him.
+#[derive(Default)]
+struct Whereabouts { last: [Option<[f32; 3]>; 3], moved: [Option<Instant>; 3] }
+
+impl Whereabouts {
+    fn update(&mut self, now: Instant, read: [Option<[f32; 3]>; 3]) -> Option<[f32; 3]> {
+        for i in 0..3 {
+            // Never set: the game starts them all at the origin, far below any of its maps.
+            let v = read[i].filter(|v| v.iter().all(|x| x.is_finite() && x.abs() < 100000.0) && v.iter().any(|x| *x != 0.0));
+            if let (Some(a), Some(b)) = (self.last[i], v) {
+                if (0..3).any(|k| (a[k] - b[k]).abs() > 0.01) { self.moved[i] = Some(now); }
+            }
+            if v.is_none() { self.moved[i] = None; }
+            self.last[i] = v;
+        }
+        // Several move together outdoors: then the map's own is kept, as before.
+        let newest = self.moved.iter().flatten().max().copied();
+        let picked = newest.and_then(|n| (0..3).find(|i| self.moved[*i].is_some_and(|m| n - m < Duration::from_millis(300))));
+        // Nothing has moved yet: where the game has him now, else where the save was loaded.
+        picked.or_else(|| [1, 2, 0].into_iter().find(|i| self.last[*i].is_some())).and_then(|i| self.last[i])
+    }
+}
 
 /// (base map, age) of a map name: `KakarikoVillage_Adult_Alternative` -> (`KakarikoVillage`, Some("adult")).
 pub fn split_banc(name: &str) -> (String, Option<&'static str>) {
@@ -331,10 +388,32 @@ mod tests {
     fn hashes_and_bancs() {
         use crate::catalog::hashing::murmur3;
         assert_eq!(murmur3("Sequence_CurrentBanc"), CURRENT_BANC);
-        assert_eq!(murmur3("Player_Pos_For_Map"), PLAYER_POS);
+        assert_eq!(["Player_Pos_For_Map", "PlayerStatus.CurrentPos", "World_PlayerPos"].map(murmur3), POSITIONS);
         assert_eq!(murmur3("Sequence_IsChildhood"), SEQUENCE_IS_CHILDHOOD);
         assert_eq!(split_banc("KakarikoVillage_Adult_Alternative"), ("KakarikoVillage".into(), Some("adult")));
         assert_eq!(split_banc("ForestTemple"), ("ForestTemple".into(), None));
+    }
+    #[test]
+    fn the_position_that_moves_is_link_s() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let p = |x: f32| Some([x, 110.0, 5.0]);
+        let mut w = Whereabouts::default();
+        // The Deku Tree of an adult start: the map's position was never set.
+        let zero = Some([0.0; 3]);
+        assert_eq!(w.update(at(0), [zero, p(-20.0), zero]), p(-20.0));
+        assert_eq!(w.update(at(8), [zero, p(-20.5), zero]), p(-20.5));
+        // Outdoors they move together: the map's own.
+        let mut w = Whereabouts::default();
+        w.update(at(0), [p(1.0), p(1.1), zero]);
+        assert_eq!(w.update(at(8), [p(2.0), p(2.1), zero]), p(2.0));
+        assert_eq!(w.update(at(5000), [p(2.0), p(2.1), zero]), p(2.0));
+        // Then a grotto: it stays behind, the other one goes on.
+        assert_eq!(w.update(at(6000), [p(2.0), p(3.0), zero]), p(3.0));
+        assert_eq!(w.update(at(9000), [p(2.0), p(3.0), zero]), p(3.0));
+        // And out again.
+        assert_eq!(w.update(at(9500), [p(3.5), p(3.5), zero]), p(3.5));
+        assert_eq!(Whereabouts::default().update(at(0), [None, zero, zero]), None);
     }
     #[test]
     fn bools_and_slots() {

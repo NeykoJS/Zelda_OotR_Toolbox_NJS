@@ -75,7 +75,7 @@ fn scene_of(app: &App, view: &View) -> Option<Scene> {
     for key in keys(&index, view, raw.as_deref()) {
         let layout = &index["layouts"][&key];
         let dungeon = layout["floors"].as_array().is_some_and(|f| !f.is_empty());
-        let floor = if dungeon { mi::floor_at(layout, Some(view.pos?[1] as f64)) } else { None };
+        let floor = if dungeon { mi::floor_of(&index, &key, view.pos?.map(|v| v as f64)) } else { None };
         let pictures: Vec<PathBuf> = if dungeon {
             let f = layout["floors"].as_array()?.iter().find(|f| f["label"].as_str() == floor.as_deref())?;
             f["picture"].as_str().and_then(|p| service.picture(p, f["back"].as_str())).into_iter().collect()

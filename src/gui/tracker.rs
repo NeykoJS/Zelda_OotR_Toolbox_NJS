@@ -1,5 +1,6 @@
 //! Tracker: a background thread follows the running game (memory, every second) and the
 //! newest save, the page shows the checks in French. Never what a location holds.
+use crate::logic::rules::Watched;
 use super::app::App;
 use super::labels;
 use super::style::{self as st, Btn};
@@ -103,8 +104,14 @@ impl View {
 
 /// Places of the original game a seed lists although the remake has none there, or lists them under
 /// a name of its own (every chest of the remake has its own line).
-const GHOSTS: [&str; 6] = ["Gerudo Training Ground Freestanding Key", "Ice Cavern Freestanding PoH", "GV Crate Freestanding PoH",
-    "DMC Volcano Freestanding PoH", "DMC Wall Freestanding PoH", "DMC Deku Scrub"];
+const GHOSTS: [&str; 23] = ["Gerudo Training Ground Freestanding Key", "Ice Cavern Freestanding PoH", "GV Crate Freestanding PoH",
+    "DMC Volcano Freestanding PoH", "DMC Wall Freestanding PoH", "DMC Deku Scrub",
+    // Sellers of the original game: no Deku Scrub stands there on the remake's maps.
+    "GC Deku Scrub Grotto Left", "GC Deku Scrub Grotto Center", "GC Deku Scrub Grotto Right",
+    "DMC Deku Scrub Grotto Left", "DMC Deku Scrub Grotto Center", "DMC Deku Scrub Grotto Right",
+    "ZR Deku Scrub Grotto Front", "ZR Deku Scrub Grotto Rear", "GV Deku Scrub Grotto Front", "GV Deku Scrub Grotto Rear",
+    "Dodongos Cavern Deku Scrub Lobby", "Dodongos Cavern Deku Scrub Near Bomb Bag Left", "Dodongos Cavern Deku Scrub Near Bomb Bag Right",
+    "Ganons Castle Deku Scrub Left", "Ganons Castle Deku Scrub Center-Left", "Ganons Castle Deku Scrub Center-Right", "Ganons Castle Deku Scrub Right"];
 
 /// `chests`: the seed lists the remake's chests, so the original ones are repeats.
 fn is_ghost(check: &Value, chests: bool) -> bool {
@@ -131,18 +138,21 @@ fn blockers_of(unlocks: &[(String, Vec<String>)], zone_of: &HashMap<String, Stri
 
 enum Cmd { Tick(String, bool), Needs(String), Stop }
 
-pub struct Service { pub key: String, pub view: Arc<Mutex<View>>, tx: Sender<Cmd>, pub maps: Arc<Mutex<MapShared>>, map_tx: Sender<(String, Option<String>)>,
+pub struct Service { pub key: String, pub view: Arc<Mutex<Watched<View>>>, shown: Mutex<Option<Shown>>, tx: Sender<Cmd>, pub maps: Arc<Mutex<MapShared>>, map_tx: Sender<(String, Option<String>)>,
     pub live: Arc<Mutex<LivePos>>, live_stop: Arc<std::sync::atomic::AtomicBool>,
     /// Show the places the seed did not shuffle too.
     pub show_all: Arc<std::sync::atomic::AtomicBool>,
     /// Checks whose needs were asked, and when.
     needs_asked: Mutex<HashMap<String, Instant>> }
 
+/// The view as last shown, and what it was made from: every page asks for it several times per frame.
+struct Shown { changes: u64, all: bool, live: LivePos, index: bool, view: Arc<View> }
+
 impl Drop for Service { fn drop(&mut self) { let _ = self.tx.send(Cmd::Stop); self.live_stop.store(true, std::sync::atomic::Ordering::Relaxed); } }
 
 /// Where Link is, read from the running game about 120 times a second (its own thread, apart
 /// from the save and logic work of the tracker).
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub struct LivePos { pub running: bool, pub banc: Option<String>, pub map_key: Option<String>, pub zone: Option<String>, pub age: Option<&'static str>, pub pos: Option<[f32; 3]>, pub heading: Option<f64> }
 
 fn position_worker(live: Arc<Mutex<LivePos>>, stop: Arc<std::sync::atomic::AtomicBool>, ctx: egui::Context) {
@@ -151,11 +161,20 @@ fn position_worker(live: Arc<Mutex<LivePos>>, stop: Arc<std::sync::atomic::Atomi
     let mut last_check = Instant::now() - Duration::from_secs(10);
     let mut running = false;
     // Developer aid for screenshots (OOT_TOOLBOX_FAKELINK=HyruleField_Child,x,y,z): Link stands there.
-    if let Some((b, p)) = std::env::var("OOT_TOOLBOX_FAKELINK").ok().as_ref().and_then(|v| v.split_once(',')) {
-        let p: Vec<f32> = p.split(',').filter_map(|n| n.trim().parse().ok()).collect();
-        let (zone, age) = split_banc(b);
-        if let (Ok(mut l), &[x, y, z]) = (live.lock(), &p[..]) {
-            *l = LivePos { banc: Some(b.into()), map_key: Some(crate::tracker::map_index::map_key(b)), zone: Some(zone), age, pos: Some([x, y, z]), heading: Some(0.6), running: true };
+    // With « @file », he stands where that file says, read again and again.
+    if let Ok(place) = std::env::var("OOT_TOOLBOX_FAKELINK") {
+        while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+            let text = place.strip_prefix('@').map(|f| std::fs::read_to_string(f).unwrap_or_default());
+            if let Some((b, p)) = text.as_deref().unwrap_or(&place).trim().split_once(',') {
+                let p: Vec<f32> = p.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+                let (zone, age) = split_banc(b);
+                if let (Ok(mut l), &[x, y, z]) = (live.lock(), &p[..]) {
+                    *l = LivePos { banc: Some(b.into()), map_key: Some(crate::tracker::map_index::map_key(b)), zone: Some(zone), age, pos: Some([x, y, z]), heading: Some(0.6), running: true };
+                }
+                ctx.request_repaint();
+            }
+            if text.is_none() { return; }
+            std::thread::sleep(Duration::from_millis(200));
         }
         return;
     }
@@ -178,7 +197,8 @@ fn position_worker(live: Arc<Mutex<LivePos>>, stop: Arc<std::sync::atomic::Atomi
                     }
                     if l.pos != pos || l.heading != h || !l.running { l.pos = pos; l.heading = h; l.running = true; changed = true; }
                 }
-                if changed { ctx.request_repaint(); }
+                // Read 120 times a second, drawn 60 times at most.
+                if changed { ctx.request_repaint_after(Duration::from_millis(16)); }
                 std::thread::sleep(Duration::from_millis(8));
             }
             Err(_) => { running = locator.game_running(); last_check = Instant::now(); std::thread::sleep(Duration::from_millis(50)); }
@@ -214,7 +234,8 @@ pub fn source_of(app: &App) -> Option<Source> {
 impl Service {
     pub fn start(source: Source, slot: String, mods: String, nup: String, show_all: bool, ctx: egui::Context) -> Service {
         let key = match &source { Source::Seed(p) | Source::Vanilla(p) => format!("{}|{slot}|{mods}", p.display()) };
-        let view = Arc::new(Mutex::new(View { status: "Démarrage du tracker…".into(), ..Default::default() }));
+        let view = Arc::new(Mutex::new(Watched::<View>::default()));
+        if let Ok(mut v) = view.lock() { v.status = "Démarrage du tracker…".into(); }
         let (tx, rx) = channel();
         let v2 = view.clone();
         let c2 = ctx.clone();
@@ -232,7 +253,7 @@ impl Service {
         let show_all = Arc::new(std::sync::atomic::AtomicBool::new(show_all));
         let a2 = show_all.clone();
         std::thread::spawn(move || run(source, slot, mods, v2, rx, c2, l3, m3, a2));
-        Service { key, view, tx, maps, map_tx, live, live_stop, show_all, needs_asked: Default::default() }
+        Service { key, view, shown: Default::default(), tx, maps, map_tx, live, live_stop, show_all, needs_asked: Default::default() }
     }
     /// The decoded picture of a map, or None while it is being made (asked once).
     pub fn picture(&self, member: &str, back: Option<&str>) -> Option<PathBuf> {
@@ -260,18 +281,26 @@ impl Service {
     pub fn index(&self) -> Option<Arc<Value>> { self.maps.lock().ok().and_then(|m| m.index.clone()) }
     pub fn tick(&self, id: &str, value: bool) { let _ = self.tx.send(Cmd::Tick(id.to_string(), value)); }
     /// The tracker's view with Link's latest position (read far more often than the rest).
-    pub fn snapshot(&self) -> View {
-        let mut v = self.view.lock().map(|v| v.clone()).unwrap_or_default();
-        if !self.show_all.load(std::sync::atomic::Ordering::Relaxed) { v.only_mixed(); }
-        if let Ok(l) = self.live.lock() {
-            if l.running {
-                v.game_running = true;
-                v.pos = l.pos; v.heading = l.heading;
-                if l.banc.is_some() { v.banc = l.map_key.clone(); v.zone = l.zone.clone(); v.age = l.age; }
-            }
+    pub fn snapshot(&self) -> Arc<View> {
+        let (Ok(view), Ok(mut shown)) = (self.view.lock(), self.shown.lock()) else { return Default::default() };
+        let live = self.live.lock().map(|l| l.clone()).unwrap_or_default();
+        let (changes, all) = (view.changes(), self.show_all.load(std::sync::atomic::Ordering::Relaxed));
+        let index = self.index();
+        if let Some(s) = shown.as_ref().filter(|s| s.changes == changes && s.all == all && s.index == index.is_some() && s.live == live) { return s.view.clone(); }
+        let known = index.is_some();
+        let v = Arc::new(self.compose((**view).clone(), all, &live, index));
+        *shown = Some(Shown { changes, all, live, index: known, view: v.clone() });
+        v
+    }
+    fn compose(&self, mut v: View, all: bool, l: &LivePos, index: Option<Arc<Value>>) -> View {
+        if !all { v.only_mixed(); }
+        if l.running {
+            v.game_running = true;
+            v.pos = l.pos; v.heading = l.heading;
+            if l.banc.is_some() { v.banc = l.map_key.clone(); v.zone = l.zone.clone(); v.age = l.age; }
         }
         // The lake and the ranch are part of the plain's map, with a picture of their own.
-        if let (Some(b), Some(i)) = (&v.banc, self.index()) {
+        if let (Some(b), Some(i)) = (&v.banc, index) {
             if let Some((zone, map)) = crate::tracker::places::zone_inside(&i, b, v.pos) { v.zone = Some(zone); v.banc = Some(map); }
         }
         v
@@ -312,7 +341,7 @@ fn newest_slot_save(mods: &str) -> Option<PathBuf> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<View>>, rx: Receiver<Cmd>, ctx: egui::Context, livepos: Arc<Mutex<LivePos>>, maps: Arc<Mutex<MapShared>>, show_all: Arc<std::sync::atomic::AtomicBool>) {
+fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<Watched<View>>>, rx: Receiver<Cmd>, ctx: egui::Context, livepos: Arc<Mutex<LivePos>>, maps: Arc<Mutex<MapShared>>, show_all: Arc<std::sync::atomic::AtomicBool>) {
     let set_error = |e: String| { if let Ok(mut v) = view.lock() { v.error = e; v.ready = false; } ctx.request_repaint(); };
     let (dir, vanilla) = match &source {
         Source::Seed(d) => (d.clone(), None),
@@ -436,7 +465,7 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<View>>, rx: R
         if let Ok(mut v) = view.lock() {
             let mut newly_done = std::mem::take(&mut v.newly_done);
             newly_done.extend(newly);
-            *v = View {
+            **v = View {
                 ready: true, error: String::new(), status: french_status(&summary.status), live: summary.status.starts_with("Real time"),
                 game_running: running, rows, zone, age, inventory, keys, updated: summary.updated_at.clone(), newly_done,
                 completed: session.completed(), goal: session.goal_reached(), blockers, blockers_mixed, plain, hidden: vec![], unlocked: unlocked.clone(), prev_zone: prev_zone.clone(), banc, pos, heading, card: session.card.clone().or_else(fake_card), places: places.clone(),
@@ -462,7 +491,7 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<View>>, rx: R
 }
 
 fn needs_of(session: &TrackerSession, id: &str) -> Vec<String> {
-    session.requirements(id).unwrap_or_default().into_iter().map(|(i, n)| if n > 1 { format!("{} ×{n}", super::item_names::name(&i)) } else { super::item_names::name(&i) }).collect()
+    session.requirements(id).unwrap_or_default().into_iter().map(|(i, n)| session.asked_as(&i, n)).map(|(i, n)| if n > 1 { format!("{} ×{n}", super::item_names::name(&i)) } else { super::item_names::name(&i) }).collect()
 }
 
 fn is_minigame(name: &str) -> bool {
@@ -502,6 +531,10 @@ pub struct PageState { pub tab: usize, pub filter: usize, pub query: String, pub
     /// The check the player chose as next objective, in the game followed as `target_key`.
     pub target: Option<String>,
     pub target_key: String,
+    /// Where Link was last seen: his zone, and his floor in a dungeon.
+    seen: (Option<String>, Option<(String, String)>),
+    /// A floor he may just be passing by, and since when.
+    passing: Option<((String, String), Instant)>,
     /// The check last pointed at from the list, ringed on the map.
     pub pointed: Option<String>,
     /// Bring this check into view at the next drawing of the map.
@@ -512,6 +545,26 @@ impl PageState {
     /// Back to the live map, on Link.
     pub fn follow(&mut self) { self.global = false; self.zone_pick = None; self.floor = None; self.pointed = None; self.look_at = None; }
     pub fn open_zone(&mut self, zone: &str) { self.global = false; self.zone_pick = Some(crate::tracker::places::picture_zone(zone).to_string()); self.floor = None; }
+    /// Link walked into another zone, or took a stair: the map goes back to where he is.
+    fn link_is_at(&mut self, now: Instant, zone: Option<&String>, floor: Option<(String, String)>) {
+        if zone.is_some() && zone != self.seen.0.as_ref() {
+            if !self.global { self.follow(); }
+            self.seen.0 = zone.cloned();
+        }
+        let Some(floor) = floor else { self.passing = None; self.seen.1 = None; return };
+        if Some(&floor) == self.seen.1.as_ref() { self.passing = None; return; }
+        // Half a second on the new floor: a landing between two rooms does not turn the map back and forth.
+        let same_map = self.seen.1.as_ref().is_some_and(|s| s.0 == floor.0);
+        if same_map && self.passing.as_ref().filter(|p| p.0 == floor).is_none_or(|p| now - p.1 < Duration::from_millis(500)) {
+            if self.passing.as_ref().is_none_or(|p| p.0 != floor) { self.passing = Some((floor, now)); }
+            return;
+        }
+        self.floor = None;
+        self.passing = None;
+        self.seen.1 = Some(floor);
+    }
+    /// The floor of the map `key` Link is on.
+    pub fn link_floor(&self, key: &str) -> Option<String> { self.seen.1.as_ref().filter(|s| s.0 == key).map(|s| s.1.clone()) }
 }
 
 /// The objective chosen by the player, while it is still to do.
@@ -598,7 +651,13 @@ fn set_show_all(app: &mut App, all: bool) {
 pub fn drain_events(app: &mut App) {
     follow_target(app);
     let Some(t) = &app.tracker else { return };
-    let news: Vec<String> = t.view.lock().map(|mut v| std::mem::take(&mut v.newly_done)).unwrap_or_default();
+    let v = t.snapshot();
+    if v.game_running {
+        let floor = t.index().and_then(|i| super::gamemap::floor_of_link(&i, &v));
+        app.tracker_page.link_is_at(Instant::now(), v.zone.as_ref(), floor);
+        if app.tracker_page.passing.is_some() { app.ctx.request_repaint_after(Duration::from_millis(100)); }
+    }
+    let news: Vec<String> = t.view.lock().map(|mut v| if v.newly_done.is_empty() { vec![] } else { std::mem::take(&mut v.newly_done) }).unwrap_or_default();
     if let Some(last) = news.last() {
         let text = if news.len() == 1 { format!("Check fait : {last}") } else { format!("{} checks faits, dont {last}", news.len()) };
         app.notify(text);
@@ -643,7 +702,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     let here = if global { None } else { model.as_ref().map(|m| app.tracker_page.zone_pick.clone().unwrap_or_else(|| crate::tracker::map_index::split_banc(&m.key).0))
         .or_else(|| super::map::focus_zone(app, &v)) };
     let ap = app.ext.ap_client.is_some();
-    if let Some(m) = &model { super::gamemap::floor_bar(app, ui, m, egui::pos2(win.right() - 426.0, win.top() + 104.0)); }
+    if let Some(m) = &model { super::gamemap::floor_bar(app, ui, &v, m, egui::pos2(win.right() - 426.0, win.top() + 160.0)); }
     if let Some(s) = app.tracker.as_ref().map(|s| s.maps.lock().map(|m| (m.status.clone(), m.error.clone())).unwrap_or_default()) {
         let msg = if !s.0.is_empty() { s.0 } else if !s.1.is_empty() { format!("Carte du jeu indisponible : {}", s.1) } else { String::new() };
         if !msg.is_empty() { ui.painter().text(egui::pos2(win.left() + 56.0, win.bottom() - 126.0), egui::Align2::LEFT_BOTTOM, msg, st::text(12.0), st::MUTED); }
@@ -706,7 +765,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             });
         });
     }
-    ui.ctx().request_repaint_after(Duration::from_millis(40));
+    st::animate(ui.ctx(), 40);
 
     // ---- bottom left: which map, then the pills
     let mut views = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(egui::pos2(win.left() + 56.0, win.bottom() - 116.0), Vec2::new(win.width() - 470.0, 36.0))));
@@ -1023,6 +1082,31 @@ mod tests {
     }
 
     #[test]
+    fn the_map_goes_back_to_link_when_he_moves_on() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let on = |f: &str| Some(("InsideTheDekuTree".to_string(), f.to_string()));
+        let (deku, forest) = ("InsideTheDekuTree".to_string(), "KokiriForest".to_string());
+        let mut page = PageState::default();
+        page.open_zone("WaterTemple");
+        page.link_is_at(at(0), Some(&deku), on("1F"));
+        assert_eq!((page.zone_pick.clone(), page.link_floor("InsideTheDekuTree")), (None, Some("1F".into())));
+        // A floor or a zone picked by hand stays while he does.
+        page.floor = on("3F");
+        page.link_is_at(at(1000), Some(&deku), on("1F"));
+        assert!(page.floor.is_some());
+        page.link_is_at(at(2000), Some(&deku), on("2F"));
+        page.link_is_at(at(2300), Some(&deku), on("1F"));
+        page.link_is_at(at(2600), Some(&deku), on("2F"));
+        assert_eq!((page.floor.is_some(), page.link_floor("InsideTheDekuTree")), (true, Some("1F".into())));
+        page.link_is_at(at(3200), Some(&deku), on("2F"));
+        assert_eq!((page.floor.clone(), page.link_floor("InsideTheDekuTree")), (None, Some("2F".into())));
+        // Out of the dungeon; the map of all Hyrule is left alone.
+        page.global = true;
+        page.link_is_at(at(4000), Some(&forest), None);
+        assert!(page.global && page.link_floor("InsideTheDekuTree").is_none());
+    }
+    #[test]
     fn seed_lists_shuffled_checks_only() {
         let mut v = view(vec![row("a", true, "done"), row("b", false, "done"), row("c", true, "blocked"), row("d", false, "available")]);
         v.only_mixed();
@@ -1038,6 +1122,8 @@ mod tests {
         assert!(is_ghost(&c("ap#x", "vanilla_chest", "x", false), true));
         assert!(!is_ghost(&c("ap#x", "vanilla_chest", "x", false), false));
         assert!(is_ghost(&c("ap#DMC Deku Scrub", "vanilla_scrub", "DMC Deku Scrub", false), true));
+        assert!(is_ghost(&c("ap#GC Deku Scrub Grotto Left", "vanilla_scrub", "GC Deku Scrub Grotto Left", false), true));
+        assert!(!is_ghost(&c("ap#LW Deku Scrub Grotto Rear", "vanilla_scrub", "LW Deku Scrub Grotto Rear", false), true));
         assert!(!is_ghost(&c("scrub#DMC Deku Scrub", "full_scrub", "DMC Deku Scrub", true), true));
         assert!(!is_ghost(&c("ap#GC Medigoron", "vanilla_npc", "GC Medigoron", false), true));
         assert!(!is_ghost(&c("A#1", "full_chests", "y", false), true));

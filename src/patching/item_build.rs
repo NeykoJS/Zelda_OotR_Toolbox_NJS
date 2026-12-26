@@ -19,7 +19,7 @@ pub const RSDB_FILES: &[(&str, &str)] = &[("ActorInfo", "RSDB/ActorInfo.Product.
 pub const EVENT_PACK: &str = "Pack/AI.Global.Product.111.pack.zs";
 pub const EVENT_MEMBER: &str = "AI/PouchContent.event.root.ainb";
 
-pub type ReadRaw<'a> = &'a dyn Fn(&str) -> Result<Vec<u8>>;
+pub type ReadRaw<'a> = &'a (dyn Fn(&str) -> Result<Vec<u8>> + Sync);
 pub type Files = BTreeMap<String, Vec<u8>>;
 /// New resources: path → (raw, template path giving the compression dictionary).
 pub type NewFiles = BTreeMap<String, (Vec<u8>, String)>;
@@ -193,7 +193,7 @@ pub fn instrument_pickup_event(raw: &[u8], flag: &str, filename: &str, canonical
     Ok(result)
 }
 
-pub type Texts = Box<dyn Fn(&str) -> Vec<(&'static str, String)>>;
+pub type Texts = Box<dyn Fn(&str) -> Vec<(&'static str, String)> + Send + Sync>;
 
 /// `texts`: new actor → its four get-item texts for a language.
 pub fn patch_item_messages(raw_archive: &[u8], language: &str, texts: &[(String, &Texts)]) -> Result<Vec<u8>> {
@@ -255,7 +255,7 @@ pub fn build_item_files(read_raw: ReadRaw, specs: Vec<ItemSpec>, message_archive
     let actor_param = format!("Actor/{TEMPLATE}.engine__actor__ActorParam.bgyml");
     let model_info = format!("Component/ModelInfo/{TEMPLATE}.engine__component__ModelInfo.bgyml");
     if get(&template, &actor_param).is_none() || get(&template, &model_info).is_none() { bail!("Unexpected key item template for souls."); }
-    for spec in &specs {
+    let build = |spec: &ItemSpec| -> Result<(String, (Vec<u8>, String))> {
         let actor = &spec.actor;
         let mut files: Pack = template.iter().filter(|(k, _)| *k != actor_param && *k != model_info).cloned().collect();
         let mut param = byml::load(get(&template, &actor_param).unwrap())?;
@@ -280,8 +280,9 @@ pub fn build_item_files(read_raw: ReadRaw, specs: Vec<ItemSpec>, message_archive
         let mut model = models[&spec.model].clone();
         map_update(&mut model.root, &spec.model_info);
         put(&mut files, &format!("Component/ModelInfo/{actor}.engine__component__ModelInfo.bgyml"), byml::dump(&model));
-        new.insert(format!("Pack/Actor/{actor}.pack.zs"), (byml::build_sarc(&files, 8), format!("Pack/Actor/{TEMPLATE}.pack.zs")));
-    }
+        Ok((format!("Pack/Actor/{actor}.pack.zs"), (byml::build_sarc(&files, 8), format!("Pack/Actor/{TEMPLATE}.pack.zs"))))
+    };
+    new.extend(crate::parallel::map(&specs, build, |_| {})?);
     for (table, path) in RSDB_FILES {
         let mut doc = byml::load(&read_raw(path)?)?;
         let rows = doc.root.as_arr_mut().ok_or_else(|| anyhow!("{table} rows"))?;
@@ -345,8 +346,6 @@ pub fn build_item_files(read_raw: ReadRaw, specs: Vec<ItemSpec>, message_archive
     }
     modified.insert(GAMEDATA.to_string(), byml::dump(&doc));
     let texts: Vec<(String, &Texts)> = specs.iter().map(|s| (s.actor.clone(), &s.texts)).collect();
-    for path in message_archives {
-        modified.insert(path.clone(), patch_item_messages(&read_raw(path)?, &language_of(path), &texts)?);
-    }
+    modified.extend(crate::parallel::map(message_archives, |path| Ok::<_, anyhow::Error>((path.clone(), patch_item_messages(&read_raw(path)?, &language_of(path), &texts)?)), |_| {})?);
     Ok((modified, new))
 }

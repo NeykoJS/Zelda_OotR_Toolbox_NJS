@@ -28,11 +28,11 @@
    },
    "scrub#DMC Deku Scrub": {
     "maps": [
-     "DeathMountainCrater_Adult"
+     "DeathMountainCrater_Child"
     ],
-    "x": -20.809,
-    "z": 34.028,
-    "age": "adult"
+    "x": -23.0,
+    "z": 33.0,
+    "age": "child"
    }
   },
   "DeathMountainTrail": {
@@ -49,6 +49,10 @@
     ],
     "x": -17.902,
     "z": -139.34
+   },
+   "DMT Cow Grotto Cow": {
+    "x": -13.4,
+    "z": -6.8
    }
   },
   "DesertColossus": {
@@ -81,6 +85,11 @@
    "King Dodongo": {
     "x": 14.215,
     "z": -66.426,
+    "floor": "1F"
+   },
+   "Dodongos Cavern Deku Scrub Side Room Near Dodongos": {
+    "x": 62.75,
+    "z": -94.0,
     "floor": "1F"
    }
   },
@@ -188,18 +197,6 @@
    }
   },
   "Graveyard": {
-   "Dampe Race Rupee 3 (adult)": {
-    "x": 51.772,
-    "z": 7.662
-   },
-   "Graveyard Dampe 3rd Race Chest (adult)": {
-    "x": -2.732,
-    "z": 79.187
-   },
-   "Graveyard Dampe 4th Race Chest (adult)": {
-    "x": -3.501,
-    "z": 75.09
-   },
    "Graveyard Freestanding PoH": {
     "age": "adult"
    },
@@ -216,10 +213,6 @@
     ],
     "x": 48.069,
     "z": 2.469
-   },
-   "Graveyard Dampe Race Hookshot Chest (adult)": {
-    "x": -7.726,
-    "z": 74.449
    }
   },
   "HountedWasteland": {
@@ -279,6 +272,11 @@
     ],
     "x": -1.487,
     "z": -152.13,
+    "age": "child"
+   },
+   "HC Zeldas Letter": {
+    "x": 4.0,
+    "z": -155.0,
     "age": "child"
    }
   },
@@ -573,18 +571,15 @@
     "age": "adult"
    },
    "LW Deku Scrub Grotto Front": {
-    "maps": [
-     "LostWood_Child"
-    ],
-    "x": 21.631,
-    "z": -70.301
+    "x": 20.5,
+    "z": -75.65
    },
    "LW Deku Scrub Near Bridge": {
     "maps": [
      "LostWood_Child"
     ],
-    "x": -38.775,
-    "z": 77.492,
+    "x": -45.24,
+    "z": 72.55,
     "age": "child"
    },
    "LW Deku Theater Mask of Truth": {
@@ -629,6 +624,20 @@
     ],
     "x": 41.066,
     "z": 7.916,
+    "age": "child"
+   },
+   "LW Deku Scrub Grotto Rear": {
+    "x": 20.5,
+    "z": -75.65
+   },
+   "LW Deku Scrub Near Deku Theater Left": {
+    "x": 12.2,
+    "z": -41.2,
+    "age": "child"
+   },
+   "LW Deku Scrub Near Deku Theater Right": {
+    "x": 19.23,
+    "z": -51.21,
     "age": "child"
    }
   },
@@ -705,6 +714,14 @@
    "Market Treasure Chest Game Reward (child)": {
     "x": -65.384,
     "z": 11.028
+   },
+   "Market Treasure Chest Game Reward": {
+    "maps": [
+     "Market_Child"
+    ],
+    "x": -61.0,
+    "z": 11.99,
+    "age": "child"
    }
   },
   "SacredForestMeadow": {
@@ -790,7 +807,8 @@
      "ZoraDomain_Child"
     ],
     "x": 66.063,
-    "z": 12.976
+    "z": 12.976,
+    "age": "adult"
    }
   },
   "ZoraFountain": {
@@ -822,6 +840,46 @@
    "ZR Open Grotto Chest": {
     "x": -16.084,
     "z": 16.248
+   },
+   "ZR Frogs Eponas Song": {
+    "maps": [
+     "ZoraRiver_Child"
+    ],
+    "x": 9.225,
+    "z": -50.924,
+    "age": "child"
+   },
+   "ZR Frogs Sarias Song": {
+    "maps": [
+     "ZoraRiver_Child"
+    ],
+    "x": 9.225,
+    "z": -50.924,
+    "age": "child"
+   },
+   "ZR Frogs Song of Time": {
+    "maps": [
+     "ZoraRiver_Child"
+    ],
+    "x": 9.225,
+    "z": -50.924,
+    "age": "child"
+   },
+   "ZR Frogs Suns Song": {
+    "maps": [
+     "ZoraRiver_Child"
+    ],
+    "x": 9.225,
+    "z": -50.924,
+    "age": "child"
+   },
+   "ZR Frogs Zeldas Lullaby": {
+    "maps": [
+     "ZoraRiver_Child"
+    ],
+    "x": 9.225,
+    "z": -50.924,
+    "age": "child"
    }
   }
  }

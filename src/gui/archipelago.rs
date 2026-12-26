@@ -3,8 +3,10 @@
 //! handed to the running game on their own.
 use super::app::App;
 use super::style::{self as st, Btn};
-use crate::archipelago::client::{archipelago_info, ArchipelagoClient, PlayerState, Presence};
+use crate::archipelago::client::{archipelago_info, ArchipelagoClient, LogLine, PlayerState, Presence};
 use egui::{RichText, Vec2};
+use std::collections::HashMap;
+use std::ops::Range;
 
 fn seed_id(m: &serde_json::Value) -> String { m.get("seed_id").map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).unwrap_or_default() }
 
@@ -33,18 +35,51 @@ fn guard(ui: &mut egui::Ui, w: f32, title: &str, color: egui::Color32, sub: &str
     });
 }
 
-/// A line of the client's log as (kind, what, who).
-fn feed_line(l: &str, hints: bool) -> (&'static str, String, String) {
-    if let Some(r) = l.strip_prefix("Reçu ") { let (i, w) = r.rsplit_once(" de ").unwrap_or((r, "")); return ("Reçu", i.into(), if w.is_empty() { String::new() } else { format!("de {w}") }); }
-    if let Some(r) = l.strip_prefix("Envoyé : ") { return ("Envoyé", r.into(), String::new()); }
-    if hints { return ("Indice", l.trim_start_matches("[Indice]").trim().into(), String::new()); }
-    ("Info", l.into(), String::new())
+/// A line of the client's log as (kind, what, who): the bytes of each part.
+fn feed_line(l: &LogLine, hints: bool) -> (&'static str, Range<usize>, Range<usize>) {
+    let end = l.text.len();
+    if let Some(r) = l.strip_prefix("Reçu ") {
+        // The name closes the line, whatever words it holds.
+        let who = l.names.last().map(|(n, _)| n.start.saturating_sub("de ".len())).unwrap_or(end);
+        return ("Reçu", end - r.len()..who.saturating_sub(usize::from(who < end)), who..end);
+    }
+    if let Some(r) = l.strip_prefix("Envoyé : ") { return ("Envoyé", end - r.len()..end, end..end); }
+    if hints { return ("Indice", end - l.trim_start_matches("[Indice]").trim_start().len()..end, end..end); }
+    ("Info", 0..end, end..end)
 }
 
-const PLAYER_COLORS: [egui::Color32; 5] = [st::GOLD, st::GREEN, egui::Color32::from_rgb(0x6F, 0xB7, 0xD8), egui::Color32::from_rgb(0xE0, 0x8A, 0xB8), egui::Color32::from_rgb(0xB8, 0x9C, 0xF0)];
+/// Gold for us, then one colour for each of the others. Made to be told apart (two by two, and
+/// with a poor sight of red and green for the most part) and read on the cards: contrast of 5 or more.
+const PLAYER_COLORS: [egui::Color32; 20] = [st::GOLD, st::hex(0x6685FF), st::hex(0xFF99EB), st::hex(0x4DFFA6), st::hex(0xFF4D4D), st::hex(0x66F0FF), st::hex(0xEC3DFF),
+    st::hex(0x94BF2E), st::hex(0xFF9980), st::hex(0x99ADFF), st::hex(0xBF8273), st::hex(0xFFFF3D), st::hex(0x2EBF94), st::hex(0xD96CAD), st::hex(0x3997BF),
+    st::hex(0xA582D9), st::hex(0xD8EB8D), st::hex(0x46CAEB), st::hex(0x82D99C), st::hex(0x9EFF3D)];
+
+/// The colour of every player, by slot. It follows the order of the slots, which the game keeps
+/// from one connection to the next.
+fn player_colors(players: &[PlayerState], me: Option<i64>) -> HashMap<i64, egui::Color32> {
+    let mut slots: Vec<i64> = players.iter().map(|p| p.slot).filter(|s| Some(*s) != me).collect();
+    slots.sort_unstable();
+    let others = &PLAYER_COLORS[1..];
+    slots.into_iter().enumerate().map(|(k, s)| (s, others[k % others.len()])).chain(me.map(|s| (s, PLAYER_COLORS[0]))).collect()
+}
+
+/// A part of a line, its players in their colours.
+fn colored(l: &LogLine, part: Range<usize>, font: egui::FontId, color: egui::Color32, colors: &HashMap<i64, egui::Color32>) -> egui::text::LayoutJob {
+    let name_font = st::extra(font.size);
+    let mut job = egui::text::LayoutJob::default();
+    let mut at = part.start;
+    for (name, slot) in &l.names {
+        let Some(c) = colors.get(slot).filter(|_| name.start >= at && name.end <= part.end) else { continue };
+        job.append(&l.text[at..name.start], 0.0, egui::TextFormat::simple(font.clone(), color));
+        job.append(&l.text[name.clone()], 0.0, egui::TextFormat::simple(name_font.clone(), *c));
+        at = name.end;
+    }
+    job.append(&l.text[at..part.end], 0.0, egui::TextFormat::simple(font, color));
+    job
+}
 
 const CARD_H: f32 = 92.0;
-/// Narrowest player card that still shows « 1027 restants ».
+/// Narrowest player card that still shows « 1017 restants ».
 const CARD_MIN: f32 = 200.0;
 
 /// Whole percentage that says 100 only when everything is done.
@@ -131,6 +166,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     if let Some(p) = dropped { super::ext_seed::generate_from_patch_file(app, None, p); }
     let hovering = ui.ctx().input(|i| !i.raw.hovered_files.is_empty());
     let summary = app.ext.ap_client.as_ref().map(|c| c.summary());
+    let colors = summary.as_ref().map(|s| player_colors(&s.players, s.slot)).unwrap_or_default();
     let h = st::rest(ui).max(562.0);
     let full_w = ui.available_width();
     ui.horizontal_top(|ui| {
@@ -236,10 +272,9 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                         if row > 0 { ui.add_space(12.0); }
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 12.0;
-                            for (k, player) in chunk.iter().enumerate() {
+                            for player in chunk {
                                 let me = summary.as_ref().and_then(|s| s.slot) == Some(player.slot);
-                                let c = if me { st::GOLD } else { PLAYER_COLORS[1 + (row * columns + k) % (PLAYER_COLORS.len() - 1)] };
-                                player_card(ui, player, me, c, cw);
+                                player_card(ui, player, me, colors.get(&player.slot).copied().unwrap_or(st::MUTED), cw);
                             }
                         });
                     }
@@ -317,7 +352,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     st::line(ui, text, st::text(12.0), if points >= cost { st::MUTED } else { st::AMBER });
                     ui.add_space(10.0);
                 }
-                let lines: Vec<String> = summary.as_ref().map(|s| s.log.iter().rev().filter(|l| l.starts_with("[Indice]") == hints).cloned().collect()).unwrap_or_default();
+                let lines: Vec<LogLine> = summary.as_ref().map(|s| s.log.iter().rev().filter(|l| l.starts_with("[Indice]") == hints).cloned().collect()).unwrap_or_default();
                 if lines.is_empty() {
                     ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top() + 0.5, egui::Stroke::new(1.0, st::LINE));
                     ui.add_space(12.0);
@@ -332,10 +367,11 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 12.0;
                             let (r, _) = ui.allocate_exact_size(Vec2::new(70.0, 19.0), egui::Sense::hover());
-                            ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, kind, st::extra(12.0), if kind == "Info" { st::MUTED } else { st::GOLD });
+                            ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, kind, st::extra(12.0), st::MUTED);
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if !who.is_empty() { ui.label(RichText::new(who).font(st::text(13.0)).color(st::MUTED)); }
-                                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| st::line(ui, what, if kind == "Info" { st::text(13.0) } else { st::semi(14.0) }, st::TEXT));
+                                ui.add_space(10.0); // Room for the scroll bar.
+                                if !who.is_empty() { ui.label(colored(l, who, st::text(13.0), st::MUTED, &colors)); }
+                                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true), |ui| ui.add(egui::Label::new(colored(l, what, if kind == "Info" { st::text(13.0) } else { st::semi(14.0) }, st::TEXT, &colors)).wrap()));
                             });
                         });
                         ui.add_space(8.0);
@@ -375,10 +411,43 @@ pub fn tick(app: &mut App) {
     }
     let Some(client) = &app.ext.ap_client else { return };
     if app.ext.party_job_paused { stop(app); app.ext.ap_error = "Déconnecté pendant le changement de partie : reconnecte-toi.".into(); return; }
-    if ap_manifest(app).map(|m| seed_id(&m) != app.ext.ap_seed).unwrap_or(true) { stop(app); app.ext.ap_error = "La partie ouverte a changé : reconnecte-toi.".into(); return; }
+    if app.ext.artifact_manifest.as_ref().map(|m| seed_id(m) != app.ext.ap_seed).unwrap_or(true) { stop(app); app.ext.ap_error = "La partie ouverte a changé : reconnecte-toi.".into(); return; }
     if let Some(t) = &app.tracker {
         if let Ok(v) = t.view.lock() { if v.ready { client.update(&v.completed, v.goal); } }
     }
-    let s = client.summary();
-    if s.fatal { app.ext.ap_error = s.status; stop(app); }
+    if let Some(status) = client.fatal() { app.ext.ap_error = status; stop(app); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn player(slot: i64) -> PlayerState { PlayerState { slot, name: format!("J{slot}"), game: String::new(), checks: None, presence: Presence::Unknown } }
+
+    #[test]
+    fn every_player_has_a_colour_of_their_own() {
+        let mut players: Vec<PlayerState> = (1..=20).map(player).collect();
+        let colors = player_colors(&players, Some(7));
+        assert_eq!(colors[&7], st::GOLD);
+        assert_eq!(colors.values().map(|c| c.to_array()).collect::<std::collections::HashSet<_>>().len(), 20);
+        players.reverse();
+        assert_eq!(player_colors(&players, Some(7)), colors);
+        // More players than colours: they come back, nobody is left without one.
+        assert_eq!(player_colors(&(1..=45).map(player).collect::<Vec<_>>(), Some(1)).len(), 45);
+    }
+
+    #[test]
+    fn lines_are_cut_at_the_name() {
+        let l = LogLine { text: "Reçu Clef de Zoé de l'île".into(), names: vec![(14..28, 2)] };
+        assert_eq!(&l.text[14..], "Zoé de l'île");
+        let (kind, what, who) = feed_line(&l, false);
+        assert_eq!((kind, &l.text[what], &l.text[who.clone()]), ("Reçu", "Clef", "de Zoé de l'île"));
+        let job = colored(&l, who, st::text(13.0), st::MUTED, &[(2, st::GREEN)].into());
+        assert_eq!(job.text, "de Zoé de l'île");
+        assert_eq!(job.sections.iter().map(|s| (&job.text[s.byte_range.clone()], s.format.color)).collect::<Vec<_>>()[..2], [("de ", st::MUTED), ("Zoé de l'île", st::GREEN)]);
+        let l = LogLine::from("Reçu Clef");
+        assert_eq!(&l.text[feed_line(&l, false).1], "Clef");
+        let l = LogLine::from("[Indice] [Hint]: x");
+        assert_eq!(&l.text[feed_line(&l, true).1], "[Hint]: x");
+    }
 }

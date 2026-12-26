@@ -414,6 +414,92 @@ pub fn nocturnal_skulltula_edits(root: &Node) -> Vec<Change> {
         before: byml::Before::Bool(true), after: byml::After::Bool(false) }).collect()
 }
 
+/// What a module's input follows instead of a flag.
+#[derive(Clone, Copy)]
+pub enum Follows { Node(i16), Never, Always }
+
+/// The game's modules that make a check vanish for good once a flag is set: adult Link's four rocks
+/// of Mido's circle when the Forest Temple is done (eight others take their place), the tree by the
+/// ruins near the market when it was shaken once, its item taken or not, and two rocks on child
+/// Link's path to the crater once Goron's Ruby is won (two others take their place). They keep what
+/// the game does before the flag. (module, node, its Bool input, the flag's node, instead.)
+pub const FLAG_MODULES: [(&str, &[(usize, usize, i16, Follows)]); 3] = [
+    ("Logic/KokiriForest_Common_Level_All_01_6aaf.logic.module.ainb", &[(32, 0, 33, Follows::Node(31))]),
+    ("Logic/HyruleField_Child_Prefab_f06d.logic.module.ainb", &[(4, 0, 3, Follows::Never)]),
+    // 0 = Logic_Create of the rocks that come after, 1 = Logic_Delete of the checks.
+    ("Logic/DeathMountainTrail_Child_Prefab_0821.logic.module.ainb",
+        &[(0, 0, 4, Follows::Never), (1, 1, 4, Follows::Never), (2, 0, 4, Follows::Never), (3, 1, 4, Follows::Never)]),
+];
+
+/// Fire Arrows received anywhere end the side quest of the sun in Lake Hylia, and the game then
+/// refuses the shot and removes the item it gives. Shuffled, that item keeps its own saved check:
+/// receiving Fire Arrows no longer touches the quest, only the shot moves it.
+pub const SUN_CHECK: &str = "HyruleField#firearrow#4598657944866228526";
+pub const GET_FLOWS: [&str; 2] = ["Event/EventFlow/Dm_SY_Get.bfevfl.zs", "Event/EventFlow/Dm_SY_Get_WithoutPlayer.bfevfl.zs"];
+
+pub fn keep_sun_quest(raw: &[u8]) -> Result<Vec<u8>> {
+    let mut flow = parse_flow(raw)?;
+    let fc = flow.chart_mut();
+    let quests: Vec<usize> = (0..fc.events.len()).filter(|&e| subflow_of(fc, e).is_some_and(|(f, p)| (f, p) == ("SubEvent_GetFireArrow", "GetFireArrow"))).collect();
+    let [quest] = quests[..] else { bail!("Unexpected item flow: Fire Arrow quest not found.") };
+    let after = fc.events[quest].nxt().ok_or_else(|| anyhow!("Unexpected item flow: nothing after the Fire Arrow quest."))?;
+    let mut moved = 0;
+    for event in fc.events.iter_mut() {
+        if event.nxt() == Some(quest) { bail!("Unexpected link to the Fire Arrow quest."); }
+        if let EventData::Switch { cases, .. } = &mut event.data {
+            for case in cases.iter_mut().filter(|c| c.1 == quest) { case.1 = after; moved += 1; }
+        }
+    }
+    if moved != 1 { bail!("Unexpected links to the Fire Arrow quest."); }
+    write(&flow)
+}
+
+/// Ruto's bottle in Lake Hylia leaves for good once its quest flag is set, which any
+/// Ruto's Letter received does. Shuffled, the bottle has
+/// its own saved check and takes itself away: it no longer looks at the quest.
+pub const LETTER_CHECK: &str = "HyruleField#letter#474136620438465634";
+pub const LETTER_MODULE: (&str, &[(usize, usize, i16, Follows)]) =
+    ("Logic/HyruleField_LakeHylia_Child_Prefab_9e98.logic.module.ainb", &[(9, 1, 8, Follows::Never)]);
+
+/// Southeast pond grotto, adult: once child Link has killed the skulltula on the wall, the game takes
+/// the golden crate away for good and puts an ordinary one there, the gold skulltula inside. Both checks
+/// must stay open to all: the golden crate stays, the other never comes, the gold skulltula is always there.
+/// (0 = the skulltula, Logic_Create; 1 = the ordinary crate, Logic_Create; 7 = the golden crate, Logic_Delete.)
+pub const POND_MODULE: (&str, &[(usize, usize, i16, Follows)]) =
+    ("Logic/HyruleField_Adult_Level_Prefab_c022.logic.module.ainb", &[(0, 1, 1, Follows::Always), (1, 0, 6, Follows::Never), (7, 1, 6, Follows::Never)]);
+
+pub fn keep_flagged_checks(raw: &[u8], edits: &[(usize, usize, i16, Follows)]) -> Result<Vec<u8>> {
+    let h = |i: usize| u32le(raw, i * 4) as usize;
+    let (io_offset, multi_offset) = (h(13), h(14));
+    let mut result = raw.to_vec();
+    for &(index, input, flag, follows) in edits {
+        let node = AINB_NODE_TABLE + index * AINB_NODE_SIZE;
+        if i16le(raw, node + 2) as usize != index { bail!("Flag module: node table misread."); }
+        let params = u32le(raw, node + 0x14) as usize;
+        let (first, count) = (u32le(raw, params + 0x30 + 16) as usize, u32le(raw, params + 0x30 + 20) as usize);
+        if input >= count { bail!("Flag module: unexpected node."); }
+        let entry = u32le(raw, io_offset + 8) as usize + (first + input) * 0x10;
+        let (source, output) = (i16le(raw, entry + 4), i16le(raw, entry + 6));
+        match follows {
+            // Two sources: the flag's is replaced by the node the other one already reads.
+            Follows::Node(other) => {
+                if source > -100 || output != 2 { bail!("Flag module: sources misread."); }
+                let at = |i: usize| multi_offset + ((-100 - source) as usize + i) * 8;
+                if (i16le(raw, at(0)), i16le(raw, at(1))) != (other, flag) { bail!("Flag module: sources misread."); }
+                let copy = raw[at(0)..at(0) + 8].to_vec();
+                result[at(1)..at(1) + 8].copy_from_slice(&copy);
+            }
+            Follows::Never | Follows::Always => {
+                if (source, output, u32le(raw, entry + 8)) != (flag, 0, 0) { bail!("Flag module: source misread."); }
+                put_i16(&mut result, entry + 4, -1);
+                put_u32(&mut result, entry + 8, USES_DEFAULT);
+                put_u32(&mut result, entry + 12, matches!(follows, Follows::Always) as u32);
+            }
+        }
+    }
+    Ok(result)
+}
+
 // ---------------------------------------------------------------- flow helpers
 pub fn dialogue_actions(fc: &crate::evfl::Flowchart) -> Vec<String> {
     let mut found = BTreeSet::new();

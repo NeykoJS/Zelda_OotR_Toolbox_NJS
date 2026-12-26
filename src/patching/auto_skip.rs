@@ -256,13 +256,16 @@ fn guard_banc_changes(c: &mut Chart) -> Result<()> {
 }
 
 /// Every flow changed: ({path: bytes}, totals, flow count).
-pub fn files(paths: &[String], current: &dyn Fn(&str) -> Result<Vec<u8>>, settings_raw: &[u8]) -> Result<(BTreeMap<String, Vec<u8>>, Count)> {
+pub fn files(paths: &[String], current: &(dyn Fn(&str) -> Result<Vec<u8>> + Sync), settings_raw: &[u8]) -> Result<(BTreeMap<String, Vec<u8>>, Count)> {
     let settings = byml::root_of(settings_raw)?;
     let (scenes, mixed) = (timeline_ids(&settings), mixed_entries(&settings));
     let (mut out, mut total) = (BTreeMap::new(), Count::default());
-    for path in paths {
-        let Some(name) = path.strip_prefix(FLOWS).and_then(|x| x.strip_suffix(SUFFIX)) else { continue };
-        if let Some((bytes, n)) = patch_flow(name, &current(path)?, &scenes, &mixed).map_err(|e| anyhow!("{name}: {e}"))? {
+    let patched = crate::parallel::map(paths, |path| {
+        let Some(name) = path.strip_prefix(FLOWS).and_then(|x| x.strip_suffix(SUFFIX)) else { return Ok(None) };
+        patch_flow(name, &current(path)?, &scenes, &mixed).map_err(|e| anyhow!("{name}: {e}"))
+    }, |_| {})?;
+    for (path, patched) in paths.iter().zip(patched) {
+        if let Some((bytes, n)) = patched {
             total.scenes += n.scenes; total.lines += n.lines; total.waits += n.waits; total.other += n.other;
             out.insert(path.clone(), bytes);
         }

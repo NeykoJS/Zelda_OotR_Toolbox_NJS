@@ -151,10 +151,15 @@ impl<'a> Byml<'a> {
         match typ {
             0xc1 => {
                 let mut m = Vec::with_capacity(count);
+                let mut last: Option<u32> = None;
                 for i in 0..count {
-                    let k = self.keys[self.u24(off + 4 + i * 8) as usize].clone();
+                    let id = self.u24(off + 4 + i * 8);
+                    let k = self.keys[id as usize].clone();
                     let v = self.value(self.data[off + 7 + i * 8], off + 8 + i * 8)?;
-                    if let Some(slot) = m.iter_mut().find(|(x, _): &&mut (String, Node)| *x == k) { slot.1 = v; } else { m.push((k, v)); }
+                    // Keys are written in order: one that is not may be there already.
+                    let in_order = last.map_or(true, |l| l < id);
+                    last = Some(last.map_or(id, |l: u32| l.max(id)));
+                    if in_order { m.push((k, v)); } else if let Some(slot) = m.iter_mut().find(|(x, _): &&mut (String, Node)| *x == k) { slot.1 = v; } else { m.push((k, v)); }
                 }
                 Ok(Node::Map(m))
             }
@@ -187,7 +192,7 @@ impl Out {
     fn u32b(&self, v: u32) -> [u8; 4] { if self.big { v.to_be_bytes() } else { v.to_le_bytes() } }
     fn u24b(&self, v: u32) -> [u8; 3] { let b = if self.big { v.to_be_bytes() } else { v.to_le_bytes() }; if self.big { [b[1], b[2], b[3]] } else { [b[0], b[1], b[2]] } }
     fn put_u32(&mut self, at: usize, v: u32) { let b = self.u32b(v); self.buf[at..at + 4].copy_from_slice(&b); }
-    fn table(&mut self, values: &[String]) -> u32 {
+    fn table<S: AsRef<str>>(&mut self, values: &[S]) -> u32 {
         if values.is_empty() { return 0; }
         self.align(4);
         let start = self.buf.len();
@@ -195,34 +200,97 @@ impl Out {
         self.buf.push(0xc2);
         self.buf.extend_from_slice(&n);
         let mut offset = 4 + 4 * (values.len() as u32 + 1);
-        for v in values { let b = self.u32b(offset); self.buf.extend_from_slice(&b); offset += v.len() as u32 + 1; }
+        for v in values { let b = self.u32b(offset); self.buf.extend_from_slice(&b); offset += v.as_ref().len() as u32 + 1; }
         let b = self.u32b(offset);
         self.buf.extend_from_slice(&b);
-        for v in values { self.buf.extend_from_slice(v.as_bytes()); self.buf.push(0); }
+        for v in values { self.buf.extend_from_slice(v.as_ref().as_bytes()); self.buf.push(0); }
         start as u32
     }
 }
 
-#[derive(Hash, PartialEq, Eq)]
-enum Sig { Scalar(u8, u64, String), Dict(Vec<(String, usize)>), List(Vec<usize>) }
+/// Quick hash for the tables below: they hold the game's own names, nothing hostile.
+#[derive(Default, Clone, Copy)]
+struct Quick(u64);
+impl std::hash::Hasher for Quick {
+    fn write(&mut self, bytes: &[u8]) {
+        let mut parts = bytes.chunks_exact(8);
+        for c in &mut parts { self.write_u64(u64::from_le_bytes(c.try_into().unwrap())); }
+        let mut last = [0u8; 8];
+        let rest = parts.remainder();
+        last[..rest.len()].copy_from_slice(rest);
+        self.write_u64(u64::from_le_bytes(last) ^ (bytes.len() as u64) << 56);
+    }
+    fn write_u64(&mut self, v: u64) { self.0 = (self.0.rotate_left(26) ^ v).wrapping_mul(0x9e37_79b9_7f4a_7c15); }
+    fn write_usize(&mut self, v: usize) { self.write_u64(v as u64); }
+    fn write_u8(&mut self, v: u8) { self.write_u64(v as u64); }
+    fn finish(&self) -> u64 { self.0 ^ self.0 >> 32 }
+}
+type QuickMap<K, V> = HashMap<K, V, std::hash::BuildHasherDefault<Quick>>;
 
-pub fn dump(doc: &Document) -> Vec<u8> {
-    let big = doc.big_endian;
-    let mut keys = std::collections::BTreeSet::new();
-    let mut strings = std::collections::BTreeSet::new();
-    fn collect(v: &Node, keys: &mut std::collections::BTreeSet<String>, strings: &mut std::collections::BTreeSet<String>) {
+/// A container with what `dump` needs to know of it: equal containers share a class and are written once.
+struct Seen<'a> { node: &'a Node, class: u32, inner: Vec<Option<Seen<'a>>> }
+#[derive(Default)]
+struct Classes<'a> { keys: QuickMap<&'a str, u32>, strings: QuickMap<&'a str, u32>, shapes: QuickMap<Box<[u64]>, u32> }
+impl<'a> Classes<'a> {
+    fn collect(&mut self, v: &'a Node) {
         match v {
-            Node::Map(m) => for (k, x) in m { keys.insert(k.clone()); collect(x, keys, strings); },
-            Node::Arr(a) => for x in a { collect(x, keys, strings); },
-            Node::Str(s) => { strings.insert(s.clone()); }
+            Node::Map(m) => for (k, x) in m { self.keys.insert(k, 0); self.collect(x); },
+            Node::Arr(a) => for x in a { self.collect(x); },
+            Node::Str(s) => { self.strings.insert(s, 0); }
             _ => {}
         }
     }
-    collect(&doc.root, &mut keys, &mut strings);
-    let keys: Vec<String> = keys.into_iter().collect();
-    let strings: Vec<String> = strings.into_iter().collect();
-    let key_id: HashMap<&str, u32> = keys.iter().enumerate().map(|(i, k)| (k.as_str(), i as u32)).collect();
-    let string_id: HashMap<&str, u32> = strings.iter().enumerate().map(|(i, k)| (k.as_str(), i as u32)).collect();
+    /// The sorted names of a table; its map now gives their rank.
+    fn sorted(names: &mut QuickMap<&'a str, u32>) -> Vec<&'a str> {
+        let mut v: Vec<&str> = names.keys().copied().collect();
+        v.sort_unstable();
+        for (i, name) in v.iter().enumerate() { names.insert(name, i as u32); }
+        v
+    }
+    fn see(&mut self, v: &'a Node) -> Option<Seen<'a>> {
+        let (shape, inner): (Vec<u64>, Vec<Option<Seen>>) = match v {
+            Node::Map(m) => {
+                let inner: Vec<_> = m.iter().map(|(_, x)| self.see(x)).collect();
+                let mut shape = Vec::with_capacity(1 + 2 * m.len());
+                shape.push(0xc1);
+                for ((k, x), s) in m.iter().zip(&inner) { shape.push((self.keys[k.as_str()] as u64) << 8 | x.type_code() as u64); shape.push(self.bits(x, s)); }
+                (shape, inner)
+            }
+            Node::Arr(a) => {
+                let inner: Vec<_> = a.iter().map(|x| self.see(x)).collect();
+                let mut shape = Vec::with_capacity(1 + 2 * a.len());
+                shape.push(0xc0);
+                for (x, s) in a.iter().zip(&inner) { shape.push(x.type_code() as u64); shape.push(self.bits(x, s)); }
+                (shape, inner)
+            }
+            _ => return None,
+        };
+        let next = self.shapes.len() as u32;
+        let class = match self.shapes.get(shape.as_slice()) { Some(c) => *c, None => { self.shapes.insert(shape.into(), next); next } };
+        Some(Seen { node: v, class, inner })
+    }
+    fn bits(&self, v: &Node, seen: &Option<Seen>) -> u64 {
+        match v {
+            Node::Map(_) | Node::Arr(_) => seen.as_ref().map(|s| s.class as u64).unwrap_or(0),
+            Node::Str(s) => self.strings[s.as_str()] as u64,
+            Node::Float(f) => if *f == 0.0 { 0 } else { (*f as f64).to_bits() },
+            Node::F64(f) => if *f == 0.0 { 0 } else { f.to_bits() },
+            Node::Bool(b) => *b as u64,
+            Node::Int(i) => *i as i64 as u64,
+            Node::U32(i) => *i as u64,
+            Node::I64(i) => *i as u64,
+            Node::U64(i) => *i,
+            Node::Null => 0,
+        }
+    }
+}
+
+pub fn dump(doc: &Document) -> Vec<u8> {
+    let big = doc.big_endian;
+    let mut names = Classes::default();
+    names.collect(&doc.root);
+    let keys = Classes::sorted(&mut names.keys);
+    let strings = Classes::sorted(&mut names.strings);
     let mut out = Out { buf: vec![0u8; 16], big };
     out.buf[..2].copy_from_slice(if big { b"BY" } else { b"YB" });
     let v = if big { doc.version.to_be_bytes() } else { doc.version.to_le_bytes() };
@@ -232,46 +300,10 @@ pub fn dump(doc: &Document) -> Vec<u8> {
     let t = out.table(&strings);
     out.put_u32(8, t);
 
-    struct St<'k> { key_id: HashMap<&'k str, u32>, string_id: HashMap<&'k str, u32>, interned: HashMap<Sig, usize>,
-                    cache: HashMap<usize, usize>, memo: HashMap<usize, u32> }
-    let mut st = St { key_id, string_id, interned: HashMap::new(), cache: HashMap::new(), memo: HashMap::new() };
-
-    fn scalar_sig(v: &Node) -> Sig {
-        let t = v.type_code();
+    fn payload(v: &Node, seen: &Option<Seen>, names: &Classes, memo: &mut [u32], out: &mut Out) -> [u8; 4] {
         match v {
-            Node::Str(s) => Sig::Scalar(t, 0, s.clone()),
-            Node::Float(f) => Sig::Scalar(t, if *f == 0.0 { 0 } else { (*f as f64).to_bits() }, String::new()),
-            Node::F64(f) => Sig::Scalar(t, if *f == 0.0 { 0 } else { f.to_bits() }, String::new()),
-            Node::Bool(b) => Sig::Scalar(t, *b as u64, String::new()),
-            Node::Int(i) => Sig::Scalar(t, *i as i64 as u64, String::new()),
-            Node::U32(i) => Sig::Scalar(t, *i as u64, String::new()),
-            Node::I64(i) => Sig::Scalar(t, *i as u64, String::new()),
-            Node::U64(i) => Sig::Scalar(t, *i, String::new()),
-            _ => Sig::Scalar(t, 0, String::new()),
-        }
-    }
-    fn signature(v: &Node, st: &mut St) -> usize {
-        match v {
-            Node::Map(_) | Node::Arr(_) => {
-                let id = v as *const Node as usize;
-                if let Some(c) = st.cache.get(&id) { return *c; }
-                let shape = match v {
-                    Node::Map(m) => Sig::Dict(m.iter().map(|(k, x)| (k.clone(), signature(x, st))).collect()),
-                    Node::Arr(a) => Sig::List(a.iter().map(|x| signature(x, st)).collect()),
-                    _ => unreachable!(),
-                };
-                let n = st.interned.len();
-                let c = *st.interned.entry(shape).or_insert(n);
-                st.cache.insert(id, c);
-                c
-            }
-            _ => { let n = st.interned.len(); *st.interned.entry(scalar_sig(v)).or_insert(n) }
-        }
-    }
-    fn payload(v: &Node, st: &mut St, out: &mut Out) -> [u8; 4] {
-        match v {
-            Node::Map(_) | Node::Arr(_) => { let o = write_node(v, st, out); out.u32b(o) }
-            Node::Str(s) => out.u32b(st.string_id[s.as_str()]),
+            Node::Map(_) | Node::Arr(_) => { let o = write_node(seen.as_ref().expect("container"), names, memo, out); out.u32b(o) }
+            Node::Str(s) => out.u32b(names.strings[s.as_str()]),
             Node::Bool(b) => out.u32b(*b as u32),
             Node::Int(i) => out.u32b(*i as u32),
             Node::Float(f) => out.u32b(f.to_bits()),
@@ -287,16 +319,16 @@ pub fn dump(doc: &Document) -> Vec<u8> {
             }
         }
     }
-    fn write_node(v: &Node, st: &mut St, out: &mut Out) -> u32 {
-        let sig = signature(v, st);
-        if let Some(o) = st.memo.get(&sig) { return *o; }
+    /// `memo`: where each class was written; 0 = not yet (the header is there).
+    fn write_node(seen: &Seen, names: &Classes, memo: &mut [u32], out: &mut Out) -> u32 {
+        if memo[seen.class as usize] != 0 { return memo[seen.class as usize]; }
         let start;
-        match v {
+        match seen.node {
             Node::Map(m) => {
-                let mut items: Vec<&(String, Node)> = m.iter().collect();
-                items.sort_by_key(|(k, _)| st.key_id[k.as_str()]);
+                let mut items: Vec<(u32, &Node, &Option<Seen>)> = m.iter().zip(&seen.inner).map(|((k, x), s)| (names.keys[k.as_str()], x, s)).collect();
+                items.sort_by_key(|(k, ..)| *k);
                 let mut entries = Vec::with_capacity(items.len());
-                for (k, x) in items { let kid = st.key_id[k.as_str()]; let p = payload(x, st, out); entries.push((kid, x.type_code(), p)); }
+                for (k, x, s) in items { let p = payload(x, s, names, memo, out); entries.push((k, x.type_code(), p)); }
                 out.align(4);
                 start = out.buf.len() as u32;
                 out.buf.push(0xc1);
@@ -306,7 +338,7 @@ pub fn dump(doc: &Document) -> Vec<u8> {
             }
             Node::Arr(a) => {
                 let mut entries = Vec::with_capacity(a.len());
-                for x in a { let p = payload(x, st, out); entries.push((x.type_code(), p)); }
+                for (x, s) in a.iter().zip(&seen.inner) { let p = payload(x, s, names, memo, out); entries.push((x.type_code(), p)); }
                 out.align(4);
                 start = out.buf.len() as u32;
                 out.buf.push(0xc0);
@@ -318,10 +350,12 @@ pub fn dump(doc: &Document) -> Vec<u8> {
             }
             _ => unreachable!(),
         }
-        st.memo.insert(sig, start);
+        memo[seen.class as usize] = start;
         start
     }
-    let root = write_node(&doc.root, &mut st, &mut out);
+    let seen = names.see(&doc.root).expect("a BYML root is a container");
+    let mut memo = vec![0u32; names.shapes.len()];
+    let root = write_node(&seen, &names, &mut memo, &mut out);
     out.put_u32(12, root);
     out.buf
 }
@@ -674,6 +708,38 @@ pub fn patch_strings(raw: &[u8], changes: &[Change]) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A made-up document with repeated containers, equal numbers of different types and unsorted keys.
+    fn made_up(seed: &mut u64, depth: usize) -> Node {
+        let mut next = |n: u64| { *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (*seed >> 33) % n };
+        let kind = if depth == 0 { 8 + next(2) } else { next(10) };
+        match kind {
+            0 => Node::Null, 1 => Node::Bool(next(2) == 0), 2 => Node::Int(next(5) as i32 - 2), 3 => Node::U32(next(4) as u32),
+            4 => Node::Float([0.0, -0.0, 1.0, 1.5][next(4) as usize]), 5 => [Node::I64(-3), Node::U64(3), Node::F64(-0.0), Node::F64(2.5)][next(4) as usize].clone(),
+            6 | 7 => Node::Str(["", "a", "é", "Actor", "Actors"][next(5) as usize].to_string()),
+            _ if depth > 5 => Node::Arr(vec![]),
+            8 => { let n = next(if depth < 2 { 40 } else { 4 }); Node::Arr((0..n).map(|_| made_up(seed, depth + 1)).collect()) }
+            _ => {
+                let n = if depth < 2 { 30 } else { next(5) };
+                let mut m = Node::Map(vec![]);
+                for _ in 0..n { let k = ["Hash", "a", "Z", "Gyaml", "é", "Dynamic", "b"][{ *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (*seed >> 33) as usize % 7 }]; let v = made_up(seed, depth + 1); m.set(k, v); }
+                m
+            }
+        }
+    }
+    /// The game compares nothing but bytes: `dump` must never write a document another way.
+    #[test]
+    fn dump_keeps_its_bytes() {
+        use sha2::Digest;
+        let (mut seed, mut all, mut size) = (7u64, sha2::Sha256::new(), 0);
+        for i in 0..400 {
+            let doc = Document { big_endian: i % 5 == 0, version: 7, root: made_up(&mut seed, 0) };
+            let raw = dump(&doc);
+            assert_eq!(load(&raw).unwrap().root, doc.root);
+            all.update(&raw);
+            size += raw.len();
+        }
+        assert_eq!((size, hex::encode(all.finalize())), (267064, "45b9c9beaafe85b98af5ae76b4598156d7187d6b697c989ded7afba4aa0f11f4".to_string()));
+    }
     #[test]
     fn roundtrip_small() {
         let doc = Document { big_endian: false, version: 7, root: Node::Map(vec![

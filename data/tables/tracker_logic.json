@@ -57,10 +57,11 @@
   "DMC Adult Red Rupee": "is_adult and can_call_scarecrow",
   "Kak Redead Grotto Chest": "has_adult_sword or can_use(Sticks) or can_use(Kokiri_Sword) or can_use(Dins_Fire) or can_use(Megaton_Hammer)",
   "DMC GS Bean Patch": "is_child and can_play(Bolero_of_Fire) and has_bottle and can_child_attack",
-  "DMC Deku Scrub": "can_stun_deku"
+  "DMC Deku Scrub": "is_child and can_stun_deku"
  },
  "exit_rules": {
   "Market -> Market Bazaar": "is_child",
+  "Zoras Domain -> ZD Shop": "is_child or 'Water Temple Clear'",
   "Market -> Market Mask Shop": "is_child",
   "Market -> Market Shooting Gallery": "is_child",
   "Market -> Market Potion Shop": "is_child",
@@ -79,21 +80,28 @@
   "Ganons Castle Grounds -> Ganons Castle Lobby": "(can_build_rainbow_bridge or (bridge == 'vanilla' and Shadow_Medallion and Spirit_Medallion)) and at_dampe_time",
   "Kakariko Village -> Kak Impas Ledge": "is_adult and logic_visible_collisions",
   "SFM Entryway -> SFM Wolfos Grotto": "can_open_storm_grotto",
-  "Deku Tree Lobby -> Deku Tree Basement": "deku_tree_shortcuts or can_use(Slingshot) or can_use(Boomerang) or has_bombchus or can_use(Dins_Fire)"
+  "Deku Tree Lobby -> Deku Tree Basement": "deku_tree_shortcuts or can_use(Slingshot) or can_use(Boomerang) or has_bombchus or can_use(Dins_Fire)",
+  "Forest Temple Lobby -> Forest Temple Central Area": "(Small_Key_Forest_Temple, 1) and (can_adult_attack or can_child_attack or Nuts)",
+  "Forest Temple Central Area -> Forest Temple Block Push Room": "(Small_Key_Forest_Temple, 2)",
+  "Forest Temple Block Push Room -> Forest Temple Straightened Hall": "Progressive_Strength_Upgrade and (Small_Key_Forest_Temple, 3) and can_use(Bow)",
+  "Forest Temple Block Push Room -> Forest Temple Bow Region": "Progressive_Strength_Upgrade and (Small_Key_Forest_Temple, 4) and has_adult_sword",
+  "Fire Temple Lower -> Fire Temple Lower Locked Door": "(Small_Key_Fire_Temple, 8) and can_use(Megaton_Hammer)"
  },
  "events": {
   "Bolero of Fire Warp": {
    "DMC Bean Planted": "is_child and _oot_has_beans"
   },
   "Kokiri Forest": {
-   "KF Underwater Rupee Reach": "is_child"
+   "KF Underwater Rupee Reach": "is_child",
+   "KF Trees Rollable": "can_bonk"
   },
   "Lake Hylia": {
-   "LH Underwater Rupees Reach": "can_use(Iron_Boots) or (Progressive_Scale, 2)",
+   "LH Underwater Rupees Reach": "can_use(Iron_Boots)",
    "LH Outside ZD Rupees Reach": "is_child and can_dive",
    "LH Scarecrow Rupee Reach": "Scarecrow",
    "LH South Bank Chest Reach": "is_adult and 'Water Temple Clear'",
-   "LH Crawlspace Skulltula": "is_child and can_child_attack"
+   "LH Crawlspace Skulltula": "is_child and can_child_attack",
+   "LH Trees Rollable": "can_bonk"
   },
   "Zoras Fountain": {
    "ZF Scarecrow Chest Reach": "Scarecrow"
@@ -108,7 +116,8 @@
    "DMT Outside Goron City Bombable Wall Chest Reach": "can_blast_or_smash"
   },
   "DMC Upper Local": {
-   "DMC Big Rocks Breakable": "can_blast_or_smash"
+   "DMC Big Rocks Breakable": "can_blast_or_smash",
+   "DMC Gossip Rocks Reach": "can_blast_or_smash"
   },
   "DMC Lower Nearby": {
    "DMC Megaton Rocks Breakable": "can_use(Megaton_Hammer)"
@@ -159,9 +168,11 @@
    "HF Ruins Chest East of HC Reach": "is_adult",
    "HF Adult Crates": "is_adult and can_break_crate",
    "HF Child Crates": "is_child and can_break_crate",
-   "HF Adult Storms Crates": "is_adult and can_break_crate and can_open_storm_grotto",
+   "HF Adult Storms Crates": "can_use(Iron_Boots) and can_use(Hookshot) and can_open_storm_grotto",
    "HF South Woods Skulltula": "can_blast_or_smash and (can_use(Boomerang) or can_use(Hookshot))",
-   "HF Southeast Tree Skulltula": "can_bonk and (is_adult or can_child_attack)"
+   "HF Southeast Tree Skulltula": "can_bonk and (is_adult or can_child_attack)",
+   "HF Trees Rollable": "can_bonk",
+   "HF Ranch Grotto Pots": "is_child and can_blast_or_smash"
   },
   "HC Garden Locations": {
    "Met Zelda": "is_child"
@@ -171,7 +182,8 @@
    "Kak Windmill Top Chest": "is_adult and can_use(Longshot)",
    "Kak Anju Trade Pocket Cucco": "is_adult and at_day and Pocket_Egg and 'Wake Up Adult Talon'",
    "Kak Top of Windmill Chest Reach": "can_use(Longshot)",
-   "Kak Child Crates": "is_child and can_break_crate"
+   "Kak Child Crates": "is_child and can_break_crate",
+   "Kak Trees Rollable": "can_bonk"
   },
   "King Dodongo Boss Room": {
    "Dodongos Cavern Clear": "((can_use(Megaton_Hammer) and logic_dc_hammer_floor) or has_explosives or king_dodongo_shortcuts) and (((Bombs or Progressive_Strength_Upgrade) and can_jumpslash) or deadly_bonks == 'ohko')"
@@ -307,7 +319,8 @@
    "FiT Near Boss Chest Reach": "logic_fewer_tunic_requirements or can_use(Goron_Tunic) or (can_use(Nayrus_Love) and can_use(Hover_Boots))"
   },
   "Fire Temple Lower Locked Door": {
-   "FiT Flare Dancer Chest Reach": "True"
+   "FiT Flare Dancer Chest Reach": "True",
+   "FiT Boss Key Loop Rock Breakable": "can_use(Megaton_Hammer)"
   },
   "Forest Temple Lobby": {
    "FoT First Room Chest Reach": "True"
@@ -444,10 +457,12 @@
    "SpT Child Early Torches Chest Reach": "is_child and can_child_attack and can_use(Boomerang) and (can_use(Sticks) or can_use(Dins_Fire))"
   },
   "Water Temple Cracked Wall": {
-   "WT 2F East Room Chest Reach": "True"
+   "WT 2F East Room Chest Reach": "True",
+   "WT East Cracked Room Open": "can_blast_or_smash"
   },
   "Water Temple Lowered Water Levels": {
-   "WT East 1st Floor Chest Reach": "Bow or can_use(Dins_Fire)"
+   "WT East 1st Floor Chest Reach": "Bow or can_use(Dins_Fire)",
+   "WT Hookshot at Low Water": "can_use(Hookshot)"
   },
   "Water Temple Dragon Statue": {
    "WT Dragon Chest Reach": "True"
@@ -479,7 +494,20 @@
    "SFM Bomb Grotto Chest Open": "can_blast_or_smash and can_play(Song_of_Time)"
   },
   "Zora River": {
-   "ZR Soft Soil Skulltula": "can_plant_bugs and can_child_attack"
+   "ZR Soft Soil Skulltula": "can_plant_bugs and can_child_attack",
+   "ZR River Rupees Reach": "can_dive or can_use(Iron_Boots)"
+  },
+  "Hyrule Castle Grounds": {
+   "HC Trees Rollable": "can_bonk"
+  },
+  "Market": {
+   "Market Trees Rollable": "can_bonk"
+  },
+  "Shadow Temple Boat": {
+   "Shadow Boat Scarecrow Reach": "can_use(Distant_Scarecrow) and can_use(Longshot)"
+  },
+  "Wasteland Near Colossus": {
+   "Wasteland Child Crate": "is_child and can_break_crate"
   }
  },
  "location_regions": {
@@ -497,6 +525,10 @@
   ],
   "DMC GS Bean Patch": [
    "DMC Central Local",
+   "Death Mountain Summit"
+  ],
+  "DMC Deku Scrub": [
+   "DMC Ladder Area Nearby",
    "Death Mountain Summit"
   ]
  },
@@ -1133,6 +1165,1301 @@
   ],
   "HyruleField#gs#8655370827943125875": [
    "Souls|LH Crawlspace Skulltula"
+  ],
+  "BottomOfTheWell#gs#12165938013608963606": [
+   "Bottom of the Well GS East Inner Room"
+  ],
+  "BottomOfTheWell#gs#3889761319471426870": [
+   "Bottom of the Well GS Like Like Cage"
+  ],
+  "BottomOfTheWell#gs#7460556442932201772": [
+   "Bottom of the Well GS West Inner Room"
+  ],
+  "BottomOfTheWell#pots#10235645789362510550": [
+   "Region|Bottom of the Well Main Area"
+  ],
+  "BottomOfTheWell#pots#11422150025867601433": [
+   "Region|Bottom of the Well Main Area",
+   "Souls|Well Water Drained"
+  ],
+  "BottomOfTheWell#pots#13474828754365101442": [
+   "Region|Bottom of the Well Main Area",
+   "Souls|Well Water Drained"
+  ],
+  "BottomOfTheWell#pots#14099813182838914319": [
+   "Region|Bottom of the Well Main Area"
+  ],
+  "BottomOfTheWell#pots#17838185570985597937": [
+   "Region|Bottom of the Well Main Area",
+   "Souls|Well Water Drained"
+  ],
+  "BottomOfTheWell#pots#18305487040364591494": [
+   "Bottom of the Well Lens of Truth Chest"
+  ],
+  "BottomOfTheWell#pots#2092886772595448761": [
+   "Region|Bottom of the Well Behind Fake Walls"
+  ],
+  "BottomOfTheWell#pots#2443543311722520559": [
+   "Region|Bottom of the Well Behind Fake Walls"
+  ],
+  "BottomOfTheWell#pots#2976328581859030383": [
+   "Bottom of the Well Lens of Truth Chest"
+  ],
+  "BottomOfTheWell#pots#3525219158873909075": [
+   "Region|Bottom of the Well Behind Fake Walls"
+  ],
+  "BottomOfTheWell#pots#3704217652444280802": [
+   "Region|Bottom of the Well Behind Locked Doors"
+  ],
+  "BottomOfTheWell#pots#4004629137260820818": [
+   "Region|Bottom of the Well Behind Fake Walls"
+  ],
+  "BottomOfTheWell#pots#5265023541749704555": [
+   "Region|Bottom of the Well Main Area"
+  ],
+  "BottomOfTheWell#pots#5777989807578063864": [
+   "Region|Bottom of the Well Behind Locked Doors"
+  ],
+  "BottomOfTheWell#pots#5999281521813032298": [
+   "Bottom of the Well Lens of Truth Chest"
+  ],
+  "BottomOfTheWell#pots#8650410172248468465": [
+   "Region|Bottom of the Well Behind Locked Doors"
+  ],
+  "BottomOfTheWell#pots#9098987026005330221": [
+   "Region|Bottom of the Well Main Area",
+   "Souls|Well Water Drained"
+  ],
+  "DeathMountainCrater#pots#11571574743199210991": [
+   "Adult|Region|DMC Lower Nearby"
+  ],
+  "DeathMountainCrater#rocks#10254537967204215143": [
+   "Adult|Region|DMC Upper Grotto"
+  ],
+  "DeathMountainCrater#rocks#10520267131921302353": [
+   "Adult|Region|DMC Upper Grotto"
+  ],
+  "DeathMountainCrater#rocks#11298927640547352220": [
+   "Adult|Region|DMC Upper Local",
+   "Souls|DMC Gossip Rocks Reach"
+  ],
+  "DeathMountainCrater#rocks#12189550029126530073": [
+   "Adult|Region|DMC Upper Local",
+   "Souls|DMC Gossip Rocks Reach"
+  ],
+  "DeathMountainCrater#rocks#163222268581924143": [
+   "Adult|Region|DMC Upper Grotto"
+  ],
+  "DeathMountainCrater#rocks#1926142912245196445": [
+   "Adult|Region|DMC Upper Local"
+  ],
+  "DeathMountainCrater#rocks#3943721227043271732": [
+   "Adult|Region|DMC Upper Grotto"
+  ],
+  "DeathMountainCrater#rocks#5461607116687866226": [
+   "Adult|Region|DMC Fire Temple Entrance"
+  ],
+  "DeathMountainCrater#rocks#6987338395680713863": [
+   "Adult|Region|DMC Fire Temple Entrance"
+  ],
+  "DeathMountainCrater#rocks#8039316352414536735": [
+   "Adult|Region|DMC Upper Grotto"
+  ],
+  "DeathMountainCrater#rocks#8572656032555563605": [
+   "Adult|Region|DMC Upper Local"
+  ],
+  "DeathMountainCrater#rocks#8740412976381850469": [
+   "Adult|Region|DMC Upper Local"
+  ],
+  "DeathMountainTrail#free#12472730518306029279": [
+   "Region|DMT Storms Grotto"
+  ],
+  "DeathMountainTrail#free#17286901874670360605": [
+   "Region|DMT Storms Grotto"
+  ],
+  "DeathMountainTrail#free#5008999164523690598": [
+   "Region|DMT Storms Grotto"
+  ],
+  "DeathMountainTrail#free#6307624256587354938": [
+   "Region|DMT Storms Grotto"
+  ],
+  "DeathMountainTrail#free#991975198297951915": [
+   "Region|DMT Storms Grotto"
+  ],
+  "DeathMountainTrail#free#9972535766636368278": [
+   "Region|DMT Storms Grotto"
+  ],
+  "DeathMountainTrail#rocks#11138816988756551783": [
+   "Child|Region|Death Mountain Summit"
+  ],
+  "DeathMountainTrail#rocks#12245920151873026789": [
+   "Adult|Region|Death Mountain"
+  ],
+  "DeathMountainTrail#rocks#13595148908038154752": [
+   "Child|Region|Death Mountain Summit"
+  ],
+  "DeathMountainTrail#rocks#14939062091580693841": [
+   "Child|Region|Death Mountain"
+  ],
+  "DeathMountainTrail#rocks#18073597818631342065": [
+   "Child|Region|Death Mountain Summit"
+  ],
+  "DeathMountainTrail#rocks#18346525865052973000": [
+   "Child|Region|Death Mountain Summit"
+  ],
+  "DeathMountainTrail#rocks#327492638871129940": [
+   "Adult|Region|Death Mountain Summit"
+  ],
+  "DeathMountainTrail#rocks#3302088556978088009": [
+   "Child|Region|Death Mountain Summit"
+  ],
+  "DesertColossus#gs#15057756765324812936": [
+   "Colossus GS Tree"
+  ],
+  "DesertColossus#rocks#11645809275165132302": [
+   "Adult|Region|Desert Colossus"
+  ],
+  "DesertColossus#rocks#17030155793043366699": [
+   "Child|Region|Desert Colossus"
+  ],
+  "DesertColossus#rocks#17758323757509734186": [
+   "Child|Region|Desert Colossus"
+  ],
+  "DesertColossus#rocks#18192086157806368451": [
+   "Child|Region|Desert Colossus"
+  ],
+  "DesertColossus#rocks#1846829036121299313": [
+   "Child|Region|Desert Colossus"
+  ],
+  "DesertColossus#rocks#2257375462346864447": [
+   "Adult|Region|Desert Colossus"
+  ],
+  "DesertColossus#rocks#3151283906786313067": [
+   "Child|Region|Desert Colossus"
+  ],
+  "DesertColossus#rocks#3421274023671655352": [
+   "Adult|Region|Desert Colossus"
+  ],
+  "DesertColossus#rocks#3794108288976088388": [
+   "Child|Region|Desert Colossus"
+  ],
+  "DesertColossus#rocks#3891886645242384925": [
+   "Adult|Region|Desert Colossus"
+  ],
+  "DesertColossus#rocks#3996706393667627088": [
+   "Adult|Region|Desert Colossus"
+  ],
+  "DesertColossus#rocks#7189120978405291373": [
+   "Adult|Region|Desert Colossus"
+  ],
+  "DesertColossus#rocks#8801611424590464863": [
+   "Adult|Region|Desert Colossus"
+  ],
+  "DesertColossus#rocks#9098182495644025696": [
+   "Child|Region|Desert Colossus"
+  ],
+  "DodongoCavern#pots#11604995372981625598": [
+   "Region|Dodongos Cavern Before Boss"
+  ],
+  "DodongoCavern#pots#12085163799643476292": [
+   "Region|Dodongos Cavern Lower Right Side"
+  ],
+  "DodongoCavern#pots#1876671093443800633": [
+   "Region|Dodongos Cavern Lower Right Side"
+  ],
+  "DodongoCavern#pots#2530082567273905838": [
+   "Region|Dodongos Cavern Before Upper Lizalfos"
+  ],
+  "DodongoCavern#pots#4234933260265093025": [
+   "Region|Dodongos Cavern Far Bridge"
+  ],
+  "DodongoCavern#pots#558580124832874594": [
+   "Region|Dodongos Cavern Before Upper Lizalfos"
+  ],
+  "DodongoCavern#pots#6763794341906819086": [
+   "Region|Dodongos Cavern Upper Lizalfos"
+  ],
+  "DodongoCavern#pots#7019968549718875208": [
+   "Region|Dodongos Cavern Before Boss"
+  ],
+  "DodongoCavern#pots#9774921074194675290": [
+   "Region|Dodongos Cavern Lower Right Side"
+  ],
+  "FireTemple#gs#12751796212121957464": [
+   "Fire Temple GS Boulder Maze"
+  ],
+  "FireTemple#gs#14706322686481615109": [
+   "Fire Temple GS Boss Key Loop"
+  ],
+  "FireTemple#gs#5556173334779815044": [
+   "Fire Temple GS Scarecrow Climb"
+  ],
+  "FireTemple#gs#6789992996625105554": [
+   "Fire Temple GS Song of Time Room"
+  ],
+  "FireTemple#gs#9172014785497046138": [
+   "Fire Temple GS Scarecrow Top"
+  ],
+  "FireTemple#pots#12275059645282086381": [
+   "Region|Fire Temple Big Lava Room"
+  ],
+  "FireTemple#pots#12809751476932043688": [
+   "Region|Fire Temple Flame Maze"
+  ],
+  "FireTemple#pots#13720304619349543095": [
+   "Region|Fire Temple Big Lava Room"
+  ],
+  "FireTemple#pots#14488990020963596026": [
+   "Region|Fire Temple Narrow Path Room"
+  ],
+  "FireTemple#pots#15901054600830633268": [
+   "Region|Fire Temple Narrow Path Room"
+  ],
+  "FireTemple#pots#1614774357493893481": [
+   "Region|Fire Temple Elevator Room"
+  ],
+  "FireTemple#pots#17781326666964833523": [
+   "Region|Fire Temple Upper"
+  ],
+  "FireTemple#pots#2839526458267949318": [
+   "Region|Fire Temple Big Lava Room"
+  ],
+  "FireTemple#rocks#10887294463827394248": [
+   "Region|Fire Temple Lower Locked Door",
+   "Souls|FiT Boss Key Loop Rock Breakable"
+  ],
+  "ForestTemple#pots#12190827011300834192": [
+   "Region|Forest Temple Central Area"
+  ],
+  "ForestTemple#pots#14169869109292081997": [
+   "Region|Forest Temple Block Push Room"
+  ],
+  "ForestTemple#pots#14344239269960841819": [
+   "Region|Forest Temple Bow Region"
+  ],
+  "ForestTemple#pots#3947004986900705772": [
+   "Region|Forest Temple Block Push Room"
+  ],
+  "ForestTemple#pots#5080915951880062416": [
+   "Region|Forest Temple Block Push Room"
+  ],
+  "ForestTemple#pots#6916546705775293667": [
+   "Souls|FoT Well Chest Reach"
+  ],
+  "ForestTemple#pots#9600596241209359414": [
+   "Region|Forest Temple Central Area"
+  ],
+  "KokiriForest#rocks#2661037609348760452": [
+   "Queen Gohma"
+  ],
+  "GanonCastle#pots#1337254747199514230": [
+   "Ganon"
+  ],
+  "GanonCastle#pots#13784984248963672668": [
+   "Ganon"
+  ],
+  "GanonCastle#pots#15046736084248795685": [
+   "Ganon"
+  ],
+  "GanonCastle#pots#7057323129962538362": [
+   "Ganon"
+  ],
+  "GerudoFortress#gs#13037049463363052038": [
+   "Adult|GF GS Archery Range"
+  ],
+  "GerudoFortress#gs#9362225887419425752": [
+   "Adult|GF GS Top Floor"
+  ],
+  "GerudoFortress#pots#12036531709858383178": [
+   "Adult|Region|Hideout 2 Torches Jail"
+  ],
+  "GerudoFortress#pots#14149922038181651872": [
+   "Adult|Region|Hideout 1 Torch Jail"
+  ],
+  "GerudoFortress#pots#14446042898084265136": [
+   "Adult|Region|Hideout 3 Torches Jail"
+  ],
+  "GerudoFortress#pots#16326193461159913374": [
+   "Adult|Hideout Break Room Pot 1"
+  ],
+  "GerudoFortress#pots#18403153827746969167": [
+   "Adult|Region|Hideout Kitchen Pots"
+  ],
+  "GerudoFortress#pots#2601738864413660498": [
+   "Adult|Region|Hideout 4 Torches Jail"
+  ],
+  "GerudoFortress#pots#6163979871466990965": [
+   "Adult|Region|Hideout 2 Torches Jail"
+  ],
+  "GerudoTrainingGround#4519534997122863169": [
+   "Gerudo Training Ground Before Heavy Block Chest"
+  ],
+  "GerudoValley#pots#10851977283896645114": [
+   "Adult|Region|GV Storms Grotto"
+  ],
+  "GerudoValley#pots#15334540056586068351": [
+   "Adult|Region|GV Storms Grotto"
+  ],
+  "GerudoValley#pots#3407692112799570510": [
+   "Adult|Region|GV Storms Grotto"
+  ],
+  "GerudoValley#pots#6896071498853277403": [
+   "Adult|Region|GV Storms Grotto"
+  ],
+  "GerudoValley#rocks#11208975108919442439": [
+   "Child|Region|Gerudo Valley"
+  ],
+  "GerudoValley#rocks#11999890871333516817": [
+   "Adult|Region|Gerudo Valley"
+  ],
+  "GerudoValley#rocks#14087790011470090944": [
+   "Child|Region|Gerudo Valley"
+  ],
+  "GerudoValley#rocks#161402875664343852": [
+   "Adult|Region|Gerudo Valley"
+  ],
+  "GerudoValley#rocks#3887186300719322791": [
+   "Adult|Region|Gerudo Valley"
+  ],
+  "GerudoValley#rocks#4664881360046400269": [
+   "Adult|Region|GV Fortress Side"
+  ],
+  "GerudoValley#rocks#6693656883402690485": [
+   "Child|Region|Gerudo Valley"
+  ],
+  "GoronCity#pots#12642822393763357575": [
+   "Adult|Region|Goron City"
+  ],
+  "GoronCity#pots#14670334697383013841": [
+   "Adult|Region|Goron City"
+  ],
+  "GoronCity#pots#16213152929515968146": [
+   "Adult|Region|Goron City"
+  ],
+  "GoronCity#pots#16601055785856579612": [
+   "Adult|Region|Goron City"
+  ],
+  "GoronCity#pots#6278492438802004667": [
+   "Child|Region|Goron City"
+  ],
+  "GoronCity#pots#7233425345132106189": [
+   "Child|Region|Goron City"
+  ],
+  "GoronCity#pots#9364468317723295924": [
+   "Child|Region|Goron City"
+  ],
+  "GoronCity#rocks#12582170880756375404": [
+   "Adult|Region|Goron City",
+   "Souls|GC Big Rocks Breakable"
+  ],
+  "GoronCity#rocks#1632991845137831542": [
+   "Child|Region|Goron City",
+   "Souls|GC Big Rocks Breakable"
+  ],
+  "Graveyard#free#12976212884789503099": [
+   "Adult|Region|Graveyard Dampes Grave"
+  ],
+  "Graveyard#free#17177665557365847615": [
+   "Adult|Region|Graveyard Dampes Grave"
+  ],
+  "Graveyard#free#1718356088455579946": [
+   "Adult|Region|Graveyard Dampes Grave"
+  ],
+  "Graveyard#free#2669035957658688527": [
+   "Adult|Region|Graveyard Dampes Grave"
+  ],
+  "Graveyard#free#3236392495739397075": [
+   "Adult|Region|Graveyard Dampes Grave"
+  ],
+  "Graveyard#free#4184471392680640567": [
+   "Adult|Region|Graveyard Dampes Grave"
+  ],
+  "Graveyard#free#8404733154085657768": [
+   "Adult|Region|Graveyard Dampes Grave"
+  ],
+  "Graveyard#free#8987278980043647768": [
+   "Adult|Region|Graveyard Dampes Grave"
+  ],
+  "Graveyard#rocks#7220582405369522243": [
+   "Adult|Region|Graveyard"
+  ],
+  "Graveyard#rocks#8769999659774163216": [
+   "Child|Region|Graveyard"
+  ],
+  "HountedWasteland#crates#12727181966767362695": [
+   "Adult|Wasteland Crate Near Colossus"
+  ],
+  "HountedWasteland#crates#17072091790119450948": [
+   "Souls|Wasteland Child Crate"
+  ],
+  "HyruleCastle#pots#10059814395578920693": [
+   "Region|Hyrule Castle Grounds"
+  ],
+  "HyruleCastle#pots#14678650210325974267": [
+   "Region|Hyrule Castle Grounds"
+  ],
+  "HyruleCastle#pots#17403667611047276834": [
+   "Region|Hyrule Castle Grounds"
+  ],
+  "HyruleCastle#pots#3850073398103270554": [
+   "Region|Hyrule Castle Grounds"
+  ],
+  "HyruleCastle#trees#14682910199250480023": [
+   "Region|Hyrule Castle Grounds",
+   "Souls|HC Trees Rollable"
+  ],
+  "HyruleCastle#trees#6668469451194880309": [
+   "Region|Hyrule Castle Grounds",
+   "Souls|HC Trees Rollable"
+  ],
+  "HyruleField#pots#1003681645323701836": [
+   "Souls|HF Ranch Grotto Pots"
+  ],
+  "HyruleField#pots#12433346503492556092": [
+   "Adult|HF Cow Grotto Pot 1"
+  ],
+  "HyruleField#pots#1439274781043171114": [
+   "Child|HF Cow Grotto Pot 1"
+  ],
+  "HyruleField#pots#16400245230574378269": [
+   "Child|Region|Lake Hylia"
+  ],
+  "HyruleField#pots#17838365680427384562": [
+   "Adult|HF Cow Grotto Pot 1"
+  ],
+  "HyruleField#pots#3747825875636115828": [
+   "Souls|HF Ranch Grotto Pots"
+  ],
+  "HyruleField#pots#5236682125833187881": [
+   "Souls|HF Ranch Grotto Pots"
+  ],
+  "HyruleField#pots#7629603093975129142": [
+   "Souls|HF Ranch Grotto Pots"
+  ],
+  "HyruleField#pots#8132480728943356272": [
+   "Child|HF Cow Grotto Pot 1"
+  ],
+  "HyruleField#pots#8977808724731648233": [
+   "Child|Region|Lake Hylia"
+  ],
+  "HyruleField#rocks#10495799149339563142": [
+   "Adult|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#11775162899811054217": [
+   "Child|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#12830501860874391361": [
+   "Adult|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#14633400672259963744": [
+   "Child|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#16403770190582583828": [
+   "Child|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#16645699538870768077": [
+   "Child|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#17622124669395045653": [
+   "Adult|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#18118085020877564799": [
+   "Child|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#220530141870229252": [
+   "Child|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#321976280272956796": [
+   "Adult|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#3817329614376327303": [
+   "Child|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#5615843072514010626": [
+   "Adult|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#6105291056585907279": [
+   "Child|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#8033380555144713456": [
+   "Child|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#8040993757853149095": [
+   "Child|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#9075422221887327651": [
+   "Adult|Region|Hyrule Field"
+  ],
+  "HyruleField#rocks#9149464054892125753": [
+   "Adult|Region|Hyrule Field"
+  ],
+  "HyruleField#trees#10879618382927558545": [
+   "Child|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#11360839127659481687": [
+   "Child|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#11911719197298195722": [
+   "Child|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#12137861042058028060": [
+   "Adult|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#12827680079997267992": [
+   "Child|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#12901759018495139016": [
+   "Child|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#13290121916491266930": [
+   "Child|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#13370813738128397064": [
+   "Adult|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#13625730132309156416": [
+   "Adult|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#14746004663600537193": [
+   "Child|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#14949060154181808701": [
+   "Child|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#17772713014165831816": [
+   "Child|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#2057863984925335673": [
+   "Child|Region|Lake Hylia",
+   "Souls|LH Trees Rollable"
+  ],
+  "HyruleField#trees#2274960724750589737": [
+   "Adult|Region|Lake Hylia",
+   "Souls|LH Trees Rollable"
+  ],
+  "HyruleField#trees#3033051943232834543": [
+   "Adult|Region|Lake Hylia",
+   "Souls|LH Trees Rollable"
+  ],
+  "HyruleField#trees#3738284544038345833": [
+   "Child|Region|Lake Hylia",
+   "Souls|LH Trees Rollable"
+  ],
+  "HyruleField#trees#3818811429225407652": [
+   "Adult|Region|Lake Hylia",
+   "Souls|LH Trees Rollable"
+  ],
+  "HyruleField#trees#4202610557562597895": [
+   "Adult|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#4218584745687975386": [
+   "Adult|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#4854833651331764551": [
+   "Child|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#5458351023770449749": [
+   "Adult|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#5614088541996338867": [
+   "Adult|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#6065203273564369222": [
+   "Adult|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#6223660235487685854": [
+   "Adult|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#6329660253565517319": [
+   "Child|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#6634328619385342310": [
+   "Child|Region|Lake Hylia",
+   "Souls|LH Trees Rollable"
+  ],
+  "HyruleField#trees#7072875581016876419": [
+   "Adult|Region|Lake Hylia",
+   "Souls|LH Trees Rollable"
+  ],
+  "HyruleField#trees#7165623237974597787": [
+   "Adult|Region|Lake Hylia",
+   "Souls|LH Trees Rollable"
+  ],
+  "HyruleField#trees#7401731690452636829": [
+   "Adult|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#7474322845678586878": [
+   "Adult|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#7635614797851048491": [
+   "Child|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#7910060671215256572": [
+   "Adult|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#8498469865312032287": [
+   "Child|Region|Lake Hylia",
+   "Souls|LH Trees Rollable"
+  ],
+  "HyruleField#trees#8872817083316962397": [
+   "Adult|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#9244209797274743608": [
+   "Child|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#9436671947768854950": [
+   "Adult|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "HyruleField#trees#944053536421371717": [
+   "Child|Region|Lake Hylia",
+   "Souls|LH Trees Rollable"
+  ],
+  "HyruleField#trees#9860797772243961676": [
+   "Child|Region|Hyrule Field",
+   "Souls|HF Trees Rollable"
+  ],
+  "IceCavern#gs#14822647495538506998": [
+   "Ice Cavern GS Push Block Room"
+  ],
+  "IceCavern#gs#1612219105489330028": [
+   "Ice Cavern GS Heart Piece Room"
+  ],
+  "IceCavern#gs#7165255787572043804": [
+   "Ice Cavern GS Spinning Scythe Room"
+  ],
+  "IceCavern#pots#1222751158157747144": [
+   "Region|Ice Cavern Spinning Blades"
+  ],
+  "IceCavern#pots#1432738477026131973": [
+   "Region|Ice Cavern Spinning Blades"
+  ],
+  "IceCavern#pots#15011057361189787608": [
+   "Region|Ice Cavern Behind Ice Walls"
+  ],
+  "IceCavern#pots#15712947819189423505": [
+   "Region|Ice Cavern Spinning Blades"
+  ],
+  "IceCavern#pots#17314383705983097019": [
+   "Region|Ice Cavern Behind Ice Walls"
+  ],
+  "IceCavern#pots#3105481948394149361": [
+   "Region|Ice Cavern Map Room"
+  ],
+  "IceCavern#pots#9643663083142689369": [
+   "Region|Ice Cavern Map Room"
+  ],
+  "InsideGanonCastle#pots#11807736569286227819": [
+   "Region|Ganons Castle Shadow Trial Second Gap"
+  ],
+  "InsideGanonCastle#pots#12580230096078651207": [
+   "Region|Ganons Castle Light Trial Ending"
+  ],
+  "InsideGanonCastle#pots#1281722240804523266": [
+   "Region|Ganons Castle Shadow Trial Second Gap"
+  ],
+  "InsideGanonCastle#pots#3176226373531822041": [
+   "Region|Ganons Castle Shadow Trial Second Gap"
+  ],
+  "InsideGanonCastle#pots#5049143857891510188": [
+   "Region|Ganons Castle Light Trial Boulder Room"
+  ],
+  "InsideGanonCastle#pots#9187095075410950305": [
+   "Region|Ganons Castle Water Trial Ending"
+  ],
+  "InsideJabuJabuBelly#gs#11283202900158580106": [
+   "Jabu Jabus Belly GS Lobby Basement Upper"
+  ],
+  "InsideJabuJabuBelly#gs#11513774157335944149": [
+   "Jabu Jabus Belly GS Water Switch Room"
+  ],
+  "InsideJabuJabuBelly#gs#13852835165271311030": [
+   "Jabu Jabus Belly GS Lobby Basement Lower"
+  ],
+  "InsideJabuJabuBelly#gs#15983944335296207002": [
+   "Jabu Jabus Belly GS Near Boss"
+  ],
+  "InsideJabuJabuBelly#pots#11286310503376671564": [
+   "Region|Jabu Jabus Belly Main"
+  ],
+  "InsideJabuJabuBelly#pots#13226303525664955816": [
+   "Region|Barinade Boss Room"
+  ],
+  "InsideJabuJabuBelly#pots#17008314122241535243": [
+   "Region|Barinade Boss Room"
+  ],
+  "InsideJabuJabuBelly#pots#4451366174329825617": [
+   "Region|Barinade Boss Room"
+  ],
+  "InsideJabuJabuBelly#pots#5637390904733861408": [
+   "Region|Barinade Boss Room"
+  ],
+  "InsideJabuJabuBelly#pots#6978589088482176618": [
+   "Region|Jabu Jabus Belly Past Big Octo"
+  ],
+  "InsideJabuJabuBelly#pots#7236701055993128778": [
+   "Region|Barinade Boss Room"
+  ],
+  "InsideJabuJabuBelly#pots#8321479553829035058": [
+   "Region|Barinade Boss Room"
+  ],
+  "InsideJabuJabuBelly#pots#9356640604710933239": [
+   "Region|Jabu Jabus Belly Main"
+  ],
+  "KakarikoVillage#pots#10132571390884605046": [
+   "Adult|Region|Kak Impas House"
+  ],
+  "KakarikoVillage#pots#10165937155993394562": [
+   "Child|Region|Kak Backyard"
+  ],
+  "KakarikoVillage#pots#14020355262484604054": [
+   "Adult|Region|Kak Impas House"
+  ],
+  "KakarikoVillage#pots#14122332566338914320": [
+   "Child|Region|Kak Impas House"
+  ],
+  "KakarikoVillage#pots#14889198299869016305": [
+   "Adult|Region|Kak Backyard"
+  ],
+  "KakarikoVillage#pots#17332353328325691959": [
+   "Adult|Region|Kakariko Village"
+  ],
+  "KakarikoVillage#pots#17417703929745359430": [
+   "Adult|Region|Kak Impas House"
+  ],
+  "KakarikoVillage#pots#17991454493447452409": [
+   "Child|Region|Kakariko Village"
+  ],
+  "KakarikoVillage#pots#18078110404684471865": [
+   "Child|Region|Kak Impas House"
+  ],
+  "KakarikoVillage#pots#2664667477796335039": [
+   "Adult|Region|Kak Impas House"
+  ],
+  "KakarikoVillage#pots#3252807497395580785": [
+   "Child|Region|Kak Impas House"
+  ],
+  "KakarikoVillage#pots#35339038829944767": [
+   "Child|Region|Kak Backyard"
+  ],
+  "KakarikoVillage#pots#4262639976510329423": [
+   "Adult|Region|Kakariko Village"
+  ],
+  "KakarikoVillage#pots#6663933541925368008": [
+   "Adult|Region|Kak Backyard"
+  ],
+  "KakarikoVillage#pots#700577879275312973": [
+   "Child|Region|Kak Impas House"
+  ],
+  "KakarikoVillage#pots#7120300037202526714": [
+   "Adult|Region|Kakariko Village"
+  ],
+  "KakarikoVillage#pots#7213843677856822468": [
+   "Adult|Region|Kakariko Village"
+  ],
+  "KakarikoVillage#pots#8015913209367877534": [
+   "Child|Region|Kakariko Village"
+  ],
+  "KakarikoVillage#trees#16206101463308204390": [
+   "Adult|Region|Kakariko Village",
+   "Souls|Kak Trees Rollable"
+  ],
+  "KokiriForest#trees#13406223599913557": [
+   "Child|Region|Kokiri Forest",
+   "Souls|KF Trees Rollable"
+  ],
+  "KokiriForest#trees#16289857062629223401": [
+   "Adult|Region|Kokiri Forest",
+   "Souls|KF Trees Rollable"
+  ],
+  "KokiriForest#trees#16679436462789486217": [
+   "Adult|Region|Kokiri Forest",
+   "Souls|KF Trees Rollable"
+  ],
+  "KokiriForest#trees#1776403076916983857": [
+   "Child|Region|Kokiri Forest",
+   "Souls|KF Trees Rollable"
+  ],
+  "KokiriForest#trees#6773253737981046726": [
+   "Adult|Region|Kokiri Forest",
+   "Souls|KF Trees Rollable"
+  ],
+  "KokiriForest#trees#8081385000376875395": [
+   "Child|Region|Kokiri Forest",
+   "Souls|KF Trees Rollable"
+  ],
+  "KokiriForest#trees#8791123278103287700": [
+   "Adult|Region|Kokiri Forest",
+   "Souls|KF Trees Rollable"
+  ],
+  "KokiriForest#trees#960339589683708397": [
+   "Child|Region|Kokiri Forest",
+   "Souls|KF Trees Rollable"
+  ],
+  "Market#pots#1023031635146699070": [
+   "Child|Region|Market"
+  ],
+  "Market#pots#10790097866069291961": [
+   "Child|Region|Market Back Alley"
+  ],
+  "Market#pots#12290558272066687065": [
+   "Child|Region|Market"
+  ],
+  "Market#pots#12582583935041109669": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#13550170368761162591": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#13625579619088899452": [
+   "Child|Region|Market Back Alley"
+  ],
+  "Market#pots#13975641145686964401": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#14307285627541295517": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#15640208633097747924": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#15903102006731147891": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#1661231129625843374": [
+   "Adult|Region|Market Guard House"
+  ],
+  "Market#pots#17261237591139782514": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#17337660928398648347": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#17535587547850276606": [
+   "Child|Region|Market"
+  ],
+  "Market#pots#2026157113981043805": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#3102293137454811300": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#355724575355865248": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#4262167623178799478": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#4349592517917306866": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#4541346301504764442": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#5831980957101408041": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#6305438045388642560": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#7026635600153347152": [
+   "Child|Region|Market Back Alley"
+  ],
+  "Market#pots#7228035372353946866": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#7250344944862033169": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#7521824399864207059": [
+   "Adult|Region|Market Guard House"
+  ],
+  "Market#pots#9161085961847838380": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#pots#9431172931320301236": [
+   "Child|Region|Market Guard House"
+  ],
+  "Market#trees#15208331741259317796": [
+   "Child|Region|Market",
+   "Souls|Market Trees Rollable"
+  ],
+  "ShadowTemple#pots#10043160893858466207": [
+   "Region|Shadow Temple Beginning"
+  ],
+  "ShadowTemple#pots#10054939734302812185": [
+   "Region|Shadow Temple Huge Pit"
+  ],
+  "ShadowTemple#pots#10246279987220488515": [
+   "Region|Shadow Temple Huge Pit"
+  ],
+  "ShadowTemple#pots#10356635971059791941": [
+   "Region|Shadow Temple Beginning"
+  ],
+  "ShadowTemple#pots#11474152021729303804": [
+   "Region|Shadow Temple Huge Pit"
+  ],
+  "ShadowTemple#pots#11721675795691289040": [
+   "Region|Shadow Temple Boat"
+  ],
+  "ShadowTemple#pots#14017012371096777227": [
+   "Region|Shadow Temple Beginning"
+  ],
+  "ShadowTemple#pots#15429078377557359609": [
+   "Region|Shadow Temple Wind Tunnel"
+  ],
+  "ShadowTemple#pots#15785610174252975907": [
+   "Souls|Shadow Falling Spikes Chest 1 Reach"
+  ],
+  "ShadowTemple#pots#15975907892717926899": [
+   "Region|Shadow Temple Boat"
+  ],
+  "ShadowTemple#pots#17044246235202554271": [
+   "Souls|Shadow Boat Scarecrow Reach"
+  ],
+  "ShadowTemple#pots#17689953228344661448": [
+   "Region|Shadow Temple Beginning"
+  ],
+  "ShadowTemple#pots#17854956688468606247": [
+   "Region|Shadow Temple Beginning"
+  ],
+  "ShadowTemple#pots#2739008401552783208": [
+   "Region|Shadow Temple Huge Pit"
+  ],
+  "ShadowTemple#pots#3535930098895909483": [
+   "Region|Shadow Temple Beyond Boat Scarecrow"
+  ],
+  "ShadowTemple#pots#5137262787253127252": [
+   "Region|Shadow Temple Beginning"
+  ],
+  "ShadowTemple#pots#5186468140174045596": [
+   "Region|Shadow Temple After Wind"
+  ],
+  "ShadowTemple#pots#599553213768790720": [
+   "Region|Shadow Temple Huge Pit"
+  ],
+  "ShadowTemple#pots#6352163088611595134": [
+   "Region|Shadow Temple Huge Pit"
+  ],
+  "ShadowTemple#pots#637997711414805291": [
+   "Region|Shadow Temple Beginning"
+  ],
+  "ShadowTemple#pots#645964684709624210": [
+   "Region|Shadow Temple Beyond Boat Scarecrow"
+  ],
+  "ShadowTemple#pots#6776181446576910895": [
+   "Region|Shadow Temple Beginning"
+  ],
+  "ShadowTemple#pots#6866982547773490759": [
+   "Region|Shadow Temple Beginning"
+  ],
+  "ShadowTemple#pots#8781054380795091131": [
+   "Region|Shadow Temple Beyond Boat Scarecrow"
+  ],
+  "ShadowTemple#pots#942717339458442898": [
+   "Region|Shadow Temple Huge Pit"
+  ],
+  "ShadowTemple#pots#9863928399380026377": [
+   "Region|Shadow Temple Wind Tunnel"
+  ],
+  "ShadowTemple#pots#9913774638860555567": [
+   "Region|Shadow Temple Before Boss"
+  ],
+  "SpiritTemple#gs#12959656942046734931": [
+   "Spirit Temple GS Lobby"
+  ],
+  "SpiritTemple#gs#5086449036385341804": [
+   "Souls|SpT GS Big Statue Scarecrow Reach"
+  ],
+  "SpiritTemple#pots#103563951645462556": [
+   "Region|Spirit Temple Lobby"
+  ],
+  "SpiritTemple#pots#10768155177622331490": [
+   "Region|Child Spirit Temple",
+   "Souls|SpT Child Bridge Chest Reach"
+  ],
+  "SpiritTemple#pots#11376619372284527696": [
+   "Spirit Temple Central Chamber Flying Pot 1"
+  ],
+  "SpiritTemple#pots#12710212233257432556": [
+   "Region|Spirit Temple Big Mirror Room"
+  ],
+  "SpiritTemple#pots#13333368700054583083": [
+   "Region|Child Spirit Temple",
+   "Souls|SpT Child Bridge Chest Reach"
+  ],
+  "SpiritTemple#pots#14639467075158265290": [
+   "Region|Spirit Temple Lobby"
+  ],
+  "SpiritTemple#pots#16244368682301461195": [
+   "Region|Spirit Temple Lobby"
+  ],
+  "SpiritTemple#pots#17137051788597509779": [
+   "Region|Spirit Temple Lobby"
+  ],
+  "SpiritTemple#pots#17832064472493387916": [
+   "Region|Child Spirit Temple",
+   "Souls|SpT Child Bridge Chest Reach"
+  ],
+  "SpiritTemple#pots#2307858130780472122": [
+   "Region|Spirit Temple Beyond Anubis Room"
+  ],
+  "SpiritTemple#pots#3030155917724115111": [
+   "Region|Spirit Temple Lobby"
+  ],
+  "SpiritTemple#pots#3892291898975768871": [
+   "Region|Spirit Temple Lobby"
+  ],
+  "SpiritTemple#pots#5871571106450718234": [
+   "Region|Spirit Temple Lobby"
+  ],
+  "SpiritTemple#pots#5889917625901158911": [
+   "Region|Child Spirit Temple",
+   "Souls|SpT Child Bridge Chest Reach"
+  ],
+  "SpiritTemple#pots#5898541057490100836": [
+   "Region|Spirit Temple Big Mirror Room"
+  ],
+  "SpiritTemple#pots#679707632344397059": [
+   "Region|Spirit Temple Beyond Anubis Room"
+  ],
+  "SpiritTemple#pots#7951190351490769890": [
+   "Spirit Temple Central Chamber Flying Pot 1"
+  ],
+  "SpiritTemple#pots#9856880919248647941": [
+   "Region|Spirit Temple Lobby"
+  ],
+  "WaterTemple#11682974908842171598": [
+   "Water Temple Central Pillar Chest"
+  ],
+  "WaterTemple#gs#16157272130665282352": [
+   "Water Temple GS Central Pillar",
+   "Water Temple Central Pillar Chest"
+  ],
+  "WaterTemple#gs#4399424945134189769": [
+   "Souls|WT East Cracked Room Open",
+   "Souls|WT Hookshot at Low Water"
+  ],
+  "WaterTemple#pots#1279554567131519582": [
+   "Region|Water Temple Cracked Wall"
+  ],
+  "WaterTemple#pots#4025608826386451139": [
+   "Region|Water Temple Cracked Wall"
+  ],
+  "WaterTemple#pots#4630615646721664618": [
+   "Water Temple Compass Chest"
+  ],
+  "WaterTemple#pots#6304980196399281219": [
+   "Region|Water Temple River"
+  ],
+  "ZoraDomain#pots#11485316373740385896": [
+   "Adult|Region|Zoras Domain"
+  ],
+  "ZoraDomain#pots#17898665685256629105": [
+   "Adult|Region|Zoras Domain"
+  ],
+  "ZoraDomain#pots#18012220795750713118": [
+   "Child|Region|Zoras Domain"
+  ],
+  "ZoraDomain#pots#3017923073533463600": [
+   "Child|Region|Zoras Domain"
+  ],
+  "ZoraDomain#pots#502205486743214712": [
+   "Child|Region|Zoras Domain"
+  ],
+  "ZoraDomain#pots#7194907290487948071": [
+   "Adult|Region|Zoras Domain"
+  ],
+  "ZoraDomain#pots#8376134792258235941": [
+   "Child|Region|Zoras Domain"
+  ],
+  "ZoraDomain#pots#9958385985924819249": [
+   "Adult|Region|Zoras Domain"
+  ],
+  "ZoraFountain#pots#10835121848480419248": [
+   "Child|Region|Zoras Fountain"
+  ],
+  "ZoraFountain#pots#11382955502959013110": [
+   "Child|Region|Zoras Fountain"
+  ],
+  "ZoraFountain#pots#12389449717548603491": [
+   "Adult|Region|ZF Hidden Cave"
+  ],
+  "ZoraFountain#pots#697465442349235192": [
+   "Child|Region|Zoras Fountain"
+  ],
+  "ZoraFountain#pots#7692213673625838330": [
+   "Child|Region|Zoras Fountain"
+  ],
+  "ZoraRiver#free#11455676800795329345": [
+   "ZR Near Open Grotto Freestanding PoH"
+  ],
+  "ZoraRiver#free#11633715633323756970": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#12818104578529512147": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#1308828964686406569": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#13410543774724933525": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#1391937830947703725": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#1482691670641189285": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#15482102146451554097": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#17324353931517538893": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#18049114647202169539": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#2298283628328435720": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#3328888660444152381": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#3661284024861567877": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#3922348358728399997": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#4189391771527808272": [
+   "ZR Near Domain Freestanding PoH"
+  ],
+  "ZoraRiver#free#4582064739131737845": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#4690834361593581821": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#5230435736251084516": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#6048109687318133293": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#9119591811446675392": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#9631182645511745726": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#free#9871945473853767030": [
+   "Souls|ZR River Rupees Reach"
+  ],
+  "ZoraRiver#pots#10869334366827386783": [
+   "Adult|Region|ZR Storms Grotto"
+  ],
+  "ZoraRiver#pots#4776081376285256939": [
+   "Adult|Region|ZR Storms Grotto"
+  ],
+  "ZoraRiver#pots#5095784848033030406": [
+   "Child|Region|ZR Storms Grotto"
+  ],
+  "ZoraRiver#pots#5730330007630899881": [
+   "Child|Region|ZR Storms Grotto"
+  ],
+  "ZoraRiver#pots#8953658065056150046": [
+   "Adult|Region|ZR Storms Grotto"
+  ],
+  "ZoraRiver#pots#8980910965654538945": [
+   "Child|Region|ZR Storms Grotto"
+  ],
+  "ZoraRiver#rocks#12357333631332004666": [
+   "Adult|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#13320994476481854351": [
+   "Child|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#13737853645147528759": [
+   "Adult|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#14826555421246983691": [
+   "Child|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#15818815631206221451": [
+   "Adult|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#16270014503275548770": [
+   "Child|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#17019758987192094710": [
+   "Adult|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#17344143844704392683": [
+   "Adult|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#17845102228874376901": [
+   "Adult|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#17949292987925547918": [
+   "Child|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#2027803741890732419": [
+   "Adult|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#2204724976020882097": [
+   "Child|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#2222529920688210414": [
+   "Child|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#2371172516158343997": [
+   "Adult|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#2663263298906525797": [
+   "Child|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#4826518667068841696": [
+   "Adult|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#5153283257875856350": [
+   "Child|Region|Zora River"
+  ],
+  "ZoraRiver#rocks#6005721242265519567": [
+   "Child|Region|Zora River"
+  ],
+  "npc#Kak Man on Roof": [
+   "Kak Man on Roof"
+  ],
+  "npc#LH Lab Dive": [
+   "LH Lab Dive"
   ]
  },
  "same_chests": {

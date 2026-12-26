@@ -31,12 +31,30 @@ pub struct Model {
     pub layout: Option<Value>,
     pub picture: Option<(String, Option<String>)>,
     pub frame: Option<[f64; 4]>,
+    /// The part of a dungeon's frame its rooms take, all floors together: [min x, min z, max x, max z].
+    pub extent: Option<[f64; 4]>,
     pub points: Vec<Point>,
     pub markers: Vec<Value>,
     pub floors: Vec<String>,
     pub floor: Option<String>,
+    /// For each floor: (open checks, checks left to do).
+    pub left: Vec<(usize, usize)>,
+    /// The floor Link is on, when this is his map.
+    pub link_floor: Option<String>,
     pub link: Option<[f64; 3]>,
-    pub link_other_floor: bool,
+}
+
+impl Model {
+    fn link_elsewhere(&self) -> bool { self.link_floor.is_some() && self.link_floor != self.floor }
+    fn spot(&self, id: &str) -> Option<&Point> { self.points.iter().find(|p| p.row.id == id) }
+}
+
+/// The floor of Link on the map `key`, as the game sees it: that of the room he is in.
+pub fn floor_of_link(index: &Value, v: &View) -> Option<(String, String)> {
+    let key = v.banc.clone()?;
+    let at = v.pos?.map(|x| x as f64);
+    let floor = mi::floor_of(index, &key, mi::boss_door(index, &index["layouts"][&key], &key, at).unwrap_or(at))?;
+    Some((key, floor))
 }
 
 fn known_key(index: &Value, key: &str) -> bool {
@@ -86,19 +104,28 @@ pub fn build(app: &App, v: &View, index: &Value, key: &str) -> Model {
     points.sort_by(|a, b| a.row.id.cmp(&b.row.id));
     let here = v.banc.as_deref() == Some(key) || v.banc.as_ref().map(|b| { let (bb, ba, _) = mi::split_banc(b); let (kb, ka, _) = mi::split_banc(key); bb == kb && ba == ka }).unwrap_or(false);
     let link = if here { v.pos.map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]) } else { None };
+    // The boss's room is far off the picture: Link is shown at its door, like the boss itself.
+    let link = link.map(|p| layout.as_ref().and_then(|l| mi::boss_door(index, l, key, p)).unwrap_or(p));
     let mut floors: Vec<String> = vec![];
     let mut floor = None;
-    let mut link_other_floor = false;
+    let (mut left, mut link_floor) = (vec![], None);
     if let Some(l) = &layout {
         let mut fl: Vec<&Value> = l["floors"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
         fl.sort_by(|a, b| a["y"].as_f64().unwrap_or(0.0).total_cmp(&b["y"].as_f64().unwrap_or(0.0)));
         floors = fl.iter().filter_map(|f| f["label"].as_str().map(String::from)).collect();
         if !floors.is_empty() {
             let picked = app.tracker_page.floor.as_ref().filter(|(k, f)| k == key && floors.contains(f)).map(|(_, f)| f.clone());
-            let shown = picked.or_else(|| mi::floor_at(l, link.map(|p| p[1]))).unwrap_or_else(|| floors[0].clone());
+            // Link's own floor, as the game sees it: that of the room he is in.
+            let of_link = link.and_then(|p| app.tracker_page.link_floor(key).or_else(|| mi::floor_of(index, key, p)));
+            let shown = picked.or_else(|| of_link.clone()).or_else(|| mi::floor_at(l, None)).unwrap_or_else(|| floors[0].clone());
             let (low, high) = mi::floor_range(l, &shown);
+            left = floors.iter().map(|f| {
+                let (low, high) = mi::floor_range(l, f);
+                let on = || points.iter().filter(|p| low <= p.y && p.y < high && p.row.state != "done");
+                (on().filter(|p| matches!(p.row.state, "available" | "partial")).count(), on().count())
+            }).collect();
             for p in &mut points { p.floor = if low <= p.y && p.y < high { "same" } else if p.y >= high { "above" } else { "below" }; }
-            if let Some(lk) = link { link_other_floor = !(low <= lk[1] && lk[1] < high); }
+            link_floor = of_link;
             floor = Some(shown);
         }
     }
@@ -127,7 +154,26 @@ pub fn build(app: &App, v: &View, index: &Value, key: &str) -> Model {
             l["floors"].as_array()?.iter().find(|x| x["label"].as_str() == Some(f.as_str())).and_then(|x| x["picture"].as_str().map(|p| (p.to_string(), x["back"].as_str().map(String::from))))
         } else { l["picture"].as_str().map(|p| (p.to_string(), None)) }
     });
-    Model { key: key.to_string(), layout, picture, frame, points, markers, floors, floor, link, link_other_floor }
+    let extent = frame.filter(|_| !floors.is_empty()).map(|f| extent(index, key, f));
+    Model { key: key.to_string(), layout, picture, frame, extent, points, markers, floors, floor, left, link_floor, link }
+}
+
+/// Where the objects of a dungeon lie, inside the frame of its pictures.
+fn extent(index: &Value, key: &str, f: [f64; 4]) -> [f64; 4] {
+    let mut e = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    for p in index["rooms"][key]["points"].as_array().into_iter().flatten() {
+        let (Some(x), Some(z)) = (p[0].as_f64(), p[2].as_f64()) else { continue };
+        if f[0] <= x && x <= f[2] && f[1] <= z && z <= f[3] { e = [e[0].min(x), e[1].min(z), e[2].max(x), e[3].max(z)]; }
+    }
+    if e[2] - e[0] < 10.0 || e[3] - e[1] < 10.0 { return f; }
+    [(e[0] - 4.0).max(f[0]), (e[1] - 4.0).max(f[1]), (e[2] + 4.0).min(f[2]), (e[3] + 4.0).min(f[3])]
+}
+
+/// The rooms of a floor, for the dungeons the game has no map of: [min x, min z, max x, max z].
+pub fn plan(layout: Option<&Value>, floor: Option<&str>) -> Vec<[f64; 4]> {
+    layout.and_then(|l| l["plan"].as_array()).into_iter().flatten()
+        .filter(|r| floor.is_none_or(|f| r[0].as_array().is_some_and(|on| on.iter().any(|l| l == f))))
+        .filter_map(|r| Some([r[1].as_f64()?, r[2].as_f64()?, r[3].as_f64()?, r[4].as_f64()?])).collect()
 }
 
 /// Checks at one spot (the five rewards of the Skulltula house, a shop's shelf): in a small ring
@@ -219,10 +265,39 @@ pub fn tip(ctx: &egui::Context, id: egui::Id, full: Rect, at: Pos2, title: Strin
 pub fn texture(app: &mut App, ctx: &egui::Context, path: &std::path::Path) -> Option<egui::TextureHandle> {
     if let Some(t) = app.ext.map_textures.get(path) { return Some(t.clone()); }
     let img = image::open(path).ok()?.to_rgba8();
+    app.ext.map_drawn.insert(path.to_path_buf(), drawn(&img));
     let ci = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
     let t = ctx.load_texture(path.to_string_lossy(), ci, egui::TextureOptions::LINEAR);
     app.ext.map_textures.insert(path.to_path_buf(), t.clone());
     Some(t)
+}
+
+/// The part of a picture that is not see-through, as fractions of its sides.
+fn drawn(img: &image::RgbaImage) -> [f64; 4] {
+    let (w, h) = img.dimensions();
+    let mut e = [w, h, 0, 0];
+    for (x, y, p) in img.enumerate_pixels() { if p.0[3] > 40 { e = [e[0].min(x), e[1].min(y), e[2].max(x + 1), e[3].max(y + 1)]; } }
+    if e[0] >= e[2] { return [0.0, 0.0, 1.0, 1.0]; }
+    [e[0] as f64 / w as f64, e[1] as f64 / h as f64, e[2] as f64 / w as f64, e[3] as f64 / h as f64]
+}
+
+/// The world all the floors of a dungeon take on their pictures, once these are made.
+fn drawn_extent(app: &mut App, ctx: &egui::Context, model: &Model, frame: [f64; 4]) -> Option<[f64; 4]> {
+    let floors = model.layout.as_ref()?["floors"].as_array()?;
+    let mut paths = vec![];
+    for f in floors {
+        let Some(member) = f["picture"].as_str() else { continue };
+        // Asked for all of them at once: the next floor is ready when Link gets there.
+        paths.push(app.tracker.as_ref()?.picture(member, f["back"].as_str()));
+    }
+    let mut e = [1.0f64, 1.0, 0.0, 0.0];
+    for p in paths.into_iter().collect::<Option<Vec<_>>>().filter(|p| !p.is_empty())? {
+        let _ = texture(app, ctx, &p)?;
+        let d = app.ext.map_drawn.get(&p)?;
+        e = [e[0].min(d[0]), e[1].min(d[1]), e[2].max(d[2]), e[3].max(d[3])];
+    }
+    let (w, h) = (frame[2] - frame[0], frame[3] - frame[1]);
+    Some([frame[0] + e[0] * w, frame[1] + e[1] * h, frame[0] + e[2] * w, frame[1] + e[3] * h])
 }
 
 #[derive(Clone, Default)]
@@ -239,10 +314,15 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
     let mut cam: Cam = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
     if cam.key != model.key { cam = Cam { key: model.key.clone(), ..Default::default() }; }
     let Some(frame) = model.frame else { return };
-    let (fw, fh) = (frame[2] - frame[0], frame[3] - frame[1]);
+    let fh = frame[3] - frame[1];
     let user_zoom = if cam.zoom > 0.0 { cam.zoom } else { 1.0 };
-    let s = (full.height() as f64 * 1.05 / fh) as f32 * user_zoom * (0.85 + 0.15 * a);
-    let centre_w = model.link.map(|l| (l[0], l[2])).unwrap_or(((frame[0] + frame[2]) / 2.0, (frame[1] + frame[3]) / 2.0));
+    // A dungeon is seen whole, at the same size on every floor, clear of the title and of the buttons.
+    let dungeon = model.extent.is_some();
+    let seen = if dungeon { drawn_extent(app, &ctx, model, frame).or(model.extent) } else { None }.unwrap_or(frame);
+    let clear = if main { Rect::from_min_max(full.min + Vec2::new(24.0, 212.0), Pos2::new(area_right - 12.0, full.bottom() - 150.0)) } else { Rect::from_min_max(full.min + Vec2::new(12.0, 66.0), full.max - Vec2::splat(16.0)) };
+    let whole = (clear.height().max(80.0) as f64 / (seen[3] - seen[1])).min(clear.width().max(80.0) as f64 / (seen[2] - seen[0])) as f32;
+    let s = if dungeon { whole } else { (full.height() as f64 * 1.05 / fh) as f32 } * user_zoom * (0.85 + 0.15 * a);
+    let centre_w = model.link.filter(|_| !dungeon || (user_zoom > 1.0 && !model.link_elsewhere())).map(|l| (l[0], l[2])).unwrap_or(((seen[0] + seen[2]) / 2.0, (seen[1] + seen[3]) / 2.0));
     // The camera stays on Link with no delay; it only glides over a big jump (warp, door).
     let cid = egui::Id::new(("gm-centre", main, &model.key));
     let target = (centre_w.0 as f32, centre_w.1 as f32);
@@ -254,7 +334,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
         (prev.0 + (target.0 - prev.0) * k, prev.1 + (target.1 - prev.1) * k)
     } else { target };
     ctx.data_mut(|d| d.insert_temp(cid, (cx, cz)));
-    let middle = Pos2::new(full.left() + (area_right - full.left()) / 2.0, full.top() + full.height() * if main { 0.54 } else { 0.5 });
+    let middle = if dungeon { clear.center() } else { Pos2::new(full.left() + (area_right - full.left()) / 2.0, full.top() + full.height() * if main { 0.54 } else { 0.5 }) };
     // Drag, wheel, double-click to recentre. Taken before the checks, which lie over it.
     let area = Rect::from_min_max(Pos2::new(full.left(), full.top() + if main { 90.0 } else { 0.0 }), Pos2::new(area_right, full.bottom()));
     let resp = ui.interact(area, egui::Id::new(("gm-drag", main)), egui::Sense::click_and_drag());
@@ -279,12 +359,18 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
     let picture = model.picture.as_ref().and_then(|(m, b)| app.tracker.as_ref().and_then(|svc| svc.picture(m, b.as_deref())));
     match picture.and_then(|p| texture(app, &ctx, &p)) {
         Some(tex) => { painter.image(tex.id(), pic_rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::from_gray((205.0 * a) as u8).gamma_multiply(a)); }
+        None if !plan(model.layout.as_ref(), model.floor.as_deref()).is_empty() => {
+            // The game has no map of this dungeon: its rooms, as a plain plan.
+            for r in plan(model.layout.as_ref(), model.floor.as_deref()) {
+                let room = Rect::from_min_max(to_screen(r[0], r[1]), to_screen(r[2], r[3]));
+                painter.rect(room, 6.0, st::alpha(st::LAND, a), Stroke::new(1.5, st::alpha(st::EDGE, a)), egui::StrokeKind::Inside);
+            }
+        }
         None => {
             painter.rect(pic_rect, 18.0, st::alpha(st::LAND, a), Stroke::new(1.0, st::alpha(st::EDGE, a)), egui::StrokeKind::Inside);
             if model.picture.is_some() { painter.text(pic_rect.center(), Align2::CENTER_CENTER, "Carte du jeu en préparation…", st::semi(14.0), st::alpha(st::MUTED, a)); }
         }
     }
-    let _ = fw;
     // Markers: exits and places of the game's map.
     let mut hovered: Option<(String, Vec<(String, Color32)>, Pos2)> = None;
     let mut go: Option<&'static str> = None;
@@ -326,7 +412,9 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
     // The objective the player chose comes first; in another zone, the arrow that leads there.
     let target = super::tracker::target(app, v);
     let end = match target {
-        Some(t) => model.points.iter().find(|p| p.row.id == t.id).map(|p| (p.x, p.z)).or_else(|| model.markers.iter()
+        // On another floor, its button stands out instead.
+        Some(t) if model.spot(&t.id).is_some_and(|p| p.floor != "same") => None,
+        Some(t) => model.spot(&t.id).map(|p| (p.x, p.z)).or_else(|| model.markers.iter()
             .find(|m| m["label"].as_str().and_then(super::labels::zone_of_arrow) == Some(crate::tracker::places::picture_zone(&t.zone)))
             .and_then(|m| Some((m["x"].as_f64()?, m["z"].as_f64()?)))),
         None => nearest(model).map(|(p, _)| (p.x, p.z)),
@@ -348,13 +436,13 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
     let mut clicked: Option<CheckRow> = None;
     let mut pills: Vec<(Pos2, String)> = vec![];
     let order = |p: &&Point| match p.row.state { "done" => 0, "blocked" | "unknown" => 1, _ => 2 };
-    let mut sorted: Vec<&Point> = model.points.iter().collect();
+    // A dungeon's other floors keep their checks: they would fall beside this one's rooms.
+    let mut sorted: Vec<&Point> = model.points.iter().filter(|p| p.floor == "same").collect();
     sorted.sort_by_key(order);
     for (n, p) in sorted.iter().enumerate() {
         let c = to_screen(p.x, p.z);
         if !full.expand(20.0).contains(c) { continue; }
-        let dim = if p.floor == "same" { 1.0 } else { 0.45 };
-        let al = a * dim;
+        let al = a;
         match p.row.state {
             "available" | "partial" => {
                 let tw = 0.725 + 0.275 * ((t / 2.8 + n as f32 * 0.21) * std::f32::consts::TAU).cos();
@@ -365,14 +453,13 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
             "done" => { painter.circle(c, 6.5, st::alpha(st::BG, 0.5 * al), Stroke::new(2.5, st::alpha(st::DONE.lerp_to_gamma(Color32::WHITE, 0.25), al))); }
             _ => {
                 painter.circle(c, 6.5, st::alpha(st::LOCKED, al), Stroke::new(2.0, st::alpha(st::BG, al)));
-                if let (Some(need), "same") = (&p.row.need, p.floor) { pills.push((c, need.clone())); }
+                if let Some(need) = &p.row.need { pills.push((c, need.clone())); }
             }
         }
         if p.row.night && p.row.state != "done" {
             dashed_circle(&painter, c, 13.0, Stroke::new(1.5, st::alpha(st::NIGHT, al)), 3.0);
             painter.text(c + Vec2::new(-13.0, -12.0), Align2::CENTER_CENTER, "☾", st::text(12.0), st::alpha(st::NIGHT, al));
         }
-        if p.floor != "same" { painter.text(c + Vec2::new(10.0, -10.0), Align2::CENTER_CENTER, if p.floor == "above" { "▲" } else { "▼" }, st::text(9.0), st::alpha(st::TEXT, al)); }
         let r = Rect::from_center_size(c, Vec2::splat(20.0));
         if c.x < area_right && c.y > full.top() + if main { 90.0 } else { 0.0 } {
             if app.tracker_page.pointed.as_ref() == Some(&p.row.id) { painter.circle_stroke(c, 18.0 + 2.0 * (t * 4.0).sin(), Stroke::new(1.5, st::alpha(st::TEXT, a))); }
@@ -380,7 +467,6 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
             if resp.hovered() {
                 let mut lines = about(app, v, &p.row);
                 if let Some(sh) = &p.shop { lines.push((sh.clone(), st::MUTED)); }
-                if p.floor != "same" { lines.push((if p.floor == "above" { "À un étage au-dessus".into() } else { "À un étage en dessous".into() }, st::MUTED)); }
                 if let Some(l) = model.link { lines.push((format!("À {} m de Link", p.distance(&l).round()), st::MUTED)); }
                 hovered = Some((p.row.name.clone(), lines, c));
             }
@@ -400,7 +486,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
     if let Some(l) = model.link {
         let c = to_screen(l[0], l[2]);
         let ph = (t / 2.0).fract();
-        let la = if model.link_other_floor { a * 0.5 } else { a };
+        let la = if model.link_elsewhere() { a * 0.35 } else { a };
         painter.circle_filled(c, 26.0 * (0.6 + 1.8 * ph) * 0.5, st::alpha(st::GOLD, la * 0.25 * (1.0 - ph)));
         let ang = v.heading.map(|h| h as f32 + std::f32::consts::FRAC_PI_2).unwrap_or(0.0);
         // Turn the short way round, quickly.
@@ -430,17 +516,30 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
     } else if let Some(z) = go { app.tracker_page.open_zone(z); }
 }
 
-/// Floor buttons of a dungeon map (top right of the map area).
-pub fn floor_bar(app: &mut App, ui: &mut egui::Ui, model: &Model, at: Pos2) {
+/// Floor buttons of a dungeon map (right of the map area, under the title, which can be long): the
+/// checks left on each floor, a ring around Link's own, a gold dot where the objective is.
+pub fn floor_bar(app: &mut App, ui: &mut egui::Ui, v: &View, model: &Model, at: Pos2) {
     if model.floors.len() < 2 { return; }
+    let target = super::tracker::target(app, v).and_then(|t| model.spot(&t.id)).map(|p| p.y);
     let mut x = at.x;
-    for f in model.floors.iter().rev() {
+    for (n, f) in model.floors.iter().enumerate().rev() {
         let on = model.floor.as_deref() == Some(f.as_str());
         let r = Rect::from_min_size(Pos2::new(x - 44.0, at.y), Vec2::new(44.0, 32.0));
         let resp = ui.interact(r, egui::Id::new(("floor", f)), egui::Sense::click());
-        ui.painter().rect(r, 16.0, if on { st::GOLD } else { st::alpha(st::SURFACE, 0.92) }, Stroke::new(1.0, st::LINE), egui::StrokeKind::Inside);
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, f, st::extra(12.0), if on { st::GOLD_INK } else { st::TEXT });
-        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { app.tracker_page.floor = Some((model.key.clone(), f.clone())); }
+        let link = model.link_floor.as_ref() == Some(f);
+        ui.painter().rect(r, 16.0, if on { st::GOLD } else { st::alpha(st::SURFACE, 0.92) }, Stroke::new(if link { 2.0 } else { 1.0 }, if link { st::GOLD } else { st::LINE }), egui::StrokeKind::Inside);
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, mi::floor_fr(f), st::extra(12.0), if on { st::GOLD_INK } else { st::TEXT });
+        let (open, left) = model.left.get(n).copied().unwrap_or_default();
+        let c = Pos2::new(r.center().x, r.bottom() + 11.0);
+        if left > 0 { shadow_text(ui.painter(), c, &if open > 0 { open } else { left }.to_string(), st::extra(11.0), if open > 0 { st::GREEN } else { st::MUTED }); }
+        let range = model.layout.as_ref().map(|l| mi::floor_range(l, f));
+        if target.zip(range).is_some_and(|(y, (low, high))| low <= y && y < high) { ui.painter().circle(Pos2::new(r.right() - 5.0, r.top() + 4.0), 5.0, st::GOLD, Stroke::new(2.0, st::BG)); }
+        let s = |n: usize| if n > 1 { "s" } else { "" };
+        let mut words = if left == 0 { "Tout est fait à cet étage".to_string() } else { format!("{left} check{} à faire, dont {open} accessible{}", s(left), s(open)) };
+        if link { words.insert_str(0, "Link est ici. "); }
+        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(words).clicked() {
+            app.tracker_page.floor = Some((model.key.clone(), f.clone()));
+        }
         x -= 50.0;
     }
 }

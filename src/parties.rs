@@ -80,22 +80,27 @@ pub fn copy_verified(source: &Path, destination: &Path) -> Result<()> {
     use crate::path_safety::{fs_path, validate_file_path};
     plain_tree(source)?;
     if fs_path(destination).exists() { bail!("Destination already exists: {}", destination.display()); }
-    crate::fsutil::copy_tree(&fs_path(source), &fs_path(destination))?;
-    for original in crate::fsutil::walk_files(source) {
+    std::fs::create_dir_all(fs_path(destination))?;
+    let mut files = vec![];
+    // A folder always comes before what it holds.
+    for original in crate::fsutil::walk_all(source) {
         let copied = destination.join(original.strip_prefix(source).unwrap());
-        validate_file_path(&copied, "Party file")?;
-        if sha_file(&original)? != sha_file(&copied)? { bail!("Copy verification failed: {}", original.display()); }
+        if original.is_dir() { std::fs::create_dir_all(fs_path(&copied))?; } else { files.push((original, copied)); }
     }
-    Ok(())
+    crate::parallel::each(&files, |(original, copied)| {
+        validate_file_path(copied, "Party file")?;
+        let (from, to) = (fs_path(original), fs_path(copied));
+        crate::fsutil::copy_file(&from, &to)?;
+        if std::fs::read(&from)? != std::fs::read(&to)? { bail!("Copy verification failed: {}", original.display()); }
+        Ok(())
+    })
 }
 
 fn hashes(dir: &Path) -> Result<BTreeMap<String, String>> {
-    let mut m = BTreeMap::new();
-    for p in crate::fsutil::walk_files(dir) {
-        let rel = p.strip_prefix(dir).unwrap().components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect::<Vec<_>>().join("/");
-        m.insert(rel, sha_file(&p)?);
-    }
-    Ok(m)
+    let files = crate::fsutil::walk_files(dir);
+    let sums = crate::parallel::map(&files, |p| sha_file(p), |_| {})?;
+    let name = |p: &PathBuf| p.strip_prefix(dir).unwrap().components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect::<Vec<_>>().join("/");
+    Ok(files.iter().map(name).zip(sums).collect())
 }
 
 fn hashes_value(dir: &Path) -> Result<Value> { Ok(Value::Object(hashes(dir)?.into_iter().map(|(k, v)| (k, Value::from(v))).collect())) }
@@ -145,6 +150,7 @@ pub struct PartyLibrary {
     depth: ReentrantMutex<Cell<u32>>,
     pub unreadable: parking_lot::Mutex<Vec<(String, String)>>,
     trash: parking_lot::Mutex<Trash>,
+    changes: std::sync::atomic::AtomicU64,
 }
 
 impl PartyLibrary {
@@ -153,7 +159,7 @@ impl PartyLibrary {
         std::fs::create_dir_all(&root)?;
         let root = resolve(&root);
         let lib = PartyLibrary { index_path: root.join("library.json"), journal: root.join("transaction.json"), root,
-            depth: ReentrantMutex::new(Cell::new(0)), unreadable: parking_lot::Mutex::new(vec![]), trash: Default::default() };
+            depth: ReentrantMutex::new(Cell::new(0)), unreadable: parking_lot::Mutex::new(vec![]), trash: Default::default(), changes: Default::default() };
         lib.recover()?;
         Ok(lib)
     }
@@ -175,8 +181,13 @@ impl PartyLibrary {
         })();
         guard.set(0);
         let _ = FileExt::unlock(&handle);
+        self.changed();
         r
     }
+
+    /// Counts what this library was asked to change: another number = read the folder again.
+    pub fn changes(&self) -> u64 { self.changes.load(std::sync::atomic::Ordering::Acquire) }
+    pub fn changed(&self) { self.changes.fetch_add(1, std::sync::atomic::Ordering::Release); }
 
     pub fn index(&self) -> Result<Map<String, Value>> {
         if !self.index_path.exists() {
@@ -245,12 +256,14 @@ impl PartyLibrary {
         e.insert("created".into(), Value::from(now_iso_utc()));
         entries.push(e.clone());
         write_json(&self.root.join("archipelago-pending.json"), &Value::Array(entries.into_iter().map(Value::Object).collect()))?;
+        self.changed();
         Ok(e)
     }
 
     pub fn remove_pending_archipelago(&self, ident: &str) -> Result<()> {
         let entries: Vec<Value> = self.pending_archipelago().into_iter().filter(|e| e.get("id").and_then(|v| v.as_str()) != Some(ident)).map(Value::Object).collect();
         write_json(&self.root.join("archipelago-pending.json"), &Value::Array(entries))?;
+        self.changed();
         Ok(())
     }
 
@@ -885,7 +898,12 @@ mod tests {
         lib.activate(&b.id(), None).unwrap();
         assert_eq!(std::fs::read(saves.join("slot_01/progress.sav")).unwrap(), b"game B");
         assert!(qol.exists());
+        // The pages read the library again only when it says it changed.
+        let before = lib.changes();
+        lib.list().unwrap();
+        assert_eq!(lib.changes(), before);
         lib.delete(&a.id()).unwrap();
+        assert!(lib.changes() > before);
         let d = settled(&Arc::new(lib));
         assert_eq!(d.1.len(), 1);
         d.0.restore_deleted(&d.1[0].key).unwrap();

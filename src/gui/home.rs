@@ -53,7 +53,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     st::triforce_shine(ui.painter(), tri_c, 261.3, egui::Stroke::new(2.8, st::GOLD), t);
 
     // The card that comes back every 9 s (right 40, top 110, 330 wide).
-    let (tag, title, sub) = toast(app, view.as_ref());
+    let (tag, title, sub) = toast(app, view.as_deref());
     let (op, dy) = st::loop_card(t);
     if op > 0.01 {
         let r = egui::Rect::from_min_size(egui::pos2(win.right() - 370.0, win.top() + 110.0 + dy), Vec2::new(330.0, 68.0));
@@ -68,7 +68,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
         p.text(egui::pos2(icon.right() + 12.0, r.top() + 16.0), Align2::LEFT_TOP, tw, st::extra(14.0), st::alpha(st::TEXT, op));
         p.text(egui::pos2(icon.right() + 12.0, r.top() + 35.5), Align2::LEFT_TOP, sw, st::text(12.0), st::alpha(st::MUTED, op));
     }
-    ui.ctx().request_repaint_after(std::time::Duration::from_millis(40));
+    st::animate(ui.ctx(), 40);
 
     // Left: the adventure (left 72, top 140, 620 wide).
     super::ext_updates::reminder(app, ui, win.min + Vec2::new(72.0, 98.0));
@@ -142,14 +142,14 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     }
 
     // « Tes parties » (left/right 72, bottom 40).
-    let parties: Vec<crate::parties::Party> = app.active_library().and_then(|l| l.list().ok()).unwrap_or_default();
-    let active = app.active_library().and_then(|l| l.active_id().ok().flatten());
+    let shelf = app.active_library().map(|l| super::shelf::shelf(app, &l)).unwrap_or_default();
+    let active = shelf.active.clone();
     let cards_top = win.bottom() - 40.0 - 146.0;
     let title = ui.painter().text(egui::pos2(win.left() + 72.0, cards_top - 14.0), Align2::LEFT_BOTTOM, "Tes parties", st::title(22.0), st::TEXT);
     if win.height() >= 760.0 { ui.painter().text(egui::pos2(win.right() - 72.0, title.bottom() - 3.0), Align2::RIGHT_BOTTOM, "Clique une carte pour la choisir", st::text(13.0), st::MUTED); }
     let mut b = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(win.left() + 72.0, cards_top), egui::pos2(win.right() - 72.0, win.bottom() - 40.0))));
     let shown: Vec<&crate::parties::Party> = {
-        let mut v: Vec<&crate::parties::Party> = parties.iter().collect();
+        let mut v: Vec<&crate::parties::Party> = shelf.games.iter().map(|g| &g.party).collect();
         v.sort_by_key(|p| Some(p.id()) != active);
         v.into_iter().take(4).collect()
     };

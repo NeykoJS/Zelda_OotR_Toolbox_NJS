@@ -14,6 +14,12 @@ pub fn run(args: &[String]) -> i32 {
         Some("ainbjson") => { let raw = std::fs::read(&args[1]).map_err(anyhow::Error::from); raw.and_then(|r| crate::ainb::load_dict(&r)).map(|d| println!("{}", crate::ainb::dumps(&d))) }
         Some("scan") => scan_dump(args),
         Some("trackdump") => track_dump(args),
+        // lostitems <seed folder> <save account> <backups folder>: put the lost items of these saves back.
+        Some("lostitems") if args.len() == 4 => crate::randomizer::lost_items::recover(Path::new(&args[1]), &[args[2].clone().into()], Path::new(&args[3]))
+            .map(|n| println!("{n} source(s) remise(s)")),
+        // adultmaps <seed folder> <save account> <backups folder>: put the maps of these adult starts back.
+        Some("adultmaps") if args.len() == 4 => crate::randomizer::lost_items::recover_adult_maps(Path::new(&args[1]), &[args[2].clone().into()], Path::new(&args[3]))
+            .map(|n| println!("{n} sauvegarde(s) réparée(s)")),
         // <seed folder or catalogue>: what decides every check of the tracker.
         Some("trackneeds") => (|| -> anyhow::Result<()> {
             let src = Path::new(&args[1]);
@@ -110,6 +116,53 @@ pub fn run(args: &[String]) -> i32 {
             let names = crate::tracker::icons::all_names();
             let missing: Vec<&str> = names.iter().copied().filter(|n| !crate::tracker::icons::path(n).is_file()).collect();
             println!("icons: {} names, {failed} failed in {:?}, missing {:?} -> {}", names.len(), t.elapsed(), missing, crate::tracker::icons::dir().display());
+            Ok(())
+        })(),
+        // <map index> <catalogue or checks.json>: where the tracker puts every check.
+        Some("placelist") => (|| -> anyhow::Result<()> {
+            use crate::tracker::{map_index as mi, places};
+            let index: serde_json::Value = serde_json::from_slice(&std::fs::read(&args[1])?)?;
+            let cat = crate::pyjson::read(Path::new(&args[2]))?;
+            let list = cat["checks"].as_array().cloned().unwrap_or_default();
+            let text = |v: &serde_json::Value| v.as_str().unwrap_or("").to_string();
+            let zones: Vec<String> = list.iter().map(|c| places::zone_of(c["name"].as_str().unwrap_or(""), c["zone"].as_str().unwrap_or(""))).collect();
+            let hashes: Vec<String> = list.iter().map(|c| text(&cat["tracking"]["checks"][c["id"].as_str().unwrap_or("")]["collection"]["hash"])).collect();
+            let rows: Vec<places::Row> = list.iter().enumerate().map(|(i, c)| places::Row { id: c["id"].as_str().unwrap_or(""), name: c["name"].as_str().unwrap_or(""), zone: &zones[i], hash: &hashes[i] }).collect();
+            let found = places::build(&index, &rows);
+            for r in &rows {
+                let Some(l) = found.get(r.id) else { println!("{}", serde_json::json!([r.id, r.name, r.zone])); continue };
+                for p in l { println!("{}", serde_json::json!([r.id, r.name, r.zone, p.map, p.x, p.y, p.z, mi::floor_at(&index["layouts"][&p.map], Some(p.y)), p.real.map(|q| [q.0, q.1])])); }
+            }
+            Ok(())
+        })(),
+        // <game file> <folder>: what is needed to check the places off the PC (no picture leaves: masks only).
+        Some("placedata") => place_data(args),
+        // [seconds]: where the running game says Link is, twice a second, and every position that moved.
+        Some("livepos") => live_pos(args),
+        // <game.nup> <flag, by its hash or its name>...: the flag's name, its place in the game's list, and every file and event that uses it.
+        Some("flaguse") => flag_use(args),
+        // <folder of placedata>: the index made again from it, off the PC.
+        Some("placeindex") => (|| -> anyhow::Result<()> {
+            use crate::tracker::map_index as mi;
+            let doc = |n: &str| -> anyhow::Result<serde_json::Value> { Ok(serde_json::from_slice(&std::fs::read(Path::new(&args[1]).join(n))?)?) };
+            let (mut index, raw, actors) = (doc("index.json")?, doc("raw.json")?, doc("actors.json")?);
+            let xyz = |v: &serde_json::Value| Some([v[0].as_f64()?, v[1].as_f64()?, v[2].as_f64()?]);
+            let mut seen = mi::Seen::default();
+            for (path, list) in actors.as_object().into_iter().flatten() {
+                for a in list.as_array().into_iter().flatten() {
+                    let Some(p) = xyz(&a[2]) else { continue };
+                    seen.add(path, a[0].as_str().unwrap_or(""), &a[1].as_str().map(String::from).unwrap_or_else(|| a[1].to_string()), p, xyz(&a[3]), Some(&a[4]));
+                }
+            }
+            seen.finish();
+            seen.add_people(index["checks"].as_object_mut().unwrap());
+            index["icons"] = mi::game_icons(&raw["param"]).into();
+            let mut layouts = index["layouts"].as_object().cloned().unwrap_or_default();
+            index["rooms"] = mi::rooms_of(&raw["param"], seen.rooms, &mut layouts).into();
+            index["layouts"] = layouts.into();
+            index["holes"] = seen.holes.into();
+            index["format"] = mi::FORMAT.into();
+            println!("{index}");
             Ok(())
         })(),
         Some("mapindex") => (|| -> anyhow::Result<()> {
@@ -489,8 +542,14 @@ fn gen_seed(args: &[String]) -> anyhow::Result<()> {
     let game = crate::game::gamefs::GameFs::open(Path::new(&args[1]))?;
     let settings = golden_settings(&args[3])?;
     let t = std::time::Instant::now();
-    let g = crate::randomizer::pipeline::compose(&game, &settings, &|_| {})?;
-    let seed = crate::randomizer::finish::finish(&g, &settings, &|_| {})?;
+    // When each step starts, a counting step being told once.
+    let last = std::cell::RefCell::new(String::new());
+    let report = |m: &str| {
+        let step = m.split(|c: char| c == ':' || c.is_ascii_digit()).next().unwrap_or("").to_string();
+        if *last.borrow() != step { eprintln!("{:7.2} {m}", t.elapsed().as_secs_f64()); *last.borrow_mut() = step; }
+    };
+    let g = crate::randomizer::pipeline::compose(&game, &settings, &report)?;
+    let seed = crate::randomizer::finish::finish(&g, &settings, &report)?;
     crate::randomizer::finish::publish(Path::new(&args[2]), &seed)?;
     eprintln!("seed {:.1}s", t.elapsed().as_secs_f64());
     Ok(())
@@ -596,7 +655,7 @@ fn track_dump(args: &[String]) -> anyhow::Result<()> {
         *tally.entry(format!("{state}/{kind}")).or_insert(0) += 1;
         // « all »: every check, what decides it and what opens it.
         if want == Some("all") {
-            let need = if state == "blocked" { s.requirements(id).map(|r| r.iter().map(|(i, n)| if *n > 1 { format!("{i} x{n}") } else { i.clone() }).collect::<Vec<_>>().join(", ")).unwrap_or("?".into()) } else { String::new() };
+            let need = if state == "blocked" { s.requirements(id).map(|r| r.iter().map(|(i, n)| s.asked_as(i, *n)).map(|(i, n)| if n > 1 { format!("{i} x{n}") } else { i.clone() }).collect::<Vec<_>>().join(", ")).unwrap_or("?".into()) } else { String::new() };
             println!("{state}\t{}\t{}\t{}\t{need}", c["name"].as_str().unwrap_or(""), c["randomized"] == true, id);
         }
         if want.map(|w| w == state).unwrap_or(false) {
@@ -605,5 +664,141 @@ fn track_dump(args: &[String]) -> anyhow::Result<()> {
     }
     for (k, n) in tally { println!("{k}: {n}"); }
     if std::env::var("TRACKDUMP_REGIONS").is_ok() { for (age, r) in s.debug_regions() { println!("{age}: {}", r.join(" | ")); } }
+    Ok(())
+}
+fn place_data(args: &[String]) -> anyhow::Result<()> {
+    use serde_json::{json, Map, Value};
+    let (nup, out) = (Path::new(&args[1]), Path::new(&args[2]));
+    std::fs::create_dir_all(out)?;
+    let game = crate::game::gamefs::GameFs::open(nup)?;
+    let doc = |p: &str| -> anyhow::Result<Value> { Ok(crate::pyv::node_value(&byml::root_of(&if p.ends_with(".zs") { game.decompress(&game.read(p)?)? } else { game.read(p)? })?)) };
+    let raw = json!({"menu": doc("Game/MapMenuInfo/MapMenuInfo.game__ui__MapMenuInfo.bgyml")?, "capture": doc("Game/MapCaptureInfo/MapCaptureInfo.game__MapCaptureInfo.bgyml")?,
+        "param": doc("Banc/BancBasedResource/MapParam.byml.zs")?});
+    std::fs::write(out.join("raw.json"), serde_json::to_vec(&raw)?)?;
+    let mut masks = Map::new();
+    for m in game.members.keys().filter(|m| m.starts_with("UI/CustomTex/Map/") && m.ends_with(".bntx.zs") && !m.contains("/Mini_")) {
+        let Ok(img) = game.read(m).and_then(|d| game.decompress(&d)).and_then(|d| crate::tracker::map_index::decode_bntx(&d)) else { eprintln!("not read: {m}"); continue };
+        let (w, h) = (250u32, 180u32);
+        // One hex digit per cell: its strongest opacity.
+        let rows: Vec<String> = (0..h).map(|y| (0..w).map(|x| {
+            let (x0, x1, y0, y1) = (x * img.width() / w, ((x + 1) * img.width() / w).max(x * img.width() / w + 1), y * img.height() / h, ((y + 1) * img.height() / h).max(y * img.height() / h + 1));
+            let a = (y0..y1).flat_map(|py| (x0..x1).map(move |px| (px, py))).map(|(px, py)| img.get_pixel(px.min(img.width() - 1), py.min(img.height() - 1))[3]).max().unwrap_or(0);
+            char::from_digit((a >> 4) as u32, 16).unwrap()
+        }).collect()).collect();
+        masks.insert(m.clone(), json!({"size": [img.width(), img.height()], "rows": rows}));
+    }
+    std::fs::write(out.join("masks.json"), serde_json::to_vec(&masks)?)?;
+    let (maps, _, _) = crate::game::remake_world::scan_maps(&game, &|m| eprintln!("{m}"))?;
+    let mut actors = Map::new();
+    for (path, map) in &maps {
+        let rows: Vec<Value> = map.root.get("Actors").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|a| {
+            let round = |v: Option<&Value>| v.and_then(|v| v.as_array()).map(|l| l.iter().map(|x| (x.as_f64().unwrap_or(0.0) * 100.0).round() / 100.0).collect::<Vec<f64>>());
+            Some(json!([a.get("Gyaml")?, a.get("Hash").map(crate::pyv::int_str), round(a.get("Translate")), round(a.get("Scale")), a.get("Dynamic")]))
+        }).collect();
+        actors.insert(path.clone(), Value::Array(rows));
+    }
+    std::fs::write(out.join("actors.json"), serde_json::to_vec(&actors)?)?;
+    std::fs::write(out.join("index.json"), serde_json::to_vec(&crate::tracker::map_index::scan_game(nup, &|_| {})?)?)?;
+    println!("{} pictures, {} maps", masks.len(), actors.len());
+    Ok(())
+}
+
+/// Looks for save flags in the whole game: their entry in the game's own list, then every file that
+/// names them, with the events around.
+fn flag_use(args: &[String]) -> anyhow::Result<()> {
+    use crate::catalog::hashing::murmur3;
+    use crate::formats::byml::{self, Node};
+    let game = crate::game::gamefs::GameFs::open(Path::new(&args[1]))?;
+    let wanted: std::collections::HashMap<u32, String> = args[2..].iter().map(|a| (a.strip_prefix("0x").and_then(|h| u32::from_str_radix(h, 16).ok()).unwrap_or_else(|| murmur3(a)), a.clone())).collect();
+    fn entries(n: &Node, path: &str, wanted: &std::collections::HashMap<u32, String>, out: &mut Vec<String>) {
+        match n {
+            Node::Map(m) => {
+                if m.iter().any(|(k, v)| k == "Hash" && v.as_i64().is_some_and(|h| wanted.contains_key(&(h as u32)))) { out.push(format!("{path} {n:?}")); }
+                for (k, v) in m { entries(v, &format!("{path}/{k}"), wanted, out); }
+            }
+            Node::Arr(a) => for v in a { entries(v, path, wanted, out); },
+            _ => {}
+        }
+    }
+    let list = game.read_plain(crate::patching::item_build::GAMEDATA)?;
+    let mut found = vec![];
+    entries(&byml::load(&list)?.root, "", &wanted, &mut found);
+    for f in found { println!("liste du jeu | {f}"); }
+    let look = |path: &str, raw: &[u8]| {
+        let mut names = std::collections::BTreeSet::new();
+        for word in raw.split(|c| !(c.is_ascii_alphanumeric() || b"_.".contains(c))).filter(|w| (4..=128).contains(&w.len())) {
+            let word = std::str::from_utf8(word).unwrap_or("");
+            if wanted.contains_key(&murmur3(word)) { names.insert(word.to_string()); }
+        }
+        for h in wanted.keys() {
+            if raw.windows(4).any(|w| w == h.to_le_bytes()) { println!("nombre | {path} | {h:#010x}"); }
+        }
+        for name in &names { println!("nom | {path} | {name} = {:#010x}", murmur3(name)); }
+        if names.is_empty() || !raw.starts_with(b"BFEVFL") { return; }
+        let Ok(flow) = crate::evfl::parse_flow(raw) else { return };
+        let Some(chart) = flow.flowchart.as_ref() else { return };
+        for (i, e) in chart.events.iter().enumerate() {
+            let Some(p) = e.params() else { continue };
+            if p.data.iter().any(|(_, v)| names.iter().any(|n| format!("{v:?}").contains(&format!("\"{n}\"")))) {
+                println!("   {} {:?}{:?} {:?} | avant : {:?} | après : {:?}", e.name, chart.action_name(i), chart.query_name(i), p.data,
+                    chart.links_to(i).iter().map(|l| chart.events[l.0].name.clone()).collect::<Vec<_>>(), chart.next_events(i).iter().map(|n| chart.events[*n].name.clone()).collect::<Vec<_>>());
+            }
+        }
+    };
+    let kinds = [".bfevfl", ".ainb", ".byml", ".bgyml", ".pack", ".blarc", ".sarc", ".genvb"];
+    let mut read = 0;
+    for path in game.members.keys() {
+        if !kinds.iter().any(|k| path.strip_suffix(".zs").unwrap_or(path).ends_with(k)) || path == crate::patching::item_build::GAMEDATA { continue; }
+        let Ok(raw) = (if path.ends_with(".zs") { game.read(path).and_then(|r| game.decompress(&r)) } else { game.read(path) }) else { println!("illisible | {path}"); continue };
+        read += 1;
+        match byml::sarc(&raw) {
+            Ok(inside) if raw.starts_with(b"SARC") => for (name, data) in inside.iter() { look(&format!("{path} > {name}"), data); },
+            _ => look(path, &raw),
+        }
+    }
+    println!("{read} fichiers lus");
+    Ok(())
+}
+
+/// Follows the running game: its map, each position it keeps of Link, the one the tracker picks, the
+/// floor found from it. At the end, every other Vector3 that changed meanwhile.
+fn live_pos(args: &[String]) -> anyhow::Result<()> {
+    use crate::tracker::{live_memory as live, map_index as mi};
+    let seconds: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(20);
+    let index = mi::load_cached(None);
+    let mut game = live::LiveGameData::new();
+    let mut before: std::collections::HashMap<u32, [f32; 3]> = Default::default();
+    let mut changes: std::collections::BTreeMap<u32, (usize, [f32; 3])> = Default::default();
+    let short = |v: Option<&[f32; 3]>| v.map(|v| format!("{:8.2} {:7.2} {:8.2}", v[0], v[1], v[2])).unwrap_or_else(|| "absent".into());
+    println!("carte | etage | retenue | Player_Pos_For_Map | PlayerStatus.CurrentPos | World_PlayerPos");
+    let start = std::time::Instant::now();
+    let mut shown = 0;
+    let mut map_flag = None;
+    while start.elapsed().as_secs() < seconds {
+        match (game.location(), game.all_vectors()) {
+            (Ok((banc, pos)), Ok(all)) => {
+                for (h, v) in &all { if before.get(h).is_some_and(|b| b != v) { let c = changes.entry(*h).or_insert((0, *v)); c.0 += 1; c.1 = *v; } }
+                let key = banc.as_deref().map(mi::map_key).unwrap_or_default();
+                let floor = pos.zip(index.as_ref()).and_then(|(p, i)| mi::floor_of(i, &key, p.map(|x| x as f64)));
+                if start.elapsed().as_millis() >= shown * 500 {
+                    shown += 1;
+                    println!("{key} | {} | {} | {}", floor.as_deref().unwrap_or("-"), short(pos.as_ref()), live::POSITIONS.map(|h| short(all.get(&h))).join(" | "));
+                }
+                before = all;
+                // Goes with the game's map being there or not, name unknown.
+                let flag = game.read_snapshot().ok().and_then(|s| s.bools.get(&0x4608_0375).copied());
+                if flag != map_flag { println!("drapeau 0x46080375 : {map_flag:?} -> {flag:?}"); map_flag = flag; }
+            }
+            (Err(e), _) | (_, Err(e)) => { println!("{e}"); std::thread::sleep(std::time::Duration::from_secs(1)); }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    println!("Positions qui ont change (hash, nombre de fois, derniere valeur) :");
+    for (h, (n, v)) in changes { println!("{h:#010x} | {n} | {}", short(Some(&v))); }
+    if let Ok(s) = game.read_snapshot() {
+        for name in ["KokiriForest_Tutorial_BasicGuide", "HaveTalked.Npc_Navi", "HavePlayedEvent.Dm_Kokiri_0030", "HavePlayedEvent.Dm_Kokiri_0045", "HavePlayedEvent.Dm_Kokiri_0050"] {
+            println!("{name} = {:?}", s.bools.get(&crate::catalog::hashing::murmur3(name)));
+        }
+    }
     Ok(())
 }

@@ -6,10 +6,11 @@
 use crate::archipelago::{bridge, client::{ArchipelagoClient, GameMemory, LiveDelivery}};
 use crate::game::{extra_sources::Entries, remake_world::Groups};
 use crate::logic::{rando_options as ro, world::WORLD};
-use crate::randomizer::full_randomizer::{plan_within, prepare, DetRandom, FillContext};
+use crate::randomizer::full_randomizer::{plan_unchecked, plan_within, prepare, DetRandom, FillContext};
+use crate::randomizer::second_check::{self, flag, owned, session};
 use anyhow::{anyhow, bail, Result};
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -43,14 +44,24 @@ pub fn run(args: &[String]) -> Result<()> {
     let scan = load(&args[2])?;
     match args[1].as_str() {
         "options" => options(&scan, &args[3..]),
+        // <out.apworld>: the apworld of this build for the same scan of the game, without the game.
+        "apworld" => {
+            let build = crate::pyjson::read(std::path::Path::new(&args[2]))?["game_build"].as_str().unwrap_or("").to_string();
+            let catalog = crate::archipelago::apworld::build_catalog(&WORLD, &scan.groups, &scan.enemies, &scan.extra, &build, &|_| {})?;
+            crate::archipelago::apworld::write_apworld(&catalog, std::path::Path::new(&args[3]))?;
+            Ok(())
+        }
         // [players] [seed] [preset of the first two players]
         "room" => room(&scan, args.get(5).and_then(|n| n.parse().ok()).unwrap_or(3), args.get(3).and_then(|n| n.parse().ok()).unwrap_or(2), args.get(4).map(|s| s.as_str()).unwrap_or("a")),
         // [preset indexes]: the tracker beside the generator, item after item.
         "tracker" => tracker(&scan, &args[3..]),
         // <preset index> <number of draws> [option=json]…: places the generator opens sooner than the tracker.
+        "both" => both(&scan, args[3].parse()?, args[4].parse()?, &args[5..]),
         "careful" => careful(&scan, args[3].parse()?, args[4].parse()?, &args[5..]),
         // <preset index> <number of seeds> [option=json]…: seeds of the generator finished with the tracker's rules?
         "finish" => finish(&scan, args[3].parse()?, args[4].parse()?, &args[5..]),
+        // <trial.json> <number of seeds>: seeds whose near places hold the wanted items, for the tries in the game.
+        "find" => find(&scan, &args[3], args[4].parse()?),
         // [option=json]… on the « everything » card: what decides every check of the tracker.
         "needs" => {
             let (options, forest) = changed(2, &args[3..])?;
@@ -59,6 +70,8 @@ pub fn run(args: &[String]) -> Result<()> {
             for (id, members, needs) in session("needs", &plan, &[], &options)?.debug_needs() { println!("{id}\t{}\t{}\t{}", names.get(id.as_str()).unwrap_or(&""), members.join(" + "), needs.join(", ")); }
             Ok(())
         }
+        // <preset index> <number of seeds> <file> [option=json]…: where every item falls, one line of JSON a seed.
+        "variety" => variety(&scan, args[3].parse()?, args[4].parse()?, &args[5], &args[6..]),
         // <catalog> <folder>: the apworld and one YAML per Archipelago card, for a real Archipelago.
         "make" => make(&scan, std::path::Path::new(&args[3])),
         // <catalog> <patch>…: the patches of a real Archipelago, imported as the Toolbox does.
@@ -129,26 +142,6 @@ fn options(scan: &Scan, only: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// What a tracker session needs of a solo plan. One flag per copy of every real item, so that the
-/// tracker knows all that Link holds.
-fn flag(g: &str) -> u32 { crate::catalog::hashing::murmur3(&format!("sim.{g}")) }
-fn owned(item: &str, n: i64) -> u32 { flag(&format!("{item}|{n}")) }
-fn session(name: &str, plan: &Value, real: &[String], options: &Map<String, Value>) -> Result<crate::tracker::auto_tracker::TrackerSession> {
-    let item_of: HashMap<&str, &str> = plan["placements"].as_array().into_iter().flatten().map(|p| (p["id"].as_str().unwrap_or(""), p["item"].as_str().unwrap_or(""))).collect();
-    let rows: Map<String, Value> = plan["checks"].as_array().into_iter().flatten().map(|p| {
-        let g = p["id"].as_str().unwrap_or("");
-        let item = item_of.get(g);
-        (g.to_string(), json!({"collection": item.map(|_| json!({"type": "bool", "hash": flag(g).to_string()})), "item": item.unwrap_or(&""),
-            "reward": "", "logic": p["logic"], "location": plan["matches"].get(g).map(|_| format!("Remake|{g}"))}))
-    }).collect();
-    let inventory: Vec<Value> = real.iter().flat_map(|i| (1..=if i == "Gold Skulltula Token" { 100 } else { 10 }).map(move |n| json!({"item": i, "count": n, "hash": owned(i, n).to_string()}))).collect();
-    let seed = json!({"seed_id": format!("sim{name}"), "checks": plan["checks"], "tracking": {"seed_marker": "100", "checks": rows, "inventory": inventory, "souls": [],
-        "logic": plan["tracking_logic"], "logic_world_sha256": WORLD.fingerprint(), "known_bool64": []}});
-    let mut s = crate::tracker::auto_tracker::TrackerSession::new(&std::env::temp_dir(), "sim", "x", None, Some(&std::env::temp_dir().join(format!("oot-sim-{name}"))), Some(&seed))?;
-    s.manifest["settings"] = json!({"full": options});
-    Ok(s)
-}
-
 /// A card's options with changes « option=json » (open_forest is one of the world's extras).
 fn changed(card: usize, changes: &[String]) -> Result<(Map<String, Value>, bool)> {
     let (mut v, x) = crate::gui::newseed::preset_pick(card);
@@ -159,6 +152,84 @@ fn changed(card: usize, changes: &[String]) -> Result<(Map<String, Value>, bool)
         if k == "open_forest" { forest = j == json!(true); } else { v.insert(k.into(), j); }
     }
     Ok((ro::validate(&v, true)?, forest))
+}
+
+/// Trial seeds: {"card", "values": {option: value}, "x": [forest, skulltulas by day, skip locked], "c": comfort, "name",
+/// "near": [check], "want": [item]} → the seeds with the most wanted items at the near places. The plan is the one the
+/// Toolbox makes for the same seed text, settings and game.
+fn find(scan: &Scan, file: &str, seeds: usize) -> Result<()> {
+    let t: Value = serde_json::from_slice(&std::fs::read(file)?)?;
+    let (mut v, _) = crate::gui::newseed::preset_pick(t["card"].as_u64().unwrap_or(0) as usize);
+    for (k, x) in t["values"].as_object().into_iter().flatten() { v.insert(k.clone(), x.clone()); }
+    let on = |i: usize| t["x"][i].as_bool().unwrap_or(false);
+    let list = |k: &str| t[k].as_array().into_iter().flatten().filter_map(|x| regex::Regex::new(&format!("^({})$", x.as_str()?)).ok()).collect::<Vec<_>>();
+    let (near, want) = (list("near"), list("want"));
+    let pins: Vec<(regex::Regex, regex::Regex)> = t["pins"].as_object().into_iter().flatten()
+        .filter_map(|(p, i)| Some((regex::Regex::new(&format!("^({p})$")).ok()?, regex::Regex::new(&format!("^({})$", i.as_str()?)).ok()?))).collect();
+    let mut x = crate::randomizer::new_seed::Extras { open_forest: on(0), skulltulas_day: on(1), fast_chests: true, skip_locked: on(2), skip_dialogues: on(2), ..Default::default() };
+    x.read_comfort(&t["c"]);
+    let code = crate::gui::newseed::code_of(t["card"].as_u64().unwrap_or(0) as usize, 0, &v, x, &json!(50));
+    println!("code: {code}");
+    // Typed in the app, the code must give the very same seed.
+    let (read, extras, _) = crate::gui::newseed::settings_of(&code)?;
+    let id = |v: &Map<String, Value>, x| crate::randomizer::randomizer_core::settings_identity(&crate::randomizer::new_seed::custom_settings(v, "code", x)?);
+    if id(&v, x)? != id(&read, extras)? { bail!("the code does not give back these settings"); }
+    // The page must accept these choices too.
+    let refused = crate::gui::newseed::warnings(&read);
+    if !refused.is_empty() { bail!("the page refuses these choices: {}", refused.join(" ")); }
+    let best: Mutex<Vec<(usize, String, Vec<String>)>> = Mutex::new(vec![]);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let work = || -> Result<()> { loop {
+        let n = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if n >= seeds { return Ok(()); }
+        let n = t["first"].as_u64().unwrap_or(0) as usize + n;
+        let seed = format!("{}-{n}", t["name"].as_str().unwrap_or("essai"));
+        let settings = crate::randomizer::new_seed::custom_settings(&v, &seed, x)?;
+        let key = crate::randomizer::randomizer_core::settings_identity(&settings)?;
+        let options = settings.full.clone().unwrap();
+        let plan = match plan_within(5, &WORLD, &options, &scan.groups, &scan.enemies, &key, x.open_forest, Some(&scan.extra), &|_| {}) {
+            Ok(p) => p, Err(e) => { println!("{seed}: {e:#}"); continue }
+        };
+        let names: HashMap<&str, &str> = plan["checks"].as_array().into_iter().flatten().map(|p| (p["id"].as_str().unwrap_or(""), p["name"].as_str().unwrap_or(""))).collect();
+        let mut held: Vec<(String, String)> = plan["placements"].as_array().into_iter().flatten().filter_map(|p| Some((names.get(p["id"].as_str()?)?.to_string(), p["item"].as_str()?.to_string())))
+            .filter(|(c, _)| near.iter().any(|r| r.is_match(c))).collect();
+        held.sort();
+        // « pins »: this place, that item.
+        let pinned = pins.iter().filter(|(p, i)| plan["placements"].as_array().into_iter().flatten().any(|x| {
+            let name = x["id"].as_str().and_then(|g| names.get(g)).copied().unwrap_or("");
+            p.is_match(name) && i.is_match(x["item"].as_str().unwrap_or(""))
+        })).count();
+        let score = pinned + want.iter().filter(|r| held.iter().any(|(_, i)| r.is_match(i))).count();
+        if let Some(folder) = t["out"].as_str() {
+            let rows: BTreeMap<String, Value> = plan["placements"].as_array().into_iter().flatten().map(|x| (x["id"].as_str().unwrap_or("").to_string(), json!([names.get(x["id"].as_str().unwrap_or("")), x["item"], x["sphere"]]))).collect();
+            std::fs::write(std::path::Path::new(folder).join(format!("{seed}.json")), json!({"seed": seed, "identity": key, "score": score, "placements": rows}).to_string())?;
+        }
+        best.lock().unwrap().push((score, seed, held.into_iter().map(|(c, i)| format!("{c} = {i}")).collect()));
+    } };
+    let failed: Vec<String> = std::thread::scope(|t| (0..4).map(|_| t.spawn(work)).collect::<Vec<_>>().into_iter().filter_map(|h| h.join().unwrap().err().map(|e| e.to_string())).collect());
+    if !failed.is_empty() { bail!("{}", failed.join("; ")); }
+    let mut best = best.into_inner().unwrap();
+    best.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    for (score, seed, held) in best.into_iter().take(3) { println!("{seed}: {score} of {} wanted\n  {}", want.len() + pins.len(), held.join("\n  ")); }
+    Ok(())
+}
+
+/// Random inventories: what both sets of rules open together, a line each, to compare with the apworld's Python.
+fn both(scan: &Scan, card: usize, draws: usize, changes: &[String]) -> Result<()> {
+    let (options, forest) = changed(card, changes)?;
+    let key = format!("both|{card}");
+    let c = prepare(&WORLD, &options, &scan.groups, &scan.enemies, &key, forest, None, Some(&scan.extra))?;
+    println!("{}", json!({"options": options, "open_forest": forest, "seed_key": key}));
+    for n in 0..draws {
+        let mut rng = DetRandom::derived(&format!("{key}|{n}"));
+        let share = 100 + 100 * (n % 10);
+        let mut counts: BTreeMap<String, i64> = BTreeMap::new();
+        for i in c.pool.iter().filter(|i| c.relevant.contains(*i)) { if rng.below(1000) < share { *counts.entry(i.clone()).or_insert(0) += 1; } }
+        let (state, open, _) = c.sweep_both(&HashMap::new(), Some(&counts.clone().into_iter().collect()), false);
+        let open: BTreeSet<&str> = open.iter().filter_map(|l| l.strip_prefix("Remake|")).filter(|g| c.shuffled.contains(*g)).collect();
+        println!("{}", json!({"counts": counts, "open": open, "won": state.has("Triforce", 1)}));
+    }
+    Ok(())
 }
 
 /// Random inventories, both logics: the places the generator opens although the tracker does not.
@@ -200,27 +271,68 @@ fn careful(scan: &Scan, card: usize, draws: usize, changes: &[String]) -> Result
 fn replay<'a>(scan: &'a Scan, plan: &Value, options: &Map<String, Value>, key: &str, forest: bool) -> Result<(FillContext<'a>, HashMap<String, String>, bool, Vec<String>)> {
     let c = prepare(&WORLD, options, &scan.groups, &scan.enemies, key, forest, None, Some(&scan.extra))?;
     let placed: HashMap<String, String> = plan["placements"].as_array().into_iter().flatten().map(|p| (p["id"].as_str().unwrap_or("").to_string(), p["item"].as_str().unwrap_or("").to_string())).collect();
-    let (held, shut) = session("replay", plan, &[], options)?.debug_play(&c.logic, &c.base, &placed, c.starting.clone());
-    Ok((c, placed, held.get("Triforce").copied().unwrap_or(0) > 0, shut))
+    let (won, shut) = second_check::play(&c, plan, &placed, options)?;
+    Ok((c, placed, won, shut))
+}
+
+/// The placements of many solo seeds: [place, name, zone, item, sphere] a check, to count what comes back.
+fn variety(scan: &Scan, card: usize, seeds: usize, out: &str, changes: &[String]) -> Result<()> {
+    let (options, forest) = changed(card, changes)?;
+    let c = prepare(&WORLD, &options, &scan.groups, &scan.enemies, "variety", forest, None, Some(&scan.extra))?;
+    // What is open with nothing found yet, and the pool: what an even draw would give.
+    let mut start: Vec<String> = c.sweep(&HashMap::new(), None, false).1.iter().filter_map(|l| l.strip_prefix("Remake|").map(String::from)).filter(|g| c.shuffled.contains(g)).collect();
+    start.sort();
+    let mut important: Vec<&String> = c.relevant.iter().collect();
+    important.sort();
+    let careful: Vec<&String> = c.shuffled.iter().filter(|g| crate::randomizer::full_randomizer::CAREFUL.contains_key(*g)).collect();
+    let head = json!({"start": start, "pool": c.pool, "important": important, "careful": careful, "shuffled": c.shuffled.len()}).to_string();
+    let (next, lines, errors) = (AtomicUsize::new(0), Mutex::new(vec![head]), Mutex::new(0usize));
+    let t = Instant::now();
+    std::thread::scope(|s| for _ in 0..4 { s.spawn(|| loop {
+        let n = next.fetch_add(1, Ordering::Relaxed);
+        if n >= seeds { break; }
+        let key = format!("variety|{n}");
+        match plan_within(60, &WORLD, &options, &scan.groups, &scan.enemies, &key, forest, Some(&scan.extra), &|_| {}) {
+            Ok(p) => {
+                let rows: HashMap<&str, &Value> = p["checks"].as_array().into_iter().flatten().map(|c| (c["id"].as_str().unwrap_or(""), c)).collect();
+                let list: Vec<Value> = p["placements"].as_array().into_iter().flatten().map(|x| {
+                    let id = x["id"].as_str().unwrap_or("");
+                    json!([id, rows.get(id).map(|c| c["name"].clone()), rows.get(id).map(|c| c["zone"].clone()), x["item"], x["sphere"]])
+                }).collect();
+                lines.lock().unwrap().push(json!({"attempts": p["attempts"], "placements": list}).to_string());
+            }
+            Err(_) => *errors.lock().unwrap() += 1,
+        }
+    }); });
+    let lines = lines.into_inner().unwrap();
+    println!("card {card}: {} seeds, {} failed, {:.1}s", lines.len(), errors.into_inner().unwrap(), t.elapsed().as_secs_f32());
+    std::fs::write(out, lines.join("\n"))?;
+    Ok(())
 }
 
 /// Seeds the generator calls beatable, played with the tracker's rules (the newest in-game findings).
 fn finish(scan: &Scan, card: usize, seeds: usize, changes: &[String]) -> Result<()> {
     let (options, forest) = changed(card, changes)?;
-    let (next, closed) = (std::sync::atomic::AtomicUsize::new(0), Mutex::new((0usize, BTreeMap::<String, usize>::new())));
+    let (next, closed) = (std::sync::atomic::AtomicUsize::new(0), Mutex::new((0usize, BTreeMap::<String, usize>::new(), 0usize)));
     let one = |n: usize| -> Result<()> {
         let key = format!("finish|{card}|{n}");
-        let plan = plan_within(15, &WORLD, &options, &scan.groups, &scan.enemies, &key, forest, Some(&scan.extra), &|_| {})?;
+        // The first plan the generator would keep alone, then the one it gives once the tracker's rules have their say.
+        let plan = plan_unchecked(15, &WORLD, &options, &scan.groups, &scan.enemies, &key, forest, Some(&scan.extra), &|_| {})?;
         let (c, placed, won, shut) = replay(scan, &plan, &options, &key, forest)?;
+        let again = if won { true } else {
+            let plan = plan_within(crate::randomizer::full_randomizer::MAX_ATTEMPTS, &WORLD, &options, &scan.groups, &scan.enemies, &key, forest, Some(&scan.extra), &|_| {})?;
+            replay(scan, &plan, &options, &key, forest)?.2
+        };
         let names: HashMap<&str, &str> = plan["checks"].as_array().into_iter().flatten().map(|p| (p["id"].as_str().unwrap_or(""), p["name"].as_str().unwrap_or(""))).collect();
         // The first places the generator counts on although the tracker keeps them closed.
         let spheres = c.sweep(&placed, None, false).2;
         let order: Vec<String> = spheres.iter().flatten().filter_map(|l| l.strip_prefix("Remake|")).filter(|g| shut.iter().any(|x| x == g) && c.relevant.contains(&placed[*g])).take(4).map(String::from).collect();
-        println!("seed {n}: {}\t{} closed\t{}", if won { "won" } else { "STUCK" }, shut.len(),
+        println!("seed {n}: {}\t{} closed\t{}", if won { "won" } else if again { "drawn again" } else { "STUCK" }, shut.len(),
             if won { String::new() } else { order.iter().map(|g| format!("{} = {}", names.get(g.as_str()).unwrap_or(&""), placed[g])).collect::<Vec<_>>().join("; ") });
         let mut l = closed.lock().unwrap();
-        if !won { l.0 += 1; }
-        else { for g in shut { *l.1.entry(names.get(g.as_str()).unwrap_or(&"").to_string()).or_insert(0) += 1; } }
+        if !won { l.2 += 1; }
+        if !again { l.0 += 1; }
+        if won { for g in shut { *l.1.entry(names.get(g.as_str()).unwrap_or(&"").to_string()).or_insert(0) += 1; } }
         Ok(())
     };
     let errors: Mutex<Vec<String>> = Mutex::new(vec![]);
@@ -229,8 +341,8 @@ fn finish(scan: &Scan, card: usize, seeds: usize, changes: &[String]) -> Result<
         if n >= seeds { break; }
         if let Err(e) = one(n) { errors.lock().unwrap().push(format!("{n}: {e}")); }
     }); });
-    let (stuck, shut) = closed.into_inner().unwrap();
-    println!("card {card}: {stuck} stuck of {seeds}; closed at the end of a won seed: {shut:?}");
+    let (stuck, shut, redrawn) = closed.into_inner().unwrap();
+    println!("card {card}: {stuck} stuck of {seeds}, {redrawn} drawn again; closed at the end of a won seed: {shut:?}");
     for e in errors.into_inner().unwrap() { println!("error {e}"); }
     Ok(())
 }
@@ -730,7 +842,7 @@ fn play(scan: &Scan, address: &str, paths: &[String]) -> Result<()> {
                 }
             }
             for i in got { *p.have.entry(i).or_insert(0) += 1; }
-            let (state, collected, _) = p.c.sweep(&HashMap::new(), Some(&p.have), false);
+            let (state, collected, _) = p.c.sweep_both(&HashMap::new(), Some(&p.have), false);
             let won = state.has("Triforce", 1);
             let mut free: Vec<String> = p.c.shuffled.iter().filter(|g| !p.done.contains(*g) && (won || collected.contains(&format!("Remake|{g}")))).cloned().collect();
             free.sort();

@@ -177,6 +177,94 @@ fn visibility_ai(raw: Option<&[u8]>, flag: &str, filename: &str, materials: &[St
 
 fn row_id(r: &Node) -> &str { r.get("__RowId").and_then(|v| v.as_str()).unwrap_or("") }
 
+/// What the packs of a source actor share, read once: pack, components, model and the project it names.
+struct Source { pack: Pack, components: Vec<(String, Node)>, model: Node, project: String, fmdb: String }
+impl Source {
+    fn read(source: &str, read_pack: ReadPack) -> Result<Source> {
+        let pack = read_pack(source)?.ok_or_else(|| anyhow!("pack {source}"))?;
+        let components = resolve_components(&pack, source)?;
+        let model_ref = components.iter().find(|(k, _)| k == "ModelInfoRef").and_then(|(_, v)| v.as_str()).unwrap_or("");
+        let model = merged(&pack, model_ref)?;
+        let text = |k: &str| model.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let (project, fmdb) = (text("ModelProjectName"), text("FmdbName"));
+        Ok(Source { pack, components, model, project, fmdb })
+    }
+    fn gold_project(&self) -> String { format!("Rando_{}", self.project) }
+    fn text(&self, key: &str) -> &str { self.components.iter().find(|(k, _)| k == key).and_then(|(_, v)| v.as_str()).unwrap_or("") }
+    /// What the game writes in the save once this source is broken.
+    fn setting(&self) -> &str { self.text("ActorGameDataSetting") }
+    /// Trees and a few bushes save nothing: they already come back with their item.
+    fn recorded(&self) -> bool { !self.setting().is_empty() && !self.setting().contains("AlwaysRespawn") }
+}
+/// A model file: with its gold materials, what was renamed in it, all its materials.
+struct Gold { model: Vec<u8>, remaps: Vec<(String, String)>, materials: Vec<String> }
+
+/// The pack of `actor`: the source, back with its item until `flag` is set, and until then with a
+/// gold copy of its model when one exists (`materials`: those of the model).
+fn source_pack(actor: &str, source: &str, flag: &str, from: &Source, materials: Option<&[String]>, respawn: Option<&Pack>, global_ai: &Pack, templates: &BTreeMap<&str, Value>) -> Result<Vec<u8>> {
+    let mut cloned: Pack = from.pack.clone();
+    let mut overrides = if from.recorded() { respawn_overrides(&mut cloned, from.text("DeathRef"), respawn)? } else { vec![] };
+    if let Some(materials) = materials {
+        let mut model = from.model.clone();
+        model.set("SubModels", Node::Arr(vec![map(vec![("FmdbName", Node::str(&from.fmdb)), ("ModelProjectName", Node::str(&from.gold_project()))])]));
+        model.set("IsExclusiveControl", Node::Bool(false));
+        let model_ref = format!("Component/ModelInfo/{actor}.engine__component__ModelInfo.bgyml");
+        put(&mut cloned, &model_ref, dump_root(model));
+        let ai_ref = Some(from.text("AIInfoRef")).filter(|s| !s.is_empty());
+        let mut info = match ai_ref { Some(r) => merged(&from.pack, r)?, None => Node::Map(vec![]) };
+        let native_ai = info.get("RootAIRef").and_then(|v| v.as_str()).filter(|s| !s.is_empty())
+            .map(|r| format!("AI/{}b", r.rsplit('/').next().unwrap()));
+        let filename = format!("{actor}.root");
+        let native_raw = match &native_ai {
+            Some(n) => Some(get(&from.pack, n).or_else(|| get(global_ai, n)).ok_or_else(|| anyhow!("Cannot build source texture AI for {source}"))?),
+            None => None,
+        };
+        let ai = visibility_ai(native_raw.map(|r| r.as_slice()), flag, &filename, materials, templates)
+            .map_err(|e| anyhow!("Cannot build source texture AI for {source}: {e}"))?;
+        put(&mut cloned, &format!("AI/{filename}.ainb"), ai);
+        info.set("RootAIRef", Node::str(&format!("Work/AI/Root/{filename}.ain")));
+        let info_ref = format!("AI/AIInfo/{actor}.engine__actor__AIInfo.bgyml");
+        put(&mut cloned, &info_ref, dump_root(info));
+        overrides.push(("ModelInfoRef", Node::str(&format!("?{model_ref}"))));
+        overrides.push(("AIInfoRef", Node::str(&format!("?{info_ref}"))));
+        overrides.push(("PreActorSettingRef", Node::str("?ActorSystem/PreActorSetting/ActorOnly.game__actor__PreActorSetting.bgyml")));
+    }
+    put(&mut cloned, &format!("Actor/{actor}.engine__actor__ActorParam.bgyml"), dump_root(map(vec![
+        ("$parent", Node::str(&format!("Work/Actor/{source}.engine__actor__ActorParam.gyml"))), ("Components", map(overrides))])));
+    Ok(byml::build_sarc(&cloned, 8))
+}
+
+/// The game writes every broken source in the save (`IsRespawn`), even when its item was never
+/// picked up: the item would be lost for good. A shuffled source gets the settings of the game's
+/// own "_Respawn" variants instead: it comes back, and drops its item again, until the check is
+/// recorded. A source that the game never shows again (NoRespawn) disappears with its check
+/// (`Presence` on the map actor).
+const ALWAYS_RESPAWN: &str = "?Component/ActorGameDataSetting/AlwaysRespawn.game__component__ActorGameDataSetting.bgyml";
+const RESPAWN_MODEL: &str = "Obj_Pot_A_02_Respawn";
+const RESPAWN_DEATH: &str = "Component/DeathParam/Obj_AllowDeathDuringEventIfNotAffiliationAIGroup_AlwaysRespawn.game__component__DeathParam.bgyml";
+/// The two death settings that the game itself replaces in its "_Respawn" pots and bushes.
+const REPLACED_DEATHS: [&str; 2] = ["Obj_Pot_A_01", "Obj_AllowDeathDuringEventIfNotAffiliationAIGroup"];
+
+fn respawn_overrides(pack: &mut Pack, death: &str, respawn: Option<&Pack>) -> Result<Vec<(&'static str, Node)>> {
+    let mut overrides = vec![("ActorGameDataSetting", Node::str(ALWAYS_RESPAWN))];
+    let name = death.rsplit('/').next().and_then(|d| d.split('.').next()).unwrap_or("");
+    if REPLACED_DEATHS.contains(&name) {
+        let model = respawn.ok_or_else(|| anyhow!("pack {RESPAWN_MODEL}"))?;
+        let mut path = Some(RESPAWN_DEATH.to_string());
+        while let Some(p) = path {
+            // The last parent (Default) belongs to the whole game: no pack holds it.
+            let Some(raw) = get(model, &p).cloned() else {
+                if p == RESPAWN_DEATH { bail!("missing {p}"); }
+                break;
+            };
+            path = byml::load(&raw)?.root.get("$parent").and_then(|v| v.as_str()).and_then(pack_path);
+            put(pack, &p, raw);
+        }
+        overrides.push(("DeathRef", Node::str(&format!("?{RESPAWN_DEATH}"))));
+    }
+    Ok(overrides)
+}
+
 /// Build source packs/models/textures and repoint only shuffled map instances.
 pub fn build_files(records: &mut [Value], maps: &Maps, raw_maps: &mut BTreeMap<String, Vec<u8>>, read_pack: ReadPack, read_raw: ReadRaw, tables: &mut Tables) -> Result<NewFiles> {
     let mut files = NewFiles::new();
@@ -193,7 +281,16 @@ pub fn build_files(records: &mut [Value], maps: &Maps, raw_maps: &mut BTreeMap<S
     templates.insert("hold", pick(&event, "ExecuteGenericDummyAction")?);
     templates.insert("visible", pick(&stalchild, "OneshotModelSetMaterialVisible")?);
     let mut documents: BTreeMap<String, byml::Document> = BTreeMap::new();
-    let mut model_cache: BTreeMap<String, (Vec<u8>, Vec<(String, String)>, Vec<String>)> = BTreeMap::new();
+    let mut golds: BTreeMap<String, Gold> = BTreeMap::new();
+    let mut sources: BTreeMap<String, Source> = BTreeMap::new();
+    // Packs to build once the list is known: path, actor, source, flag, model file.
+    let mut wanted: Vec<(String, String, String, String, String)> = vec![];
+    let mut listed = std::collections::HashSet::new();
+    let mut places: Vec<(String, BTreeMap<String, usize>)> = vec![];
+    for name in ["ActorInfo", "GameActorInfo"] {
+        let rows = &tables.iter().find(|(n, _)| n == name).ok_or_else(|| anyhow!("table {name}"))?.1;
+        places.push((name.to_string(), rows.iter().enumerate().map(|(i, r)| (row_id(r).to_string(), i)).collect()));
+    }
     for record in records.iter_mut() {
         let flag = record["flag"].as_str().unwrap_or("").to_string();
         let kind = record["kind"].as_str().unwrap_or("").to_string();
@@ -202,29 +299,25 @@ pub fn build_files(records: &mut [Value], maps: &Maps, raw_maps: &mut BTreeMap<S
             let variant = &mut record["variants"][vi];
             let source = variant["source"].as_str().unwrap_or("").to_string();
             if source.is_empty() || kind != "pickup" { continue; }
-            let pack = read_pack(&source)?.ok_or_else(|| anyhow!("pack {source}"))?;
-            let components = resolve_components(&pack, &source)?;
-            let comp = |k: &str| components.iter().find(|(x, _)| x == k).map(|(_, v)| v.clone());
-            let mut model = merged(&pack, comp("ModelInfoRef").and_then(|v| v.as_str().map(String::from)).as_deref().unwrap_or(""))?;
-            let project = model.get("ModelProjectName").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let fmdb = model.get("FmdbName").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if !sources.contains_key(&source) { sources.insert(source.clone(), Source::read(&source, read_pack)?); }
+            let from = &sources[&source];
+            let (project, fmdb) = (&from.project, &from.fmdb);
             let model_path = format!("Model/{project}.{fmdb}.bfres.zs");
-            if !model_cache.contains_key(&model_path) {
+            if !golds.contains_key(&model_path) {
                 let raw = read_raw(&model_path)?;
-                let (gold, remaps) = gold_model(&raw)?;
-                model_cache.insert(model_path.clone(), (gold, remaps, material_names(&raw)?));
+                let (model, remaps) = gold_model(&raw)?;
+                golds.insert(model_path.clone(), Gold { model, remaps, materials: material_names(&raw)? });
             }
-            let (gold, remaps, materials) = model_cache[&model_path].clone();
-            if remaps.is_empty() {
-                variant["texture_skip"] = json!(format!("No compatible supplied texture for {fmdb}"));
-                continue;
-            }
-            if model.get("SubModels").map(|v| match v { Node::Arr(a) => !a.is_empty(), Node::Map(m) => !m.is_empty(), Node::Null => false, _ => true }).unwrap_or(false) {
+            let gold = &golds[&model_path];
+            let textured = !gold.remaps.is_empty();
+            if !textured { variant["texture_skip"] = json!(format!("No compatible supplied texture for {fmdb}")); }
+            if !textured && !from.recorded() { continue; }
+            if textured && from.model.get("SubModels").map(|v| match v { Node::Arr(a) => !a.is_empty(), Node::Map(m) => !m.is_empty(), Node::Null => false, _ => true }).unwrap_or(false) {
                 bail!("Source already has submodels: {source}");
             }
-            let gold_project = format!("Rando_{project}");
-            files.insert(format!("Model/{gold_project}.{fmdb}.bfres.zs"), (gold, model_path.clone()));
-            for (old, new) in &remaps {
+            let gold_file = format!("Model/{}.{fmdb}.bfres.zs", from.gold_project());
+            if textured && !files.contains_key(&gold_file) { files.insert(gold_file, (gold.model.clone(), model_path.clone())); }
+            for (old, new) in &gold.remaps {
                 let dest = format!("Tex/{new}.bntx.zs");
                 if !files.contains_key(&dest) {
                     files.insert(dest, (zstd::stream::decode_all(asset(new)?)?, format!("Tex/{old}.bntx.zs")));
@@ -233,41 +326,18 @@ pub fn build_files(records: &mut [Value], maps: &Maps, raw_maps: &mut BTreeMap<S
             let key = hex::encode(Sha256::digest(format!("{flag}/{source}").as_bytes()))[..16].to_string();
             let actor = format!("Obj_RandoSource_{key}");
             let path = format!("Pack/Actor/{actor}.pack.zs");
-            if !files.contains_key(&path) {
-                let mut cloned: Pack = pack.clone();
-                model.set("SubModels", Node::Arr(vec![map(vec![("FmdbName", Node::str(&fmdb)), ("ModelProjectName", Node::str(&gold_project))])]));
-                model.set("IsExclusiveControl", Node::Bool(false));
-                let model_ref = format!("Component/ModelInfo/{actor}.engine__component__ModelInfo.bgyml");
-                put(&mut cloned, &model_ref, dump_root(model.clone()));
-                let ai_ref = comp("AIInfoRef").and_then(|v| v.as_str().map(String::from)).filter(|s| !s.is_empty());
-                let mut info = match &ai_ref { Some(r) => merged(&pack, r)?, None => Node::Map(vec![]) };
-                let native_ai = info.get("RootAIRef").and_then(|v| v.as_str()).filter(|s| !s.is_empty())
-                    .map(|r| format!("AI/{}b", r.rsplit('/').next().unwrap()));
-                let filename = format!("{actor}.root");
-                let native_raw = match &native_ai {
-                    Some(n) => Some(get(&pack, n).or_else(|| get(&global_ai, n)).cloned().ok_or_else(|| anyhow!("Cannot build source texture AI for {source}"))?),
-                    None => None,
-                };
-                let ai = visibility_ai(native_raw.as_deref(), &flag, &filename, &materials, &templates)
-                    .map_err(|e| anyhow!("Cannot build source texture AI for {source}: {e}"))?;
-                put(&mut cloned, &format!("AI/{filename}.ainb"), ai);
-                info.set("RootAIRef", Node::str(&format!("Work/AI/Root/{filename}.ain")));
-                let info_ref = format!("AI/AIInfo/{actor}.engine__actor__AIInfo.bgyml");
-                put(&mut cloned, &info_ref, dump_root(info));
-                let overrides = map(vec![("ModelInfoRef", Node::str(&format!("?{model_ref}"))), ("AIInfoRef", Node::str(&format!("?{info_ref}"))),
-                    ("PreActorSettingRef", Node::str("?ActorSystem/PreActorSetting/ActorOnly.game__actor__PreActorSetting.bgyml"))]);
-                put(&mut cloned, &format!("Actor/{actor}.engine__actor__ActorParam.bgyml"), dump_root(map(vec![
-                    ("$parent", Node::str(&format!("Work/Actor/{source}.engine__actor__ActorParam.gyml"))), ("Components", overrides)])));
-                files.insert(path.clone(), (byml::build_sarc(&cloned, 8), format!("Pack/Actor/{source}.pack.zs")));
-                for name in ["ActorInfo", "GameActorInfo"] {
+            if listed.insert(path.clone()) {
+                wanted.push((path, actor.clone(), source.clone(), flag.clone(), model_path));
+                for (name, places) in &places {
                     let rows = &mut tables.iter_mut().find(|(n, _)| n == name).ok_or_else(|| anyhow!("table {name}"))?.1;
-                    let base = rows.iter().rposition(|r| row_id(r) == source).ok_or_else(|| anyhow!("row {name} {source}"))?;
+                    let base = *places.get(&source).ok_or_else(|| anyhow!("row {name} {source}"))?;
                     let mut row = rows[base].clone();
                     row.set("__RowId", Node::str(&actor));
-                    if name == "ActorInfo" {
+                    if name == "GameActorInfo" { row.remove("IsRespawn"); }
+                    if name == "ActorInfo" && textured {
                         let heap = row.get("InstanceHeapSize").and_then(|v| v.as_i64()).unwrap_or(0);
                         row.set("InstanceHeapSize", Node::Int((heap * 2 + 0x10000) as i32));
-                        row.set("ModelProjectName", Node::str(&project));
+                        row.set("ModelProjectName", Node::str(project));
                         row.set("UsePreActorRenderer", Node::Bool(false));
                     }
                     rows.push(row);
@@ -282,10 +352,52 @@ pub fn build_files(records: &mut [Value], maps: &Maps, raw_maps: &mut BTreeMap<S
             let original = documents.get_mut(&resource).unwrap().root.get_mut("Actors").and_then(|a| a.idx_mut(index)).ok_or_else(|| anyhow!("actor"))?;
             if original.get("Gyaml").and_then(|v| v.as_str()) != Some(source.as_str()) { bail!("Source actor changed before texture selection."); }
             original.set("Gyaml", Node::str(&actor));
+            if from.setting().contains("NoRespawn") || crate::pyv::truthy(&variant["native_once"]) {
+                original.set("Presence", map(vec![("FlagName", Node::str(&flag)), ("IsNegation", Node::Bool(true))]));
+            }
             variant["textured_actor"] = json!(actor);
         }
     }
-    for (resource, document) in documents { raw_maps.insert(resource, byml::dump(&document)); }
+    let respawn = read_pack(RESPAWN_MODEL)?;
+    let packs = crate::parallel::map(&wanted, |(_, actor, source, flag, model)| {
+        let materials = Some(&golds[model]).filter(|g| !g.remaps.is_empty()).map(|g| g.materials.as_slice());
+        source_pack(actor, source, flag, &sources[source], materials, respawn.as_ref(), &global_ai, &templates)
+    }, |_| {})?;
+    for ((path, _, source, ..), pack) in wanted.iter().zip(packs) { files.insert(path.clone(), (pack, format!("Pack/Actor/{source}.pack.zs"))); }
+    let documents: Vec<(String, byml::Document)> = documents.into_iter().collect();
+    let dumped = crate::parallel::map(&documents, |(_, document)| Ok::<_, anyhow::Error>(byml::dump(document)), |_| {})?;
+    raw_maps.extend(documents.into_iter().map(|(resource, _)| resource).zip(dumped));
     for (_, rows) in tables.iter_mut() { rows.sort_by(|a, b| row_id(a).cmp(row_id(b))); }
     Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn param(components: Vec<(&str, Node)>) -> Vec<u8> { dump_root(map(vec![("Components", map(components))])) }
+    fn pack_of(actor: &str, files: Vec<(&str, Vec<u8>)>) -> Pack {
+        let mut pack: Pack = vec![(format!("Actor/{actor}.engine__actor__ActorParam.bgyml"), param(vec![("ActorGameDataSetting", Node::str("?X/NoRespawn.bgyml"))]))];
+        for (p, raw) in files { put(&mut pack, p, raw); }
+        pack
+    }
+    const PARENT: &str = "Component/DeathParam/Obj_AllowDeathDuringEventIfNotAffiliationAIGroup.game__component__DeathParam.bgyml";
+    fn respawn_model() -> Pack {
+        pack_of(RESPAWN_MODEL, vec![
+            (RESPAWN_DEATH, dump_root(map(vec![("$parent", Node::str(&format!("Work/{}", PARENT.replace(".bgyml", ".gyml"))))]))),
+            (PARENT, dump_root(map(vec![("$parent", Node::str("Work/Component/DeathParam/Default.game__component__DeathParam.gyml")), ("IfNotAffiliationAIGroup", Node::Bool(true))])))])
+    }
+
+    #[test]
+    fn broken_sources_come_back() {
+        let mut pack: Pack = vec![];
+        let refs = |o: &[(&str, Node)]| o.iter().map(|(k, _)| k.to_string()).collect::<Vec<_>>();
+        let pot = respawn_overrides(&mut pack, "?Component/DeathParam/Obj_Pot_A_01.game__component__DeathParam.bgyml", Some(&respawn_model())).unwrap();
+        assert_eq!(refs(&pot), ["ActorGameDataSetting", "DeathRef"]);
+        assert!(get(&pack, RESPAWN_DEATH).is_some() && get(&pack, PARENT).is_some());
+        let mut crate_pack: Pack = vec![];
+        let wood = respawn_overrides(&mut crate_pack, "?Component/DeathParam/Default.game__component__DeathParam.bgyml", None).unwrap();
+        assert_eq!(refs(&wood), ["ActorGameDataSetting"]);
+        assert!(crate_pack.is_empty());
+    }
 }

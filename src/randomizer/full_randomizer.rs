@@ -9,7 +9,8 @@ use crate::game::extra_sources::{self as es, Entries};
 use crate::game::item_forms::{can_take, form_actor, underwater_actor};
 use crate::game::remake_world::{self as rw, Groups};
 use crate::logic::rando_options;
-use crate::logic::rules::{age_member, vanilla_placements, Logic, State};
+use crate::logic::engine::{Engine, Run, Slot, GOAL, SECOND};
+use crate::logic::rules::{split_age_member, age_member, vanilla_placements, Logic, State};
 use crate::logic::world::World;
 use crate::patching::soul_adapter::{chest_requirements, plan_souls, SoulPlan};
 use crate::pyv::{gs, list_of, py_eq, truthy};
@@ -23,6 +24,9 @@ pub const FILLER_PRIORITY: &[&str] = &["Rupee (1)", "Rupees (5)", "Deku Nuts (5)
     "Rupees (20)", "Arrows (10)", "Deku Seeds (30)", "Bombchus (5)", "Arrows (30)",
     "Remake: Scrub Seed", "Rupees (50)", "Remake: Magic Jar", "Rupees (200)"];
 pub const MAX_ATTEMPTS: usize = 300;
+/// Out of a hundred useful items, those free to land in the first places too (solo, but on « Hard »).
+/// The user's choice: about three useful items at the start, so that two seeds rarely begin alike.
+const FREE_SHARE: usize = 50;
 pub const DEEP_GUARD: &str = "Souls|Iron Boots|Progressive Hookshot";
 pub const SHOP_FILLER: &str = "Rupees (5)";
 pub const POOL_FILLER: &str = "Rupees (5)";
@@ -285,6 +289,12 @@ pub fn kept_for_child_trade(entry: &Value, options: &Map<String, Value>) -> bool
         && CHILD_TRADE_LOCKED.contains(&list_of(entry, "ap")[0].as_str().unwrap_or(""))
 }
 
+/// Hyrule Field, southeast pond grotto: in the game the golden crate goes away for good when child Link kills
+/// the skulltula on the wall, and only then does the gold one come. If either is shuffled, both are always
+/// there (`qol_patches::POND_MODULE`).
+pub const POND_CRATE: &str = "HyruleField#crates#14654205574115276454";
+pub const POND_SKULLTULA: &str = "HyruleField#gs#9047381233010434881";
+
 pub fn key_ring_folders(options: &Map<String, Value>, seed_key: &str) -> Vec<String> {
     let mut folders: Vec<String> = RING_DUNGEONS.iter().map(|(f, _)| f.to_string()).collect();
     folders.sort();
@@ -363,16 +373,11 @@ pub fn shop_count(value: &Value, rng: &mut DetRandom) -> i64 {
 #[derive(Clone, Copy, PartialEq)]
 pub enum NativeFrom { Matches, Extra }
 
-/// Places the generator opens sooner than the game does, as far as the newest findings say: filler
-/// only. The logic itself (and the fingerprint of the seeds made with it) does not change.
+/// Places the Toolbox keeps from vanishing for good, not seen in the game yet: filler only until then.
 pub static CAREFUL: once_cell::sync::Lazy<Map<String, Value>> = once_cell::sync::Lazy::new(|| {
     let doc: Value = serde_json::from_str(include_str!("../../data/tables/careful_checks.json")).expect("careful checks");
     doc["checks"].as_object().cloned().unwrap_or_default()
 });
-
-/// Songs shuffled among their own places: a careful place must take a song all the same, one that
-/// opens nothing Link cannot reach on foot (the same list is in the apworld's bridge.py).
-const QUIET_SONGS: [&str; 2] = ["Prelude of Light", "Serenade of Water"];
 
 // ------------------------------------------------------------------ prepare
 pub struct FillContext<'a> {
@@ -398,7 +403,13 @@ pub struct FillContext<'a> {
     pub castle_junk: Vec<String>,
     castle_junk_set: HashSet<String>,
     canonical_cache: std::cell::RefCell<HashMap<(String, String), String>>,
+    search: std::cell::OnceCell<Option<Search>>,
 }
+
+/// What the many searches of a placement share: the generator's rules and the tracker's, which hold the newest
+/// findings in the game, searched together (a place is open once both open it), and what the world holds before
+/// the shuffled items.
+struct Search { engine: Engine, base: Vec<Slot>, places: HashMap<String, u32>, ordered: Vec<u32>, before_adult: Vec<Slot> }
 
 fn is_key(item: &str) -> bool { item.starts_with("Small Key (") || item.starts_with("Boss Key (") }
 fn is_mapcompass(item: &str) -> bool { item.starts_with("Map (") || item.starts_with("Compass (") }
@@ -409,6 +420,16 @@ fn setdefault(entry: &mut Value, k: &str, v: Value) { if entry.get(k).is_none() 
 #[allow(clippy::too_many_arguments)]
 pub fn prepare<'a>(data: &'static World, options: &Map<String, Value>, groups: &Groups, enemies: &[Value], seed_key: &str,
                    open_forest: bool, forced: Option<&HashMap<String, String>>, extra: Option<&'a Entries>) -> Result<FillContext<'a>> {
+    prepare_with(data, options, groups, enemies, seed_key, open_forest, forced, extra, false)
+}
+
+/// The dream lends Link another inventory and takes it back when he wakes up: what its ten chests give is lost
+/// (seen in the game, 26 Dec 2026). They keep their own content, except in an Archipelago game made before (`dream`).
+pub const DREAM_FOLDER: &str = "DreamWorld";
+
+#[allow(clippy::too_many_arguments)]
+fn prepare_with<'a>(data: &'static World, options: &Map<String, Value>, groups: &Groups, enemies: &[Value], seed_key: &str,
+                    open_forest: bool, forced: Option<&HashMap<String, String>>, extra: Option<&'a Entries>, dream: bool) -> Result<FillContext<'a>> {
     let options = rando_options::validate(options, true)?;
     let settings = rando_options::ap_settings(&options, open_forest);
     let probe = Logic::new(data, Some(&settings), HashMap::new(), HashMap::new())?;
@@ -461,7 +482,10 @@ pub fn prepare<'a>(data: &'static World, options: &Map<String, Value>, groups: &
         }
     }
     let ring_folders = key_ring_folders(&options, seed_key);
-    for folder in &ring_folders {
+    // A ring kept at home needs the places before the first door: there, both logics' own locks say
+    // which ones they are (the tracker's were checked against the game's chain locks).
+    let rings_at_home = opt(&options, "shuffle_smallkeys").as_str() == Some("dungeon");
+    for folder in ring_folders.iter().filter(|_| !rings_at_home) {
         for region in &data.regions {
             let dungeon_match = match (region.get("dungeon"), folder_ap_dungeon(folder)) {
                 (Some(Value::String(d)), Some(f)) => d == f,
@@ -499,6 +523,8 @@ pub fn prepare<'a>(data: &'static World, options: &Map<String, Value>, groups: &
         for (item, entries) in by_dungeon {
             let mapped: HashSet<String> = entries.iter().flat_map(|e| strs(&e["ap"])).collect();
             let ok_sources = logic_names.iter().filter(|l| data.vanilla_item(l).as_deref() == Some(item.as_str())).all(|l| mapped.contains(l));
+            // The keys of these dungeons only move as a ring (see `in_scope`): the others stay in their chests.
+            if RING_DUNGEONS.iter().any(|(f, _)| keys::small_key_item(f) == item) { continue; }
             if entries.iter().all(|e| gs(e, "kind") != "junk") && ok_sources { key_dungeons.insert(item); }
         }
     }
@@ -517,7 +543,7 @@ pub fn prepare<'a>(data: &'static World, options: &Map<String, Value>, groups: &
             if kept_for_child_trade(entry, &options) { return false; }
             return gs(entry, "kind") != "junk" || entry["reason"].as_str().map(|r| SAFE_JUNK.contains(&r)).unwrap_or(false);
         }
-        if !truthy(opt(&options, "shuffle_chests")) { return false; }
+        if !truthy(opt(&options, "shuffle_chests")) || (!dream && gs(entry, "folder") == DREAM_FOLDER) { return false; }
         if ring_keys.contains_key(item) { return true; }
         if ring_dungeon_keys.contains(item) { return removed_keys.contains_key(item); }
         if item.starts_with("Small Key (") { return key_dungeons.contains(item) || removed_keys.contains_key(item); }
@@ -731,9 +757,6 @@ pub fn prepare<'a>(data: &'static World, options: &Map<String, Value>, groups: &
         }
     }
     let progression: Vec<String> = pool.iter().filter(|i| relevant.contains(*i)).cloned().collect();
-    if progression.len() > logic_locations.len() {
-        bail!("{} progression items for {} chests in logic: enable zone matching or reduce the options.", progression.len(), logic_locations.len());
-    }
     let start_actors = starting_actors(&start_items)?;
     let mut starting: Counter = HashMap::new();
     for (k, n) in &removed_keys { *starting.entry(k.clone()).or_insert(0) += n; }
@@ -743,11 +766,58 @@ pub fn prepare<'a>(data: &'static World, options: &Map<String, Value>, groups: &
     let fk = "Small Key (Fire Temple)";
     if !key_dungeons.contains(fk) && !ring_keys.contains_key(fk) && !removed_keys.contains_key(fk) { *starting.entry(fk.into()).or_insert(0) += 1; }
     let castle_junk_set = castle_junk.iter().cloned().collect();
-    Ok(FillContext {
+    let mut c = FillContext {
         data, options, settings, logic, matches, shuffled, pool, relevant, progression, logic_locations, restricted_dungeon, base,
         souls, unmatched_ap, natives, extra, starting, start_items, start_actors, castle_junk, castle_junk_set,
-        canonical_cache: Default::default(),
-    })
+        canonical_cache: Default::default(), search: Default::default(),
+    };
+    open_unmatched(&mut c);
+    if c.progression.len() > c.logic_locations.len() {
+        bail!("{} progression items for {} chests in logic: enable zone matching or reduce the options.", c.progression.len(), c.logic_locations.len());
+    }
+    Ok(c)
+}
+
+/// The shuffled places the first logic has no match for (`kind` « junk »), when the tracker has a rule
+/// of their own: they join the logic, so an important item can go there. The tracker's rule decides
+/// (a place opens when both agree); the first logic asks for the part of its world the place is in.
+/// Python twin: `archipelago/newest.py`, `open_unmatched`.
+fn open_unmatched(c: &mut FillContext) {
+    let mut unmatched: Vec<String> = c.shuffled.iter().filter(|g| !c.logic.virtual_.contains_key(&vname(g)) && !c.castle_junk_set.contains(*g)).cloned().collect();
+    if unmatched.is_empty() { return; }
+    unmatched.sort();
+    let Ok(mut newest) = crate::randomizer::second_check::rules(c) else { return };
+    let Some((second, _, nodes)) = newest.play_ground(&c.logic, &c.base, &mut unmatched.iter()) else { return };
+    // Everything in hand, and enough tokens for every Skulltula reward.
+    let everything: HashMap<String, i64> = c.relevant.iter().map(|i| (i.clone(), if i == "Gold Skulltula Token" { 100 } else { 9 })).collect();
+    let nowhere: HashMap<String, Option<String>> = c.logic.location_names().into_iter().map(|l| (l, None)).collect();
+    let (state, _, _) = c.logic.sweep(&nowhere, Some(c.logic.new_state(everything)), false);
+    let mut opened = vec![];
+    for (gid, node) in nodes {
+        let Some(asked) = second.virtual_.get(&node).filter(|_| node.starts_with("Tracker|")) else { continue };
+        let mut members: Vec<String> = vec![];
+        for m in asked.iter().filter(|m| !m.starts_with("Souls|Soul (")) {
+            let (age, place) = split_age_member(m);
+            let place = place.strip_prefix("Souls|").unwrap_or(place);
+            let own = match age { Some(a) => age_member(a, place), None => place.to_string() };
+            let holds = |l: &Logic| l.location_region.get(place).cloned()
+                .or_else(|| l.regions.iter().filter(|(_, r)| r.events.iter().any(|(e, _)| e == place)).map(|(n, _)| n.clone()).min());
+            let around = holds(&c.logic).or_else(|| holds(second)).map(|r| format!("Region|{r}"))
+                .map(|r| match age { Some(a) => age_member(a, &r), None => r });
+            if let Some(m) = [Some(own), around].into_iter().flatten().find(|m| c.logic.accessible(&state, m)) { if !members.contains(&m) { members.push(m); } }
+        }
+        if !members.is_empty() { opened.push((gid, members)); }
+    }
+    for (gid, mut members) in opened {
+        let entry = c.matches.get_mut(&gid).unwrap();
+        let souls = chest_requirements(&c.souls, entry, list_of(entry, "ap"));
+        if !souls.is_empty() { members.push(format!("Souls|{}", souls.into_iter().collect::<Vec<_>>().join("|"))); }
+        upd(entry, vec![("kind", json!("area")), ("reason", Value::Null)]);
+        c.base.insert(vname(&gid), None);
+        c.logic.virtual_.insert(vname(&gid), members);
+        c.logic_locations.push(gid);
+    }
+    c.logic_locations.sort();
 }
 
 impl<'a> FillContext<'a> {
@@ -797,6 +867,68 @@ impl<'a> FillContext<'a> {
         self.logic.sweep(&placements, Some(state), true)
     }
 
+    /// The part of the plan the tracker takes its rules from, without any placement.
+    pub fn rules_plan(&self) -> Value {
+        let matches: Map<String, Value> = self.matches.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        json!({"checks": tracker_checks(self.data, &self.matches, &self.shuffled), "matches": matches, "placements": [], "tracking_logic": tracking_logic(self)})
+    }
+
+    /// The search with both sets of rules; None if one of them cannot be compiled (the seed is still
+    /// replayed with the tracker's rules at the end).
+    fn search(&self) -> Option<&Search> {
+        self.search.get_or_init(|| {
+            let mut base = self.base.clone();
+            for g in &self.logic_locations { base.entry(vname(g)).or_insert(None); }
+            let mut newest = crate::randomizer::second_check::rules(self).ok()?;
+            let (second, placements, nodes) = newest.play_ground(&self.logic, &self.base, &mut self.logic_locations.iter())?;
+            let joint: Vec<(String, String)> = nodes.iter().map(|(g, n)| (vname(g), n.clone())).collect();
+            let nodes: HashMap<&String, &String> = nodes.iter().map(|(g, n)| (g, n)).collect();
+            if self.logic_locations.iter().any(|g| !nodes.contains_key(g)) { return None; }
+            let engine = Engine::pair(&self.logic, second, &joint)?;
+            // The item of a shuffled place comes from the first logic's place alone.
+            let taken: HashSet<&String> = nodes.values().copied().collect();
+            base.extend(placements.into_iter().filter(|(l, _)| !taken.contains(l)).map(|(l, i)| (format!("{SECOND}{l}"), i.map(|i| format!("{SECOND}{i}")))));
+            let slots = engine.slots(&base);
+            for v in base.values_mut() { if v.as_deref().is_some_and(|i| i.trim_start_matches(SECOND) == "Time Travel") { *v = None; } }
+            let before_adult = engine.slots(&base);
+            let places: HashMap<String, u32> = self.logic.virtual_.keys().filter_map(|n| Some((n.strip_prefix("Remake|")?.to_string(), engine.places[n]))).collect();
+            Some(Search { base: slots, before_adult, ordered: self.logic_locations.iter().map(|g| places[g]).collect(), places, engine })
+        }).as_ref()
+    }
+
+    fn run(&self, s: &Search, placed: &HashMap<String, String>, counts: Option<&Counter>, before_adult: bool) -> Run {
+        let mut slots = if before_adult { &s.before_adult } else { &s.base }.clone();
+        for (g, item) in placed { if let Some(p) = s.places.get(g) { slots[*p as usize] = s.engine.slot(Some(item)); } }
+        let mut held = add(&counts.cloned().unwrap_or_default(), &self.starting);
+        if before_adult { held.remove("Time Travel"); }
+        s.engine.run(&slots, s.engine.counts(&held))
+    }
+
+    /// `sweep` with both sets of rules: the items held at the end, the places found, turn after turn.
+    pub fn sweep_both(&self, placed: &HashMap<String, String>, counts: Option<&Counter>, before_adult: bool) -> (State, HashSet<String>, Vec<Vec<String>>) {
+        let Some(s) = self.search() else { return self.sweep(placed, counts, before_adult) };
+        let run = self.run(s, placed, counts, before_adult);
+        let spheres: Vec<Vec<String>> = s.engine.sphere_names(&run).into_iter()
+            .map(|t| t.into_iter().filter(|p| !p.starts_with(SECOND)).collect::<Vec<_>>()).filter(|t| !t.is_empty()).collect();
+        let collected = spheres.iter().flatten().cloned().collect();
+        let mut held = s.engine.held(&run);
+        // Items no rule knows (some souls) are counted too.
+        for item in spheres.iter().flatten().filter_map(|p| placed.get(p.strip_prefix("Remake|")?)).filter(|i| s.engine.item(i).is_none()) { *held.entry(item.clone()).or_insert(0) += 1; }
+        (self.logic.new_state(held), collected, spheres)
+    }
+
+    /// The shuffled places of the logic (in the order of `logic_locations`) that `sweep_both` would collect.
+    fn found(&self, placed: &HashMap<String, String>, counts: Option<&Counter>) -> Vec<bool> { self.found_with(placed, counts).1 }
+    /// The same, and whether the goal is reached.
+    fn found_with(&self, placed: &HashMap<String, String>, counts: Option<&Counter>) -> (bool, Vec<bool>) {
+        let Some(s) = self.search() else {
+            let (state, collected, _) = self.sweep(placed, counts, false);
+            return (state.has(GOAL, 1), self.logic_locations.iter().map(|g| collected.contains(&vname(g))).collect());
+        };
+        let run = self.run(s, placed, counts, false);
+        (s.engine.won(&run), s.ordered.iter().map(|p| run.collected[*p as usize]).collect())
+    }
+
     pub fn child_door_missing(&self, placed: &HashMap<String, String>) -> Vec<String> {
         if truthy(opt(&self.settings, "open_door_of_time")) || opt(&self.settings, "starting_age").as_str() != Some("child") { return vec![]; }
         let stones: &[&str] = match opt(&self.settings, "door_of_time_requirement").as_str() {
@@ -804,7 +936,7 @@ impl<'a> FillContext<'a> {
             Some("all") => &["Kokiri Emerald", "Goron Ruby", "Zora Sapphire"],
             _ => &[],
         };
-        let (state, _, _) = self.sweep(placed, None, true);
+        let (state, _, _) = self.sweep_both(placed, None, true);
         ["Ocarina", "Song of Time"].iter().chain(stones.iter()).filter(|i| !state.has(i, 1)).map(|s| s.to_string()).collect()
     }
 }
@@ -851,17 +983,17 @@ fn gating(c: &FillContext) -> Option<Gating> {
     let (exponent, free_level) = match opt_str(&c.options, "fill_hardness") { "medium" => (1, 0), "hard" => (3, 2), _ => return None };
     let mut everything: Counter = HashMap::new();
     for i in &c.progression { *everything.entry(i.clone()).or_insert(0) += 1; }
-    let (_, full, _) = c.sweep(&HashMap::new(), Some(&everything), false);
-    let reachable: Vec<&String> = c.logic_locations.iter().filter(|g| full.contains(&vname(g))).collect();
+    let full = c.found(&HashMap::new(), Some(&everything));
+    let reachable: Vec<usize> = (0..full.len()).filter(|x| full[*x]).collect();
     let (mut impact, mut requires, mut goal) = (HashMap::new(), HashMap::new(), HashSet::new());
     for item in c.progression.iter().collect::<BTreeSet<_>>() {
         let mut without = everything.clone();
         without.remove(item);
-        let (state, got, _) = c.sweep(&HashMap::new(), Some(&without), false);
-        let lost: Vec<&&String> = reachable.iter().filter(|g| !got.contains(&vname(g))).collect();
+        let (won, got) = c.found_with(&HashMap::new(), Some(&without));
+        let lost: Vec<&String> = reachable.iter().filter(|x| !got[**x]).map(|x| &c.logic_locations[*x]).collect();
         impact.insert(item.clone(), lost.len());
         for g in lost { *requires.entry(g.to_string()).or_insert(0) += 1; }
-        if !state.has("Triforce", 1) { goal.insert(item.clone()); }
+        if !won { goal.insert(item.clone()); }
     }
     let mut positive: Vec<usize> = impact.values().copied().filter(|v| *v > 0).collect();
     positive.sort();
@@ -869,6 +1001,58 @@ fn gating(c: &FillContext) -> Option<Gating> {
     let major = impact.iter().filter(|(i, v)| (**v > 0 && **v >= threshold) || goal.contains(*i)).map(|(i, _)| i.clone()).collect();
     let rank = impact.into_iter().map(|(i, v)| { let r = if goal.contains(&i) { v.max(threshold) } else { v }; (i, r) }).collect();
     Some(Gating { rank, requires, major, exponent, free_level })
+}
+
+/// Rupee Mania (OotrR 13 December), on the shuffled rupees only: what the item becomes.
+/// The last rule turns green rupees into ammunition, one kind after the other.
+pub fn rupee_target(mode: &str, item: &str, turn: usize) -> Option<&'static str> {
+    const AMMO: [&str; 6] = ["Deku Nuts (5)", "Bombs (5)", "Deku Stick (1)", "Bombchus (5)", "Arrows (5)", "Deku Seeds (30)"];
+    match (mode, item) {
+        ("better", "Rupee (1)") => Some("Rupees (5)"),
+        ("better", "Rupees (5)") => Some("Rupees (20)"),
+        ("better", "Rupees (20)") => Some("Rupees (50)"),
+        ("gold", "Rupee (1)" | "Rupees (5)" | "Rupees (20)" | "Rupees (50)") => Some("Rupees (200)"),
+        ("ammo", "Rupee (1)") => Some(AMMO[turn % AMMO.len()]),
+        _ => None,
+    }
+}
+
+/// Once the seed is proven beatable: rupees open nothing, so the way to the end does not change.
+/// Shops keep theirs, and so do the places where only a green rupee fits.
+fn rupee_mania(c: &FillContext, placed: &mut HashMap<String, String>) -> Result<()> {
+    let mode = opt_str(&c.options, "rupee_mania");
+    if mode == "off" { return Ok(()); }
+    let mut ids: Vec<String> = placed.keys().cloned().collect();
+    ids.sort();
+    let mut turn = 0;
+    for g in ids {
+        if gs(c.entry(&g), "source") == "shop" { continue; }
+        let Some(target) = rupee_target(mode, &placed[&g], turn) else { continue };
+        if c.allowed(target, &g)? { placed.insert(g, target.into()); turn += 1; }
+    }
+    Ok(())
+}
+
+/// The ways out of a closed start (Kokiri Forest shut: a Bomb Bag, a Scale, or the Slingshot with
+/// the sword): the items, alone or two together, that open far more than the start itself. Empty
+/// when the start is not a bottleneck.
+fn ways_out(c: &FillContext) -> Vec<Vec<String>> {
+    let open = |items: &[&String]| {
+        let mut held: Counter = HashMap::new();
+        for i in items { *held.entry(i.to_string()).or_insert(0) += 1; }
+        c.found(&HashMap::new(), Some(&held)).into_iter().filter(|x| *x).count()
+    };
+    let start = open(&[]);
+    let items: BTreeSet<&String> = c.progression.iter().filter(|i| !c.restricted_dungeon.contains_key(*i)).collect();
+    let alone: Vec<(&String, usize)> = items.into_iter().map(|i| (i, open(&[i]))).filter(|(_, n)| *n > start).collect();
+    // Half of what the best one opens, and at least as much again as the start.
+    let wide = (alone.iter().map(|(_, n)| n - start).max().unwrap_or(0) / 2).max(start).max(1);
+    let (big, small): (Vec<_>, Vec<_>) = alone.into_iter().partition(|(_, n)| n - start >= wide);
+    let mut ways: Vec<Vec<String>> = big.into_iter().map(|(i, _)| vec![i.clone()]).collect();
+    for (x, (a, _)) in small.iter().enumerate() {
+        for (b, _) in &small[x + 1..] { if open(&[*a, *b]) - start >= wide { ways.push(vec![a.to_string(), b.to_string()]); } }
+    }
+    ways
 }
 
 // ------------------------------------------------------------------ plan
@@ -880,11 +1064,34 @@ pub fn plan(data: &'static World, options: &Map<String, Value>, groups: &Groups,
 /// `plan` giving up after `attempts` tries (the seed found does not depend on it).
 pub fn plan_within(attempts: usize, data: &'static World, options: &Map<String, Value>, groups: &Groups, enemies: &[Value], seed_key: &str,
                    open_forest: bool, extra: Option<&Entries>, report: &dyn Fn(&str)) -> Result<Value> {
+    plan_checked(true, attempts, data, options, groups, enemies, seed_key, open_forest, extra, report)
+}
+
+/// Without the second check (developer measures).
+pub fn plan_unchecked(attempts: usize, data: &'static World, options: &Map<String, Value>, groups: &Groups, enemies: &[Value], seed_key: &str,
+                      open_forest: bool, extra: Option<&Entries>, report: &dyn Fn(&str)) -> Result<Value> {
+    plan_checked(false, attempts, data, options, groups, enemies, seed_key, open_forest, extra, report)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn plan_checked(second_check: bool, attempts: usize, data: &'static World, options: &Map<String, Value>, groups: &Groups, enemies: &[Value], seed_key: &str,
+                open_forest: bool, extra: Option<&Entries>, report: &dyn Fn(&str)) -> Result<Value> {
     let c = prepare(data, options, groups, enemies, seed_key, open_forest, None, extra)?;
     let mut rng = DetRandom::derived(&format!("{seed_key}\0full-fill-v1"));
     let shuffled: Vec<String> = c.shuffled.iter().cloned().collect();
     let in_virtual = |g: &str| c.logic.virtual_.contains_key(&vname(g));
+    // What opens with every item: a place that never does cannot be asked for.
+    let mut everything: Counter = HashMap::new();
+    for i in &c.progression { *everything.entry(i.clone()).or_insert(0) += 1; }
+    let openable = c.found(&HashMap::new(), Some(&everything));
+    // Rings kept at home: the places open before any key are theirs, maps and compasses go elsewhere.
+    let before_keys: HashSet<&String> = if opt_str(&c.options, "shuffle_smallkeys") == "dungeon" {
+        let without: Counter = everything.iter().filter(|(i, _)| !c.restricted_dungeon.contains_key(*i)).map(|(i, n)| (i.clone(), *n)).collect();
+        c.logic_locations.iter().zip(c.found(&HashMap::new(), Some(&without))).filter(|(_, x)| *x).map(|(g, _)| g).collect()
+    } else { HashSet::new() };
     let gating = gating(&c);
+    let ways = if gating.is_some() { ways_out(&c) } else { vec![] };
+    let generous = opt_str(&c.options, "fill_hardness") != "hard";
     let mut last_error = "no attempt".to_string();
     'attempts: for attempt in 0..attempts {
         let mut placed: HashMap<String, String> = c.castle_junk.iter().map(|g| (g.clone(), CASTLE_JUNK.to_string())).collect();
@@ -901,7 +1108,8 @@ pub fn plan_within(attempts: usize, data: &'static World, options: &Map<String, 
             for g in &shuffled { if !placed.contains_key(g) && c.allowed(&item, g)? { free.push(g.clone()); } }
             let junk_free: Vec<String> = free.iter().filter(|g| !in_virtual(g)).cloned().collect();
             if free.is_empty() { last_error = format!("no free dungeon chest for {item}"); continue 'attempts; }
-            let pick = rng.choice(if junk_free.is_empty() { &free } else { &junk_free }).clone();
+            let late: Vec<String> = free.iter().filter(|g| !before_keys.contains(g)).cloned().collect();
+            let pick = rng.choice(if !junk_free.is_empty() { &junk_free } else if !late.is_empty() { &late } else { &free }).clone();
             placed.insert(pick, item.clone());
             *rest_counter.entry(item).or_insert(0) -= 1;
         }
@@ -916,33 +1124,38 @@ pub fn plan_within(attempts: usize, data: &'static World, options: &Map<String, 
             let mut noisy: Vec<(usize, String)> = body.into_iter().map(|i| (g.rank.get(&i).copied().unwrap_or(0) * (500 + rng.below(1000)), i)).collect();
             noisy.sort_by(|a, b| b.0.cmp(&a.0));
             body = noisy.into_iter().map(|x| x.1).collect();
-        }
-        ordered.extend(body);
-        if opt_str(&c.options, "shuffle_song_items") == "shuffled" {
-            for g in c.logic_locations.iter().filter(|g| g.starts_with("song#") && CAREFUL.contains_key(*g)) {
-                let quiet: Vec<String> = ordered.iter().filter(|i| QUIET_SONGS.contains(&i.as_str())).cloned().collect();
-                if quiet.is_empty() { break; }
-                let song = rng.choice(&quiet).clone();
-                ordered.remove(ordered.iter().position(|i| *i == song).unwrap());
-                placed.insert(g.clone(), song);
+            // By weight alone the lightest way out of the start would come last, so be the one
+            // found there in every seed: draw it instead, all the ways having the same chance.
+            if ways.len() > 1 {
+                let way = rng.choice(&ways);
+                for item in way {
+                    // Just after the other ways, not at the very end: the lighter items keep their turn.
+                    let Some(at) = body.iter().rposition(|i| i == item) else { continue };
+                    let last = body.iter().rposition(|i| !way.contains(i) && ways.iter().flatten().any(|w| w == i));
+                    if let Some(last) = last.filter(|l| *l > at) { let item = body.remove(at); body.insert(last, item); }
+                }
             }
         }
+        ordered.extend(body);
         let mut remaining: Counter = HashMap::new();
         for i in &ordered { *remaining.entry(i.clone()).or_insert(0) += 1; }
         for item in &ordered {
             *remaining.get_mut(item).unwrap() -= 1;
-            let (_, collected, _) = c.sweep(&placed, Some(&plus(&remaining)), false);
+            let collected = c.found(&placed, Some(&plus(&remaining)));
             let mut options_here = vec![];
-            for g in &c.logic_locations {
-                if !placed.contains_key(g) && collected.contains(&vname(g)) && !CAREFUL.contains_key(g) && c.allowed(item, g)? { options_here.push(g.clone()); }
+            for (g, open) in c.logic_locations.iter().zip(collected) {
+                if open && !placed.contains_key(g) && !CAREFUL.contains_key(g) && c.allowed(item, g)? { options_here.push(g.clone()); }
             }
             if options_here.is_empty() { last_error = format!("no reachable chest for {item}"); continue 'attempts; }
-            if attempt % 4 != 3 && remaining.values().sum::<i64>() != 0 {
-                let (_, early, _) = c.sweep(&placed, None, false);
-                let deep: Vec<String> = options_here.iter().filter(|g| !early.contains(&vname(g))).cloned().collect();
+            // A free item goes to any place Link can reach, the start included.
+            let free = generous && rng.below(100) < FREE_SHARE;
+            if !free && attempt % 4 != 3 && remaining.values().sum::<i64>() != 0 {
+                // Places Link reaches without the items still to place.
+                let early: HashSet<&String> = c.logic_locations.iter().zip(c.found(&placed, None)).filter(|(_, x)| *x).map(|(g, _)| g).collect();
+                let deep: Vec<String> = options_here.iter().filter(|g| !early.contains(g)).cloned().collect();
                 if !deep.is_empty() { options_here = deep; }
             }
-            let pick = match &gating {
+            let pick = match gating.as_ref().filter(|_| !free) {
                 None => rng.choice(&options_here).clone(),
                 Some(g) => {
                     let level = |x: &String| g.requires.get(x).copied().unwrap_or(0);
@@ -967,17 +1180,19 @@ pub fn plan_within(attempts: usize, data: &'static World, options: &Map<String, 
         // --- independent verification
         let child_missing = c.child_door_missing(&placed);
         if !child_missing.is_empty() { last_error = format!("Door of Time items unavailable before adulthood: {}", child_missing.join(", ")); continue; }
-        let (state, collected, spheres) = c.sweep(&placed, None, false);
+        let (state, collected, spheres) = c.sweep_both(&placed, None, false);
         if !state.has("Triforce", 1) { last_error = "victory not guaranteed".into(); continue; }
         let soul_missing: Vec<String> = c.souls.items.iter().filter(|i| !state.has(i, 1)).cloned().collect();
         if !soul_missing.is_empty() { last_error = format!("Unreachable enemy souls: {}", soul_missing.join(", ")); continue; }
         if opt_str(&c.options, "accessibility") == "full" {
-            let missing: Vec<&String> = c.logic_locations.iter().filter(|g| !collected.contains(&vname(g))).collect();
+            let missing: Vec<&String> = c.logic_locations.iter().zip(&openable).filter(|(g, open)| **open && !collected.contains(&vname(g))).map(|(g, _)| g).collect();
             if !missing.is_empty() { last_error = format!("{} unreachable chests", missing.len()); continue; }
         }
         let sphere_of: HashMap<String, usize> = spheres.iter().enumerate().flat_map(|(i, s)| s.iter().map(move |l| (l.clone(), i))).collect();
-        report(&format!("Beatable seed found (attempt {}, {} spheres).", attempt + 1, spheres.len()));
+        rupee_mania(&c, &mut placed)?;
         let mut result = result_of(&c, &placed, &sphere_of, &spheres, attempt + 1)?;
+        if second_check && !crate::randomizer::second_check::play(&c, &result, &placed, &c.options)?.0 { last_error = "refused by the tracker's rules".into(); continue; }
+        report(&format!("Beatable seed found (attempt {}, {} spheres).", attempt + 1, spheres.len()));
         result["starting"] = json!(c.start_items.iter().zip(c.start_actors.iter()).map(|(i, a)| json!({"item": i, "actor": a})).collect::<Vec<_>>());
         return Ok(result);
     }
@@ -989,7 +1204,8 @@ pub fn plan_within(attempts: usize, data: &'static World, options: &Map<String, 
 pub fn plan_assigned(data: &'static World, options: &Map<String, Value>, groups: &Groups, enemies: &[Value], seed_key: &str,
                      assigned: &BTreeMap<String, String>, open_forest: bool, extra: Option<&Entries>,
                      labels: &BTreeMap<String, String>, starting: &[String], report: &dyn Fn(&str)) -> Result<Value> {
-    let c = prepare(data, options, groups, enemies, seed_key, open_forest, None, extra)?;
+    let dream = assigned.keys().any(|g| g.split('#').next() == Some(DREAM_FOLDER));
+    let c = prepare_with(data, options, groups, enemies, seed_key, open_forest, None, extra, dream)?;
     let shuffled: BTreeSet<&String> = c.shuffled.iter().collect();
     let given: BTreeSet<&String> = assigned.keys().collect();
     if shuffled != given {
@@ -1206,15 +1422,21 @@ fn result_of(c: &FillContext, placed: &HashMap<String, String>, sphere_of: &Hash
     coverage["souls"] = json!(c.souls.items.len());
     coverage["soul_enemies"] = json!(c.souls.edits.len());
     coverage["soul_doors"] = json!(c.souls.door_edits.len());
+    Ok(json!({"placements": placements, "checks": checks, "spoiler": spoiler, "playthrough": playthrough,
+        "progressive": progressive_v, "souls": c.souls.to_value(), "matches": Value::Object(c.matches.iter().map(|(k, v)| (k.clone(), v.clone())).collect()),
+        "unmatched_ap": c.unmatched_ap, "attempts": attempts, "coverage": coverage, "options": c.options,
+        "tracking_logic": tracking_logic(c)}))
+}
+
+/// The rules of this seed, for the tracker.
+fn tracking_logic(c: &FillContext) -> Value {
     let exits: Vec<Value> = c.souls.exit_requirements.iter().map(|((a, b), items)| json!([a, b, items.iter().collect::<Vec<_>>()])).collect();
     let mut locs: Vec<(&String, &BTreeSet<String>)> = c.logic.extra_location_requirements.iter().collect();
     locs.sort();
     let locations: Map<String, Value> = locs.into_iter().map(|(k, v)| (k.clone(), json!(v.iter().collect::<Vec<_>>()))).collect();
     let virtual_: Map<String, Value> = c.logic.virtual_.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
-    Ok(json!({"placements": placements, "checks": checks, "spoiler": spoiler, "playthrough": playthrough,
-        "progressive": progressive_v, "souls": c.souls.to_value(), "matches": Value::Object(c.matches.iter().map(|(k, v)| (k.clone(), v.clone())).collect()),
-        "unmatched_ap": c.unmatched_ap, "attempts": attempts, "coverage": coverage, "options": c.options,
-        "tracking_logic": {"settings": c.logic.settings, "exits": exits, "locations": locations, "virtual": virtual_}}))
+    let tracking = c.logic.settings.clone();
+    json!({"settings": tracking, "exits": exits, "locations": locations, "virtual": virtual_})
 }
 
 #[cfg(test)]

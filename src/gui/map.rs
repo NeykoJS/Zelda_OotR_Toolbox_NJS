@@ -201,7 +201,7 @@ pub fn background(app: &mut App, ui: &mut egui::Ui, full: Rect) {
     let opacity = c[3];
     if opacity > 0.01 {
         let global = app.tracker_page.global;
-        let game = if global { None } else { game_model(app, view.as_ref()) };
+        let game = if global { None } else { game_model(app, view.as_deref()) };
         match (&view, game) {
             (Some(v), _) if global => super::atlas::draw(app, ui, full, v, opacity, full.right() - 420.0),
             (Some(v), Some(m)) => super::gamemap::draw(app, ui, full, v, &m, opacity, full.right() - 420.0, true),
@@ -321,7 +321,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, proj: &Proj, v: &View,
         painter.add(Shape::convex_polygon(vec![arrow[0], arrow[2], arrow[3]], st::alpha(st::GOLD, a), Stroke::NONE));
         let mut outline = arrow.to_vec(); outline.push(arrow[0]);
         painter.add(Shape::line(outline, Stroke::new(1.5 * k, st::alpha(st::BG, a))));
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(40));
+        st::animate(ui.ctx(), 40);
     }
     if let Some((z, s)) = hovered {
         let name = super::labels::zone(&z.code);

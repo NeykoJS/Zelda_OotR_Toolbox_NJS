@@ -5,7 +5,7 @@ use crate::game::item_forms::*;
 use crate::patching::item_build::{copy_ref, get, put};
 use anyhow::{anyhow, bail, Result};
 
-pub type ReadPack<'a> = &'a dyn Fn(&str) -> Result<Option<Pack>>;
+pub type ReadPack<'a> = &'a (dyn Fn(&str) -> Result<Option<Pack>> + Sync);
 
 pub fn doc(root: Node) -> Document { Document { big_endian: false, version: 7, root } }
 pub fn dump_root(root: Node) -> Vec<u8> { byml::dump(&doc(root)) }
@@ -155,23 +155,47 @@ fn row_id(r: &Node) -> &str { r.get("__RowId").and_then(|v| v.as_str()).unwrap_o
 /// RSDB tables in RSDB_TABLES order: (name, rows).
 pub type Tables = Vec<(String, Vec<Node>)>;
 
-/// Append RSDB rows of derived actors, then sort every table by `__RowId`.
-pub fn add_rsdb_rows(tables: &mut Tables, derived_list: &[String]) -> Result<()> {
-    for derived in derived_list {
+/// Tables being completed: the place of every row (the last one of a name), new rows at the end.
+pub struct Rows<'t> { tables: &'t mut Tables, places: Vec<std::collections::HashMap<String, usize>> }
+impl<'t> Rows<'t> {
+    pub fn new(tables: &'t mut Tables) -> Rows<'t> {
+        let places = tables.iter().map(|(_, rows)| rows.iter().enumerate().map(|(i, r)| (row_id(r).to_string(), i)).collect()).collect();
+        Rows { tables, places }
+    }
+    fn has(&self, table: usize, id: &str) -> bool { self.places[table].contains_key(id) }
+    fn push(&mut self, table: usize, row: Node) {
+        let rows = &mut self.tables[table].1;
+        self.places[table].insert(row_id(&row).to_string(), rows.len());
+        rows.push(row);
+    }
+    /// The rows of the derived actor `standard`, under the name `actor`.
+    pub fn alias(&mut self, standard: &str, actor: &str) -> Result<()> {
+        for (table, mut row) in self.derived(standard)? {
+            row.set("__RowId", Node::str(actor));
+            self.push(table, row);
+        }
+        Ok(())
+    }
+    /// Sort every table by `__RowId`.
+    pub fn sort(self) { for (_, rows) in self.tables.iter_mut() { rows.sort_by(|a, b| row_id(a).cmp(row_id(b))); } }
+
+    /// The rows of the derived actor, one for each table.
+    fn derived(&self, derived: &str) -> Result<Vec<(usize, Node)>> {
         let canonical = canonical_of(derived)?;
         let world = is_world_derived(derived);
         let template = if world { world_template(derived) } else { SHOP_TEMPLATE };
+        let mut made = vec![];
         for name in RSDB_TABLES {
-            let rows = &mut tables.iter_mut().find(|(n, _)| n == name).ok_or_else(|| anyhow!("table {name}"))?.1;
-            let find = |rows: &Vec<Node>, id: &str| rows.iter().rposition(|r| row_id(r) == id);
-            if find(rows, derived).is_some() { bail!("Row {name} already present: {derived}"); }
+            let table = self.tables.iter().position(|(n, _)| n == name).ok_or_else(|| anyhow!("table {name}"))?;
+            let (rows, places) = (&self.tables[table].1, &self.places[table]);
+            let find = |id: &str| places.get(id).copied();
             let base = if *name == "PouchActorInfo" {
-                find(rows, &canonical).or_else(|| find(rows, if world { WORLD_TEMPLATE } else { SHOP_TEMPLATE }))
-            } else { find(rows, template) };
+                find(&canonical).or_else(|| find(if world { WORLD_TEMPLATE } else { SHOP_TEMPLATE }))
+            } else { find(template) };
             let Some(base) = base else { bail!("Template row {name} missing for {derived}") };
             let mut row = rows[base].clone();
             row.set("__RowId", Node::str(derived));
-            let source = find(rows, &canonical).map(|i| rows[i].clone());
+            let source = find(&canonical).map(|i| rows[i].clone());
             if *name == "ActorInfo" {
                 let Some(source) = source else { bail!("Ligne ActorInfo absente : {canonical}") };
                 row.set("ActorName", source.get("ActorName").cloned().unwrap_or(Node::str(&canonical)));
@@ -193,9 +217,21 @@ pub fn add_rsdb_rows(tables: &mut Tables, derived_list: &[String]) -> Result<()>
                 row.set("BuyingPrice", Node::Int(SHOP_PRICE as i32));
                 row.set("SellingPrice", Node::Int(1));
             }
-            rows.push(row);
+            made.push((table, row));
+        }
+        Ok(made)
+    }
+}
+
+/// Append RSDB rows of derived actors, then sort every table by `__RowId`.
+pub fn add_rsdb_rows(tables: &mut Tables, derived_list: &[String]) -> Result<()> {
+    let mut rows = Rows::new(tables);
+    for derived in derived_list {
+        for (table, row) in rows.derived(derived)? {
+            if rows.has(table, derived) { bail!("Row {} already present: {derived}", RSDB_TABLES[table]); }
+            rows.push(table, row);
         }
     }
-    for (_, rows) in tables.iter_mut() { rows.sort_by(|a, b| row_id(a).cmp(row_id(b))); }
+    rows.sort();
     Ok(())
 }

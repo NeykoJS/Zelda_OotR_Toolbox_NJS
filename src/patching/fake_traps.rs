@@ -278,11 +278,12 @@ pub fn build_trap_files(read_raw: ReadRaw, traps: &[String], messages: &[String]
     let (mut modified, mut new) = build_item_files(read_raw, trap_specs(read_raw, traps)?, &[])?;
     let mut names = BTreeMap::new();
     for t in traps { names.insert(trap_actor(t)?, pouch_name(read_raw, model_actor(t)?)?); }
-    for path in messages {
+    let named = crate::parallel::map(messages, |path| {
         let language = crate::patching::item_build::language_of(path);
         let cur = match modified.get(path) { Some(r) => r.clone(), None => read_raw(path)? };
-        modified.insert(path.clone(), patch_trap_messages(&cur, &language, &names)?);
-    }
+        Ok::<_, anyhow::Error>((path.clone(), patch_trap_messages(&cur, &language, &names)?))
+    }, |_| {})?;
+    modified.extend(named);
     let flags: BTreeMap<String, bool> = trap_records(traps)?.iter().map(|r| (r["flag"].as_str().unwrap_or("").to_string(), false)).collect();
     let cur = match modified.get(GAMEDATA) { Some(r) => r.clone(), None => read_raw(GAMEDATA)? };
     modified.insert(GAMEDATA.into(), add_saved_flags(&cur, &flags)?);

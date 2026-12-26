@@ -57,18 +57,15 @@ fn check_row(ui: &mut egui::Ui, ok: bool, warn: bool, title: &str, detail: &str)
     });
 }
 
-const PREFS: [(&str, &str, &str, bool, bool); 11] = [
-    ("pref_notifications", "Notifications en jeu", "Objets reçus et envoyés affichés par-dessus le jeu", true, true),
-    ("pref_close_on_launch", "Fermer la Toolbox au lancement", "Elle se rouvre quand tu quittes le jeu", false, true),
-    ("pref_sound", "Son quand un check se débloque", "Un petit son discret", true, true),
-    ("pref_minimap", "Checks sur la minimap du jeu", "Dessinés sur la minimap du jeu · F9 les affiche ou les masque", true, true),
-    ("pref_map_on_top", "Carte toujours au premier plan", "La carte détachée reste visible pendant que tu joues", true, true),
-    ("pref_backup", "Copie de sécurité des sauvegardes", "Avant chaque lancement, les 5 dernières sont gardées", true, true),
-    ("pref_tick_kept", "Cocher les rubis et cœurs gardés", "Avec « Garder rubis et cœurs si plein », la source compte comme faite", false, false),
-    ("turbo_a", "Turbo A", "Garde A appuyé : les dialogues défilent vite", false, false),
-    ("pref_skip_x", "Passer avec X", "Un appui sur X passe la cinématique (X puis + automatiquement)", false, false),
-    ("check_updates", "Mises à jour au démarrage", "Demande à GitHub s'il existe une nouvelle version", true, true),
-    ("experimental_updates", "Versions de test", "Signaler aussi les préversions", false, true),
+const PREFS: [(&str, &str, &str, bool); 8] = [
+    ("pref_notifications", "Notifications en jeu", "Objets reçus et envoyés affichés par-dessus le jeu", true),
+    ("pref_close_on_launch", "Fermer la Toolbox au lancement", "Elle se rouvre quand tu quittes le jeu", false),
+    ("pref_sound", "Son quand un check se débloque", "Un petit son discret", true),
+    ("pref_minimap", "Checks sur la minimap du jeu", "Dessinés sur la minimap du jeu · F9 les affiche ou les masque", true),
+    ("pref_map_on_top", "Carte toujours au premier plan", "La carte détachée reste visible pendant que tu joues", true),
+    ("pref_backup", "Copie de sécurité des sauvegardes", "Avant chaque lancement, les 5 dernières sont gardées", true),
+    ("check_updates", "Mises à jour au démarrage", "Demande à GitHub s'il existe une nouvelle version", true),
+    ("experimental_updates", "Versions de test", "Signaler aussi les préversions", false),
 ];
 
 pub fn ui(app: &mut App, ui: &mut egui::Ui) {
@@ -106,9 +103,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                 gap(ui);
                 check_row(ui, nup_ok, false, if nup_ok { "Fichiers du jeu présents" } else { "Fichiers du jeu introuvables" }, &nup_text);
                 gap(ui);
-                let n_parties = app.library.as_ref().and_then(|l| l.list().ok()).map(|v| v.len()).unwrap_or(0);
-                let mods = if app.mods.is_empty() { None } else { Some(std::path::PathBuf::from(&app.mods)) };
-                let slots = crate::tracker::save_locations::save_slots(crate::tracker::save_locations::longshot_account(mods.as_deref()).as_deref()).len();
+                let (n_parties, slots) = match &app.library { Some(l) => { let s = super::shelf::shelf(app, l); (s.games.len(), s.installed.slots) } None => (0, 0) };
                 check_row(ui, mods_ok, false, if slots > 0 || n_parties > 0 { "Sauvegardes trouvées" } else { "Pas encore de sauvegarde" },
                     &format!("{slots} emplacement{} utilisé{} · {n_parties} partie{} gardée{}", if slots > 1 { "s" } else { "" }, if slots > 1 { "s" } else { "" }, if n_parties > 1 { "s" } else { "" }, if n_parties > 1 { "s" } else { "" }));
                 gap(ui);
@@ -138,12 +133,11 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                 ui.add_space(8.0);
                 egui::ScrollArea::vertical().max_height((h.min(555.0) - 50.0 - 35.0).max(200.0)).min_scrolled_height((h.min(555.0) - 85.0).max(200.0)).show(ui, |ui| {
                     egui::Frame::new().inner_margin(egui::Margin { left: 0, right: 8, top: 0, bottom: 0 }).show(ui, |ui| {
-                        for (key, label, sub, default, ready) in PREFS {
-                            let mut on = ready && app.pref(key, default);
-                            let sub = if ready { sub.to_string() } else { format!("{sub} · bientôt") };
-                            if st::toggle_row(ui, &mut on, label, &sub, ready) {
+                        for (key, label, sub, default) in PREFS {
+                            let mut on = app.pref(key, default);
+                            if st::toggle(ui, &mut on, label, sub) {
                                 app.write_state(key, Value::Bool(on));
-                                match key { "turbo_a" => app.turbo_enabled = on, "experimental_updates" => super::ext_updates::check_for_updates(app), "check_updates" if on => super::ext_updates::check_for_updates(app), _ => {} }
+                                match key { "experimental_updates" => super::ext_updates::check_for_updates(app), "check_updates" if on => super::ext_updates::check_for_updates(app), _ => {} }
                             }
                         }
                     });

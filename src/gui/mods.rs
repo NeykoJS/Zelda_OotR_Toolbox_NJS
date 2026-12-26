@@ -89,19 +89,36 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
         ui.allocate_ui_with_layout(Vec2::new(490.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
             st::panel().inner_margin(24).show(ui, |ui| {
                 ui.set_width(440.0);
-                st::line(ui, "Confort de jeu (QoL)", st::title(22.0), st::TEXT);
+                st::line(ui, "Confort de jeu", st::title(22.0), st::TEXT);
                 ui.add_space(6.0);
-                st::muted(ui, "Sans randomizer : seulement ces options, pour une partie standard.");
+                st::muted(ui, "Pour toutes tes parties. Longshot demande une fois ton accord au lancement du jeu.");
                 ui.add_space(10.0);
-                let mut a = app.qol_options[0].1;
-                if st::toggle(ui, &mut a, "Intro passable", "La cinématique d'intro se passe avec +") { app.qol_options[0].1 = a; }
-                let mut b = app.qol_options[1].1;
-                if st::toggle(ui, &mut b, "Coffres sans cinématique", "Petits et grands coffres s'ouvrent vite") { app.qol_options[1].1 = b; }
-                let mut c = true;
-                st::toggle_row(ui, &mut c, "Marqueurs de suivi", "Toujours actifs : le tracker en a besoin", false);
+                for (key, label, sub) in COMFORT {
+                    let mut on = app.pref(key, false);
+                    if st::toggle(ui, &mut on, label, sub) { set_comfort(app, key, on); }
+                }
+                ui.add_space(6.0);
+                st::muted(ui, "Les scènes doublées gardent le rythme de la voix, même avec Turbo A. Si le jeu affiche « Passer », garde X une deuxième fois. L'ouverture du jeu ne se passe pas avec X.");
+                ui.add_space(4.0);
+                st::muted(ui, "Devant une question, garder A répond comme la touche B (annuler). Pour accepter, appuie brièvement sur A. Relâche A avant de jouer un chant.");
                 ui.add_space(16.0);
+                st::line(ui, "Sans randomizer", st::extra(15.0), st::TEXT);
+                ui.add_space(4.0);
                 let (allowed, reason) = app.ext.qol_allowed.clone();
-                let note = if allowed { "Ferme le jeu avant de mettre à jour.".to_string() } else { reason };
+                st::muted(ui, if allowed { "Ces options ne servent qu'à une partie standard." } else { &reason });
+                ui.add_space(10.0);
+                ui.scope(|ui| {
+                    // A seed brings its own: these rows wait for a standard party.
+                    if !allowed { ui.set_opacity(0.5); }
+                    let mut a = app.qol_options[0].1;
+                    if st::toggle_row(ui, &mut a, "Intro passable", "La cinématique d'intro se passe avec +", allowed) { app.qol_options[0].1 = a; }
+                    let mut b = app.qol_options[1].1;
+                    if st::toggle_row(ui, &mut b, "Coffres sans cinématique", "Petits et grands coffres s'ouvrent vite", allowed) { app.qol_options[1].1 = b; }
+                    let mut c = true;
+                    st::toggle_row(ui, &mut c, "Marqueurs de suivi", "Toujours actifs : le tracker en a besoin", false);
+                });
+                ui.add_space(16.0);
+                let note = if allowed { "Ferme le jeu avant de mettre à jour.".to_string() } else { "Turbo A et Passer avec X se règlent avec toutes les parties.".to_string() };
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 12.0;
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -112,6 +129,27 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             });
         });
     });
+}
+
+const COMFORT: [(&str, &str, &str); 2] = [
+    ("turbo_a", "Turbo A", "Garde A appuyé : les dialogues défilent vite"),
+    ("pref_skip_x", "Passer avec X", "Garder X une seconde passe la cinématique"),
+];
+
+pub fn comfort_options(app: &App) -> crate::comfort_mod::Options {
+    crate::comfort_mod::Options { turbo_a: app.pref("turbo_a", false), skip_x: app.pref("pref_skip_x", false) }
+}
+
+fn set_comfort(app: &mut App, key: &str, on: bool) {
+    // Not saved: the message is already on screen, and the switch goes back.
+    if !app.write_state(key, serde_json::Value::Bool(on)) { app.state.insert(key.into(), serde_json::Value::Bool(!on)); return; }
+    // The running game writes its profile itself: launching the game installs what was chosen.
+    if app.ext.game_running { return app.notify("Pris en compte au prochain lancement du jeu."); }
+    if app.mods.trim().is_empty() { return app.error("Le dossier des mods de Longshot n'est pas trouvé. Vérifie la page Configuration."); }
+    match crate::comfort_mod::apply(std::path::Path::new(app.mods.trim()), comfort_options(app)) {
+        Ok(()) => refresh(app),
+        Err(e) => { app.write_state(key, serde_json::Value::Bool(!on)); app.error(e); }
+    }
 }
 
 fn install_qol_only(app: &mut App) {

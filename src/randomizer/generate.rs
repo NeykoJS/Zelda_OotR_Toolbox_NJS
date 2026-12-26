@@ -382,21 +382,19 @@ pub fn build_full(game: &GameFs, settings: &Settings, raw_maps: &mut BTreeMap<St
     let derived = item_forms::derived_actors(placements.iter().chain(natives.iter()).map(|p| s(&p["after"])));
     if !derived.is_empty() || !repeatables.is_empty() {
         report(&format!("Building {} derived actors (freestanding and shop items)…", derived.len()));
-        let packs: std::cell::RefCell<BTreeMap<String, Option<item_forms::Pack>>> = Default::default();
+        let packs: std::sync::Mutex<BTreeMap<String, Option<item_forms::Pack>>> = Default::default();
         let new_snapshot = new.clone();
         let mod_snapshot = modified.clone();
         let read_pack = |actor: &str| -> Result<Option<item_forms::Pack>> {
-            if let Some(p) = packs.borrow().get(actor) { return Ok(p.clone()); }
+            if let Some(p) = packs.lock().unwrap().get(actor) { return Ok(p.clone()); }
             let path = format!("Pack/Actor/{actor}.pack.zs");
             let pack = if let Some((raw, _)) = new_snapshot.get(&path) { Some(byml::sarc(raw)?) }
                 else if let Some(raw) = mod_snapshot.get(&path) { Some(byml::sarc(raw)?) }
                 else if game.has(&path) { Some(byml::sarc(&dec(&path)?)?) } else { None };
-            packs.borrow_mut().insert(actor.to_string(), pack.clone());
+            packs.lock().unwrap().insert(actor.to_string(), pack.clone());
             Ok(pack)
         };
-        for actor in &derived {
-            new.insert(format!("Pack/Actor/{actor}.pack.zs"), crate::game::item_packs::build_pack(actor, &read_pack)?);
-        }
+        new.extend(crate::parallel::map(&derived, |actor| Ok::<_, anyhow::Error>((format!("Pack/Actor/{actor}.pack.zs"), crate::game::item_packs::build_pack(actor, &read_pack)?)), |_| {})?);
         let mut documents = vec![];
         for (name, path) in item_build::RSDB_FILES {
             let raw = match modified.get(*path) { Some(r) => r.clone(), None => dec(path)? };

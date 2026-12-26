@@ -1,8 +1,10 @@
+pub mod clicks;
 pub mod style;
 pub mod labels;
 pub mod app;
 pub mod ext;
 pub mod saves;
+pub mod shelf;
 pub mod mods;
 pub mod hint_box;
 pub mod home;

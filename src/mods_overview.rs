@@ -65,6 +65,9 @@ pub fn mods_overview(mods: &str, library: Option<&PartyLibrary>) -> Vec<ModRow> 
                 rows.push(row(&name, "Randomizer seed", "Active", if owner.is_empty() { "Seed installée hors des parties".into() } else { format!("Seed de la partie « {owner} »") }));
             } else if is_qol_install(&p) {
                 rows.push(row(&name, "Quality of life", "Active", qol_summary(&qol_options_of(&p))));
+            } else if name == crate::comfort_mod::FOLDER {
+                let options = crate::comfort_mod::installed(Path::new(mods)).unwrap_or_default();
+                rows.push(row("Turbo A et Passer avec X", "Quality of life", if options.any() { "Active" } else { "Set aside" }, options.summary().into()));
             } else {
                 rows.push(row(&name, "Other mod", "Active", "Autre mod, jamais déplacé".into()));
             }
