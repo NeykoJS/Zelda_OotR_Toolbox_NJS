@@ -14,7 +14,7 @@ Randomizer, carte interactive et Archipelago pour le remake de *The Legend of Ze
 
 L'interface est en français. Windows 10 ou 11, 64 bits.
 
-**Sommaire** : [Installation](#installation) · [Les menus](#les-menus) · [Pendant le jeu](#pendant-le-jeu) · [Mise à jour](#mise-à-jour) · [État du projet](#état-du-projet) · [Compiler](#compiler) · [Licence](#licence)
+**Sommaire** : [Installation](#installation) · [Les menus](#les-menus) · [Pendant le jeu](#pendant-le-jeu) · [Mise à jour](#mise-à-jour) · [Bon à savoir](#bon-à-savoir) · [Compiler](#compiler) · [Licence](#licence)
 
 **Les menus** : [Accueil](#accueil) · [Configuration](#configuration) · [Parties](#parties) · [Mods](#mods) · [Tracker](#tracker) · [Nouvelle seed](#nouvelle-seed) · [Archipelago](#archipelago) · [Aide](#aide)
 
@@ -195,11 +195,11 @@ Longshot, le jeu, les parties, les sauvegardes et les réglages ne changent pas.
 
 La vérification n'envoie rien sur vous, votre PC ou votre partie : GitHub voit seulement une connexion, comme pour une page web. Elle se désactive dans **Configuration** (« Mises à jour au démarrage »), et la Toolbox marche sans internet.
 
-## État du projet
+## Bon à savoir
 
-Essayé en jeu, surtout au clavier : une seed solo, l'envoi de checks vers Archipelago et la réception d'objets, les réglages proposés dans **Nouvelle seed** (sur des seeds d'essai, un essai par famille de réglages), les étages de onze donjons, la minimap dans six donjons (Jabu-Jabu, Caverne Dodongo, temples de la Forêt, du Feu, de l'Eau et de l'Esprit) et plusieurs zones extérieures, Turbo A, « Passer avec X », l'ocarina automatique (aussi avec une vraie manette PS4), les coffres sans cinématique, une texture dorée et le badge RANDOMIZER ou ARCHIPELAGO dans le menu. Pas encore confirmé en jeu : les icônes Xbox, Turbo A et « Passer avec X » sur une vraie manette, la minimap des autres lieux, et une leçon de chant jusqu'au bout avec l'ocarina automatique ou Turbo A. Les checks de la minimap demandent à la Toolbox de lire l'image du jeu à l'écran. Pour une zone qu'elle ne reconnaît pas, elle garde une petite image du coin du jeu dans `data\app\minimap`, sur votre PC seulement. Signalez un problème dans les [Issues](https://github.com/NeykoJS/Zelda_OotR_Toolbox_NJS/issues), sans y joindre de fichier du jeu.
+La Toolbox est prévue pour Longshot 4.2.0.
 
-Seule la version 4.2.0 de Longshot a été essayée.
+Les checks de la minimap demandent à la Toolbox de lire l'image du jeu à l'écran. Pour une zone qu'elle ne reconnaît pas, elle garde une petite image du coin du jeu dans `data\app\minimap`, sur votre PC seulement. Signalez un problème dans les [Issues](https://github.com/NeykoJS/Zelda_OotR_Toolbox_NJS/issues), sans y joindre de fichier du jeu.
 
 ## Compiler
 
