@@ -15,12 +15,17 @@ const s = styles({
   icon: { size: { width: 22, height: 22 }, color: "#f2cf6b" },
 });
 
-const FAILED = "Le jeu n'a pas reconnu le chant. Réessaie, et vérifie Longshot (Insert, Controls) : Ocarina controls sur « Switch 2 ».";
+// Longshot plays the notes itself, past what a mod presses, in N64 / GameCube and for a note given a button of its own
+// (host/nn_hid.c, oc_pad_word). Every other remapping is before the mod: it presses the game's buttons, not the pad's.
+const FAILED = [
+  "Le jeu n'a pas reconnu le chant. Dans Longshot (touche Inser, Commandes), mets « Commandes de l'ocarina » sur « Switch 2 »,",
+  "et laisse vides les lignes « Note d'ocarina » de la page Assignations.",
+];
 
 function Panel({ view }: { view: View }) {
   if (view.kind === "hidden") return null;
   if (view.kind === "none") return <Box style={s.panel}><Text style={s.hint}>Aucun chant appris à jouer.</Text></Box>;
-  if (view.kind === "failed") return <Box style={s.panel}><Text style={s.hint}>{FAILED}</Text></Box>;
+  if (view.kind === "failed") return <Box style={s.panel}>{FAILED.map((line) => <Text style={s.hint}>{line}</Text>)}</Box>;
   if (view.kind === "playing") return (
     <Box style={s.panel}><Text style={s.name}>{view.name}</Text><Text style={s.hint}>Lecture automatique…</Text></Box>
   );
@@ -32,7 +37,7 @@ function Panel({ view }: { view: View }) {
         <Icon name="arrow-right" style={s.icon} />
       </Box>
       <Box style={s.row}>
-        <Text style={s.hint}>{`${view.at} / ${view.count}   Croix`}</Text>
+        <Text style={s.hint}>{`${view.at} / ${view.count}   Croix directionnelle`}</Text>
         <Icon name="arrow-down" style={s.icon} />
         <Text style={s.hint}>jouer</Text>
       </Box>

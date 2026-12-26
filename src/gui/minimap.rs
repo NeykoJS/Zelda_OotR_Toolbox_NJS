@@ -252,6 +252,8 @@ mod win {
             let plans: Vec<mm::Plan> = [Some(own.clone()), known.elsewhere(scene, sheet)].into_iter().flatten().collect();
             let mut top = -1.0f64;
             for plan in &plans {
+                // Another zone's place is only for a map not found at its own.
+                if plan.guessed && best.is_some() { continue; }
                 let Some(shot) = shot(&plan.pane, c) else { continue };
                 for (i, path) in sheet.pictures.iter().enumerate() {
                     let Some(pic) = known.picture(path) else { continue };

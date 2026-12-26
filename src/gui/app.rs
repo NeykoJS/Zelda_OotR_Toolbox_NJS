@@ -289,6 +289,10 @@ impl App {
             if let Err(e) = crate::randomizer::repair::repair_installed(Path::new(&self.mods), Path::new(&self.nup)) {
                 self.error(e);
             }
+            // The badge under the main menu's logo. Only a picture: without it, the game starts all the same.
+            for seed in std::fs::read_dir(&self.mods).into_iter().flatten().flatten() {
+                if let Err(e) = crate::patching::title_badge::menu_logo(&seed.path()) { crate::paths::write_error_log(&format!("Logo du menu : {e:#}")); }
+            }
         }
         if self.ext.launching.is_none() && !self.ext.game_running {
             // Items lost by a seed made before 1.3.0 (a broken pot whose item was never received): their sources come back.

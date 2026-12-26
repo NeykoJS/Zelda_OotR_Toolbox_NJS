@@ -15,18 +15,16 @@ const FIELD_SIDE: f64 = 960.0;
 const DUNGEON: (f64, f64) = (1536.0, -690.0);
 const DUNGEON_SIDE: f64 = 552.0;
 const DUNGEON_MAP: f64 = 1300.0;
-/// Sizes the game gives to the dungeons' maps, in the order of its list. It names no dungeon: they
-/// come in the order of the game, seen on the screen for Jabu-Jabu (1.6) and the Fire Temple (1.1).
-/// Which of the Spirit and Shadow temples comes first is not known: both sizes are tried.
+/// Sizes the game gives to the dungeons' maps. Its list names no dungeon: they were recognised on
+/// the screen for those with one size here (the Deku Tree's is what the order of the list leaves).
 const DUNGEON_SCALES: [f64; 6] = [0.95, 1.0, 1.1, 1.2, 1.6, 1.8];
 fn dungeon_scales(key: &str) -> &'static [f64] {
     match key {
-        "InsideTheDekuTree" => &[0.95],
+        "InsideTheDekuTree" | "WaterTemple" => &[0.95],
         "InsideJabuJabuBelly" => &[1.6],
         "FireTemple" => &[1.1],
-        "DodongoCavern" | "ForestTemple" | "WaterTemple" | "IceCavern" => &[1.2],
-        "SpiritTemple" | "ShadowTemple" => &[0.95, 1.1],
-        "BottomOfTheWell" => &[1.8],
+        "DodongoCavern" | "ForestTemple" | "SpiritTemple" => &[1.2],
+        "ShadowTemple" | "BottomOfTheWell" | "IceCavern" => &[1.1, 1.2, 1.8],
         _ => &DUNGEON_SCALES,
     }
 }

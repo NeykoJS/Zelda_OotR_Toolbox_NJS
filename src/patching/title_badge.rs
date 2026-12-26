@@ -11,7 +11,7 @@ pub const TITLE_BNTX: &str = "UI/Layout2Archive/Title.Product.100.Nin_Ounce_NVN2
 pub const COMMON_BNTX: &str = "UI/Layout2Archive/Common.Product.100.Nin_Ounce_NVN2.bntx.zs";
 /// The title screen's logo alone. The main menu (Continue, New game) draws the copy of COMMON_BNTX, but that archive also
 /// holds the button icons Longshot redraws for the player's controller (ocarina notes, Talk): a mod's copy of it leaves
-/// the Switch's buttons on every pad. Seeds until 1.3.0 have one: randomizer/repair.rs takes it out.
+/// the Switch's buttons on every pad. Seeds until 1.3.0 have one: randomizer/repair.rs takes it out. `menu_logo` gives the menu its badge.
 pub const BADGE_FILES: [&str; 1] = [TITLE_BNTX];
 const LOGO: &str = "Logo_USEU_00";
 const ASTC_4X4_SRGB: u32 = 0x2D06;
@@ -145,6 +145,47 @@ fn add_badge(raw: &[u8], archipelago: bool, expected: &str) -> Result<(Vec<u8>, 
     bail!("No title logo found.")
 }
 
+/// The main menu's copy of the logo, as Longshot's texture packs name it: this picture alone replaces it, and the button
+/// icons of the same archive stay Longshot's.
+const MENU_LOGO: &str = "textures/UI/Layout2Archive/Common.Product.100.Nin_Ounce_NVN2/Logo_USEU_00.png";
+const TEXTURE_PERMISSION: &str = "permissions = [\"gfx.textures\"]\n";
+
+/// Gives an installed seed the badge of the main menu, made on this PC from the title screen's logo it already holds.
+/// False: nothing to do (not a seed of ours, or done before).
+pub fn menu_logo(seed: &std::path::Path) -> Result<bool> {
+    let (png, toml, title) = (seed.join(MENU_LOGO), seed.join("mod.toml"), seed.join("romfs").join(TITLE_BNTX));
+    let Ok(text) = std::fs::read_to_string(&toml) else { return Ok(false) };
+    let asked = text.lines().any(|l| l.trim_start().starts_with("permissions"));
+    if (png.is_file() && asked) || !title.is_file() { return Ok(false); }
+    if !crate::pyjson::read(&seed.join("manifest.json")).is_ok_and(|m| m["skips"]["title_badge"].get(TITLE_BNTX).is_some()) { return Ok(false); }
+    if !png.is_file() {
+        let image = logo_image(&zstd::stream::decode_all(&std::fs::read(&title)?[..])?)?;
+        std::fs::create_dir_all(png.parent().unwrap())?;
+        let tmp = png.with_extension("tmp");
+        image.save_with_format(&tmp, image::ImageFormat::Png)?;
+        std::fs::rename(&tmp, &png)?;
+    }
+    if !asked { std::fs::write(&toml, format!("{}\n{TEXTURE_PERMISSION}", text.trim_end()))?; }
+    Ok(true)
+}
+
+fn logo_image(raw: &[u8]) -> Result<image::RgbaImage> {
+    let Some((name, fmt, w, h, bh, start, size)) = textures(raw)?.into_iter().find(|t| t.0 == LOGO) else { bail!("No title logo found.") };
+    if fmt != ASTC_4X4_SRGB || start + size > raw.len() { bail!("{name}: unexpected texture format {fmt:#x} {w}x{h}."); }
+    let (cols, rows) = (w.div_ceil(4) as usize, h.div_ceil(4) as usize);
+    let mut linear = Vec::with_capacity(cols * rows * BLOCK);
+    for row in 0..rows {
+        for col in 0..cols {
+            let at = start + block_offset(col, row, cols, bh);
+            linear.extend_from_slice(raw.get(at..at + BLOCK).ok_or_else(|| anyhow::anyhow!("{name}: incomplete texture."))?);
+        }
+    }
+    let mut px = vec![0u32; (w * h) as usize];
+    texture2ddecoder::decode_astc_4_4(&linear, w as usize, h as usize, &mut px).map_err(|e| anyhow::anyhow!("ASTC: {e}"))?;
+    let rgba = px.iter().flat_map(|p| { let [b, g, r, a] = p.to_le_bytes(); [r, g, b, a] }).collect();
+    image::RgbaImage::from_raw(w, h, rgba).ok_or_else(|| anyhow::anyhow!("{name}: unexpected size."))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,5 +258,42 @@ mod tests {
             outs.push(out);
         }
         assert!(outs[0] != outs[1]);
+    }
+
+    #[test]
+    fn an_installed_seed_gets_the_menu_logo_once() {
+        let dir = tempdir::TempDir::new("logo").unwrap();
+        let seed = dir.path();
+        let mut raw = fake_bntx();
+        // Outside the badge: transparent, as the game's own blocks are.
+        for block in raw[START..].chunks_mut(BLOCK) { block.copy_from_slice(&[0xFC, 0xFD, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0]); }
+        let area = hex::encode(Sha256::digest([0xFCu8, 0xFD, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0].repeat(708 / 4 * 72 / 4)));
+        let (title, _) = add_badge(&raw, true, &area).unwrap();
+        let path = seed.join("romfs").join(TITLE_BNTX);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, zstd::bulk::compress(&title, 1).unwrap()).unwrap();
+        std::fs::write(seed.join("mod.toml"), crate::longshot4::mod_toml("local/oot_randomizer_x", "Seed")).unwrap();
+        assert!(!menu_logo(seed).unwrap(), "someone else's mod is left alone");
+        std::fs::write(seed.join("manifest.json"), json!({"skips": {"title_badge": {TITLE_BNTX: {}}}}).to_string()).unwrap();
+        assert!(menu_logo(seed).unwrap() && !menu_logo(seed).unwrap());
+        assert_eq!(std::fs::read_to_string(seed.join("mod.toml")).unwrap().matches("gfx.textures").count(), 1);
+        let got = image::open(seed.join(MENU_LOGO)).unwrap().to_rgba8();
+        assert_eq!(got.dimensions(), (1664, 1280));
+        let (w, h, want) = badge_image(true).unwrap();
+        // Mean gap as seen on a dark background, as above.
+        let seen = |p: &[u8], k: usize| p[k] as f64 * p[3] as f64 / 255.0;
+        let at = |i: usize| got.get_pixel(((CENTER_X - w / 2) / 4 * 4 + i % w) as u32, (TOP_Y + i / w) as u32).0;
+        let gap = (0..w * h).map(|i| (0..3).map(|k| (seen(&want[i * 4..i * 4 + 4], k) - seen(&at(i), k)).abs()).sum::<f64>() / 3.0).sum::<f64>() / (w * h) as f64;
+        assert!(gap < 4.0 && got.get_pixel(0, 0)[3] == 0, "{gap}");
+        // A picture that cannot be made is said, and the seed stays as it was.
+        std::fs::remove_file(seed.join(MENU_LOGO)).unwrap();
+        std::fs::write(&path, b"x").unwrap();
+        assert!(menu_logo(seed).is_err() && !seed.join(MENU_LOGO).exists());
+    }
+
+    /// LOGO_SEED=<a copy of a real seed>: its picture, to look at.
+    #[test]
+    fn logo_of_a_real_seed() {
+        if let Ok(dir) = std::env::var("LOGO_SEED") { println!("made: {}", menu_logo(std::path::Path::new(&dir)).unwrap()); }
     }
 }

@@ -96,7 +96,7 @@ La liste des mods de Longshot et leur état. Il n'y a rien à activer à la main
 
 - **Turbo A** : garder A enfoncé fait défiler les dialogues. Les scènes doublées gardent le rythme de la voix.
 - **Passer avec X** : garder X enfoncé un peu plus d'une seconde passe une scène. Certaines demandent un deuxième appui.
-- **Ocarina automatique** : ocarina en main, gardez ZL (L2 ou LT) pour ouvrir la liste des chants. Gauche et droite de la croix choisissent un chant déjà appris, bas le joue. B arrête.
+- **Ocarina automatique** : ocarina en main, gardez ZL (L2 ou LT) pour ouvrir la liste des chants. Gauche et droite de la croix directionnelle choisissent un chant déjà appris, bas le joue. B arrête. Vos touches réassignées dans Longshot sont suivies, mais « Commandes de l'ocarina » doit rester sur « Switch 2 » et les lignes « Note d'ocarina » doivent rester vides.
 
 **Sans randomizer** concerne les parties standard : intro passable (une scène du début, pas la tapisserie) et coffres sans cinématique. Ce mod, OoT_QoL, est mis de côté avec une seed et remis avec une partie standard. Fermez le jeu avant de cliquer sur **Mettre à jour les réglages**. Pour une seed, ces choix se font dans **Nouvelle seed**.
 
@@ -197,7 +197,7 @@ La vérification n'envoie rien sur vous, votre PC ou votre partie : GitHub voit 
 
 ## État du projet
 
-Essayé en jeu, au clavier : une seed solo, l'envoi de checks vers Archipelago et la réception d'objets, les réglages proposés dans **Nouvelle seed** (sur des seeds d'essai, un essai par famille de réglages), les étages de onze donjons, la minimap dans trois donjons et plusieurs zones extérieures, Turbo A, « Passer avec X », l'ocarina automatique, les coffres sans cinématique et une texture dorée. Pas encore confirmé en jeu : la minimap de tous les autres lieux, l'ocarina automatique et Turbo A pendant une leçon de chant, et les appuis sur une vraie manette. Le badge RANDOMIZER ou ARCHIPELAGO ne se voit que sur l'écran-titre, donc pas quand Longshot le saute. Les checks de la minimap demandent à la Toolbox de lire l'image du jeu à l'écran. Pour une zone qu'elle ne reconnaît pas, elle garde une petite image du coin du jeu dans `data\app\minimap`, sur votre PC seulement. Signalez un problème dans les [Issues](https://github.com/NeykoJS/Zelda_OotR_Toolbox_NJS/issues), sans y joindre de fichier du jeu.
+Essayé en jeu, au clavier : une seed solo, l'envoi de checks vers Archipelago et la réception d'objets, les réglages proposés dans **Nouvelle seed** (sur des seeds d'essai, un essai par famille de réglages), les étages de onze donjons, la minimap dans trois donjons et plusieurs zones extérieures, Turbo A, « Passer avec X », l'ocarina automatique, les coffres sans cinématique et une texture dorée. Pas encore confirmé en jeu : la minimap de tous les autres lieux, l'ocarina automatique et Turbo A pendant une leçon de chant, et les appuis sur une vraie manette. Les checks de la minimap demandent à la Toolbox de lire l'image du jeu à l'écran. Pour une zone qu'elle ne reconnaît pas, elle garde une petite image du coin du jeu dans `data\app\minimap`, sur votre PC seulement. Signalez un problème dans les [Issues](https://github.com/NeykoJS/Zelda_OotR_Toolbox_NJS/issues), sans y joindre de fichier du jeu.
 
 Seule la version 4.2.0 de Longshot a été essayée.
 

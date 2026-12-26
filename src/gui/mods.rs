@@ -98,7 +98,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     if st::toggle(ui, &mut on, label, sub) { set_comfort(app, key, on); }
                 }
                 ui.add_space(6.0);
-                st::muted(ui, "Ocarina : sors-le, garde ZL (L2, LT) pour ouvrir la liste des chants. Gauche et droite de la croix choisissent, bas joue. B arrête.");
+                st::muted(ui, "Ocarina : sors-le, garde ZL (L2, LT) pour ouvrir la liste des chants. Gauche et droite de la croix directionnelle choisissent, bas joue. B arrête. Si tu as réassigné ces touches dans Longshot, prends les tiennes. Les « Commandes de l'ocarina » de Longshot doivent rester sur « Switch 2 ».");
                 ui.add_space(6.0);
                 st::muted(ui, "Les scènes doublées gardent le rythme de la voix, même avec Turbo A. Si le jeu affiche « Passer », garde X une deuxième fois. L'ouverture du jeu ne se passe pas avec X.");
                 ui.add_space(4.0);
