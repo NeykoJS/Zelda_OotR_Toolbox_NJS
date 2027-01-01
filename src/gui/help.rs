@@ -1,4 +1,5 @@
-//! Aide: three guides and the frequent questions, in French.
+//! Aide: three guides and the frequent questions.
+use crate::i18n;
 use super::app::{App, Page};
 use super::style as st;
 use egui::{RichText, Vec2};
@@ -19,7 +20,7 @@ const FAQ: [(&str, &str); 6] = [
 ];
 
 pub fn ui(app: &mut App, ui: &mut egui::Ui) {
-    st::head(ui, "Aide", "On t'explique tout", "");
+    st::head(ui, tr!("Aide", "Help"), tr!("On t'explique tout", "Everything explained"), "");
     ui.add_space(20.0);
     let w = (ui.available_width() - 32.0) / 3.0;
     let mut go = None;
@@ -32,9 +33,9 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             let p = ui.painter();
             p.add(st::shadow().as_shape(r, 24.0));
             p.rect(r, 24.0, st::alpha(st::SURFACE, 0.9), egui::Stroke::new(1.0, st::LINE), egui::StrokeKind::Inside);
-            p.text(r.min + Vec2::new(21.0, 21.0), egui::Align2::LEFT_TOP, k, st::extra(12.0), st::GOLD);
-            p.text(r.min + Vec2::new(21.0, 43.5), egui::Align2::LEFT_TOP, t, st::title(20.0), st::TEXT);
-            p.text(r.min + Vec2::new(21.0, 75.0), egui::Align2::LEFT_TOP, d, st::text(13.0), st::MUTED);
+            p.text(r.min + Vec2::new(21.0, 21.0), egui::Align2::LEFT_TOP, i18n::t(k), st::extra(12.0), st::GOLD);
+            p.text(r.min + Vec2::new(21.0, 43.5), egui::Align2::LEFT_TOP, i18n::t(t), st::title(20.0), st::TEXT);
+            p.text(r.min + Vec2::new(21.0, 75.0), egui::Align2::LEFT_TOP, i18n::t(d), st::text(13.0), st::MUTED);
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { go = Some(page); }
         }
     });
@@ -46,7 +47,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top() + 0.5, egui::Stroke::new(1.0, st::LINE));
             ui.add_space(1.0);
             let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 54.0), egui::Sense::click());
-            ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, *q, st::extra(16.0), if resp.hovered() { st::GOLD_LIGHT } else { st::TEXT });
+            ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, i18n::t(q), st::extra(16.0), if resp.hovered() { st::GOLD_LIGHT } else { st::TEXT });
             let rot = ui.ctx().animate_bool_with_time(resp.id, open, 0.3);
             let c = egui::pos2(rect.right() - 7.0, rect.center().y);
             for base in [0.0f32, std::f32::consts::FRAC_PI_2] {
@@ -55,7 +56,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             }
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { app.faq_open = if open { None } else { Some(i) }; }
             if open {
-                ui.add(egui::Label::new(RichText::new(*a).font(st::text(14.0)).line_height(Some(22.4)).color(st::MUTED)).wrap());
+                ui.add(egui::Label::new(RichText::new(i18n::t(a)).font(st::text(14.0)).line_height(Some(22.4)).color(st::MUTED)).wrap());
                 ui.add_space(14.0);
             }
         }

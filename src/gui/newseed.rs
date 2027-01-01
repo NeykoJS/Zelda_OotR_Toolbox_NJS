@@ -1,5 +1,6 @@
 //! Nouvelle seed (maquette H): Randomizer solo / Archipelago, 4 preset cards, the options by
 //! category (only the values the game supports), and a summary with the creation button.
+use crate::i18n;
 use super::app::{App, Page};
 use super::style as st;
 use crate::archipelago::bridge;
@@ -50,10 +51,10 @@ fn is_block(key: &str) -> bool { AP_BLOCKS.iter().any(|b| b.0 == key) }
 /// The YAML blocks of plando / item links as a list, or what is wrong with them.
 fn parse_blocks(text: &str) -> Result<Vec<Value>, String> {
     if text.trim().is_empty() { return Ok(vec![]); }
-    let v: serde_yaml::Value = serde_yaml::from_str(text).map_err(|e| format!("Ce YAML n'est pas lisible : {e}"))?;
+    let v: serde_yaml::Value = serde_yaml::from_str(text).map_err(|e| trf!("Ce YAML n'est pas lisible : {e}", "This YAML cannot be read: {e}"))?;
     match serde_json::to_value(&v) {
         Ok(Value::Array(a)) if a.iter().all(|x| x.is_object()) => Ok(a),
-        _ => Err("Il faut une liste de blocs : chaque bloc commence par « - ».".into()),
+        _ => Err(tr!("Il faut une liste de blocs : chaque bloc commence par « - ».", "A list of blocks is needed: each block starts with “-”.").into()),
     }
 }
 
@@ -138,14 +139,14 @@ fn fr(name: &str) -> (&'static str, &'static str, &'static [(&'static str, &'sta
     }
 }
 
-fn label_of(o: &ro::Opt) -> String { let l = fr(&o.name).0; if l.is_empty() { o.label.clone() } else { l.to_string() } }
+fn label_of(o: &ro::Opt) -> String { let l = fr(&o.name).0; if l.is_empty() { o.label.clone() } else { i18n::t(l).to_string() } }
 fn value_fr(o: &ro::Opt, v: &Value) -> String {
     match v {
-        Value::Bool(b) => if *b { "Oui".into() } else { "Non".into() },
+        Value::Bool(b) => if *b { tr!("Oui", "Yes").into() } else { tr!("Non", "No").into() },
         Value::Number(n) => n.to_string(),
         _ => {
             let s = ro::py_repr_plain(v);
-            fr(&o.name).2.iter().find(|(k, _)| *k == s).map(|(_, l)| l.to_string()).unwrap_or_else(|| o.value_label(v))
+            fr(&o.name).2.iter().find(|(k, _)| *k == s).map(|(_, l)| i18n::t(l).to_string()).unwrap_or_else(|| o.value_label(v))
         }
     }
 }
@@ -299,12 +300,12 @@ fn extra_set(x: &mut Extras, e: Extra, b: bool) { match e { Extra::Forest => x.o
     Extra::Epona => x.epona = b, Extra::Scarecrow => x.scarecrow = b, Extra::AutoSkip => x.auto_skip = b } }
 fn extra_text(e: Extra) -> (&'static str, &'static str) {
     match e {
-        Extra::Forest => ("Ouvrir le chemin (sortie de la Forêt Kokiri)", "Le garde et le mur invisible disparaissent"),
-        Extra::SkDay => ("Skulltulas de nuit présentes aussi le jour", "Confort seulement, la logique ne change pas"),
-        Extra::Skip => ("Passer cinématiques et dialogues avec +", "Intro, crédits, hibou, Navi, mini-jeux"),
-        Extra::Epona => ("Épona libre", "Le Chant d'Épona suffit, sans la course du ranch (la 1re fois, joue-le deux fois)"),
-        Extra::Scarecrow => ("Épouvantails gratuits", "Sortir l'ocarina au bon endroit suffit, sans apprendre leur chant"),
-        Extra::AutoSkip => ("Passer automatiquement cinématiques et dialogues", "Sans appuyer : les scènes uniques ne se jouent jamais"),
+        Extra::Forest => (tr!("Ouvrir le chemin (sortie de la Forêt Kokiri)", "Open the way (Kokiri Forest exit)"), tr!("Le garde et le mur invisible disparaissent", "The guard and the invisible wall are gone")),
+        Extra::SkDay => (tr!("Skulltulas de nuit présentes aussi le jour", "Night Skulltulas also present by day"), tr!("Confort seulement, la logique ne change pas", "Comfort only, the logic does not change")),
+        Extra::Skip => (tr!("Passer cinématiques et dialogues avec +", "Skip cutscenes and dialogue with +"), tr!("Intro, crédits, hibou, Navi, mini-jeux", "Intro, credits, owl, Navi, minigames")),
+        Extra::Epona => (tr!("Épona libre", "Free Epona"), tr!("Le Chant d'Épona suffit, sans la course du ranch (la 1re fois, joue-le deux fois)", "Epona's Song is enough, without the ranch race (the first time, play it twice)")),
+        Extra::Scarecrow => (tr!("Épouvantails gratuits", "Free scarecrows"), tr!("Sortir l'ocarina au bon endroit suffit, sans apprendre leur chant", "Taking out the ocarina in the right spot is enough, no need to learn their song")),
+        Extra::AutoSkip => (tr!("Passer automatiquement cinématiques et dialogues", "Skip cutscenes and dialogue automatically"), tr!("Sans appuyer : les scènes uniques ne se jouent jamais", "Without pressing anything: one-time scenes never play")),
     }
 }
 
@@ -318,18 +319,18 @@ pub fn warnings(v: &Map<String, Value>) -> Vec<&'static str> {
     let kr = v.get("key_rings").and_then(|x| x.as_str()).unwrap_or("off");
     let moved = sk != "vanilla" && sk != "remove";
     let mut w = vec![];
-    if moved && kr == "off" { w.push("Petites clés déplacées : choisis des trousseaux (Donjons)."); }
-    if !moved && kr != "off" { w.push("Trousseaux : déplace aussi les petites clés (Donjons)."); }
-    if kr == "choose" && v.get("key_rings_list").and_then(|x| x.as_array()).map(|a| a.is_empty()).unwrap_or(true) { w.push("Trousseaux : choisis au moins un donjon."); }
+    if moved && kr == "off" { w.push(tr!("Petites clés déplacées : choisis des trousseaux (Donjons).", "Small keys are moved: choose key rings (Dungeons).")); }
+    if !moved && kr != "off" { w.push(tr!("Trousseaux : déplace aussi les petites clés (Donjons).", "Key rings: move the small keys too (Dungeons).")); }
+    if kr == "choose" && v.get("key_rings_list").and_then(|x| x.as_array()).map(|a| a.is_empty()).unwrap_or(true) { w.push(tr!("Trousseaux : choisis au moins un donjon.", "Key rings: choose at least one dungeon.")); }
     // Settings no seed can be made with (checked with `--dev sim options`).
     let is = |k: &str, x: &str| v.get(k).and_then(|x| x.as_str()) == Some(x);
     let on = |k: &str| v.get(k) == Some(&Value::Bool(true));
     if is("shuffle_song_items", "dungeon") && !on("shuffle_boss_rewards") {
-        w.push("Chants dans les donjons : mélange aussi les récompenses de donjon (Objets).");
+        w.push(tr!("Chants dans les donjons : mélange aussi les récompenses de donjon (Objets).", "Songs in dungeons: shuffle dungeon rewards too (Items)."));
     }
     let many = ["4", "5", "6", "7", "8", "all"].iter().any(|n| is("shopsanity", n)) || is("shuffle_crates", "all");
     if !on("shuffle_chests") && !(on("shuffle_boss_rewards") && many) {
-        w.push("Sans les coffres : mélange aussi les récompenses de donjon, et les caisses ou au moins 4 objets par boutique (Objets).");
+        w.push(tr!("Sans les coffres : mélange aussi les récompenses de donjon, et les caisses ou au moins 4 objets par boutique (Objets).", "Without chests: shuffle dungeon rewards too, and crates or at least 4 items per shop (Items)."));
     }
     w
 }
@@ -351,7 +352,7 @@ fn changed_count(app: &App) -> usize {
 pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     ensure(app);
     // Header: kicker + title, the mode switch on the right.
-    st::head_with(ui, "Nouvelle seed", "Prépare ta prochaine aventure", "", |ui| {
+    st::head_with(ui, tr!("Nouvelle seed", "New seed"), tr!("Prépare ta prochaine aventure", "Prepare your next adventure"), "", |ui| {
         if let Some(i) = mode_switch(ui, app.ext.seed_mode) {
             if i == 0 && app.ext.seed_cat == 7 { app.ext.seed_cat = 0; }
             // An untouched card follows the mode: the same card there, else the recommended one.
@@ -388,16 +389,16 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             st::seed_icon(ui, p, i, egui::pos2(if badge { r.left() + 37.0 } else { r.center().x }, r.top() + 30.0), 36.0);
             if badge {
                 let mut job = egui::text::LayoutJob::default();
-                job.append("CONSEILLÉ", 0.0, egui::TextFormat { font_id: st::extra(10.0), color: st::GOLD_INK, extra_letter_spacing: 0.6, ..Default::default() });
+                job.append(tr!("CONSEILLÉ", "SUGGESTED"), 0.0, egui::TextFormat { font_id: st::extra(10.0), color: st::GOLD_INK, extra_letter_spacing: 0.6, ..Default::default() });
                 let g = p.layout_job(job);
                 let br = Rect::from_center_size(egui::pos2(r.right() - 22.0 - g.size().x / 2.0, r.top() + 30.0), Vec2::new(g.size().x + 16.0, 18.0));
                 p.rect_filled(br, 9.0, st::GOLD);
                 p.galley(br.center() - g.size() / 2.0, g, st::GOLD_INK);
             }
             let x = r.left() + 16.0;
-            p.text(egui::pos2(x, r.top() + 66.0), Align2::LEFT_TOP, *name, st::extra(16.0), st::TEXT);
+            p.text(egui::pos2(x, r.top() + 66.0), Align2::LEFT_TOP, i18n::t(name), st::extra(16.0), st::TEXT);
             p.text(egui::pos2(x, r.top() + 88.0), Align2::LEFT_TOP, format!("{count} checks"), st::extra(12.0), st::GOLD);
-            let g = p.layout(d.to_string(), st::text(12.0), st::MUTED, w - 30.0);
+            let g = p.layout(i18n::t(d).to_string(), st::text(12.0), st::MUTED, w - 30.0);
             p.galley(egui::pos2(x, r.top() + 107.0), g, st::MUTED);
             p.rect_stroke(r, 22.0, Stroke::new(2.0, if on { st::GOLD } else { st::LINE.lerp_to_gamma(st::EDGE, h) }), StrokeKind::Inside);
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -438,7 +439,7 @@ fn mode_switch(ui: &mut egui::Ui, on: usize) -> Option<usize> {
     let k = ui.ctx().animate_value_with_time(egui::Id::new("seed-mode-knob"), on as f32 * 150.0, 0.35);
     p.rect_filled(Rect::from_min_size(egui::pos2(rect.left() + 5.0 + k, rect.top() + 5.0), Vec2::new(150.0, 40.0)), 20.0, st::GOLD);
     let mut out = None;
-    for (i, l) in ["Randomizer solo", "Archipelago"].iter().enumerate() {
+    for (i, l) in [tr!("Randomizer solo", "Solo randomizer"), "Archipelago"].iter().enumerate() {
         let r = Rect::from_min_size(egui::pos2(rect.left() + 5.0 + 150.0 * i as f32, rect.top() + 5.0), Vec2::new(150.0, 40.0));
         let resp = ui.interact(r, egui::Id::new(("seed-mode", i)), Sense::click());
         let t = ((k / 150.0) - i as f32).abs().min(1.0);
@@ -463,7 +464,7 @@ fn categories(app: &mut App, ui: &mut egui::Ui, ap: bool) {
         let fill = if t > 0.0 { st::alpha(st::GOLD, 0.14 * t) } else { st::alpha(st::LINE, 0.4 * hv) };
         p.rect(r, 14.0, fill, Stroke::new(1.0, st::LINE.lerp_to_gamma(st::alpha(st::GOLD, 0.45), t)), StrokeKind::Inside);
         let col = if on { st::GOLD } else if hv > 0.5 { st::TEXT } else { st::MUTED };
-        p.text(r.left_center() + Vec2::new(15.0, 0.0), Align2::LEFT_CENTER, *name, st::semi(14.0), col);
+        p.text(r.left_center() + Vec2::new(15.0, 0.0), Align2::LEFT_CENTER, i18n::t(name), st::semi(14.0), col);
         p.text(r.right_center() - Vec2::new(15.0, 0.0), Align2::RIGHT_CENTER, n.to_string(), st::semi(11.0), st::alpha(col, 0.75));
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { app.ext.seed_cat = i; }
     }
@@ -490,7 +491,7 @@ fn cycle_pill(ui: &mut egui::Ui, text: &str, pos: &str) -> i32 {
     let clip = p.with_clip_rect(Rect::from_min_size(egui::pos2(rect.left() + 17.0, rect.top()), Vec2::new(tw.max(0.0), 36.0)));
     clip.galley(egui::pos2(rect.left() + 17.0, rect.center().y - g.size().y / 2.0), g, st::GOLD);
     p.galley(egui::pos2(rect.right() - 13.0 - pg.size().x, rect.center().y - pg.size().y / 2.0), pg, st::GOLD);
-    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("{text}\nClic : valeur suivante · clic droit : valeur précédente"));
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(trf!("{text}\nClic : valeur suivante · clic droit : valeur précédente", "{text}\nClick: next value · right click: previous value"));
     if resp.clicked() { 1 } else if resp.secondary_clicked() { -1 } else { 0 }
 }
 
@@ -520,7 +521,7 @@ fn stepper(ui: &mut egui::Ui, text: &str, can_dec: bool, can_inc: bool) -> i32 {
 }
 
 fn list_pill(ui: &mut egui::Ui, text: &str) -> bool {
-    let g = ui.painter().layout_no_wrap(format!("{text} · Modifier…"), st::extra(13.0), st::GOLD);
+    let g = ui.painter().layout_no_wrap(trf!("{text} · Modifier…", "{text} · Edit…"), st::extra(13.0), st::GOLD);
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 34.0, 36.0), Sense::click());
     let hv = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.15);
     let p = ui.painter();
@@ -538,7 +539,7 @@ fn tag(ui: &mut egui::Ui, text: &str, color: Color32, line: f32, tip: &str) {
     ui.painter().galley(rect.center() - g.size() / 2.0, g, color);
     resp.on_hover_text(tip);
 }
-fn exp_tag(ui: &mut egui::Ui) { tag(ui, "NON TESTÉ EN JEU", ORANGE, 0.45, "Valeur pas encore confirmée en jeu par OotrR"); }
+fn exp_tag(ui: &mut egui::Ui) { tag(ui, tr!("NON TESTÉ EN JEU", "NOT TESTED IN GAME"), ORANGE, 0.45, tr!("Valeur pas encore confirmée en jeu par OotrR", "Value not confirmed in game by OotrR yet")); }
 
 /// One option row: a line on top, label and help on the left, the control on the right.
 fn row_ui(ui: &mut egui::Ui, label: &str, sub: &str, exp: bool, control: impl FnOnce(&mut egui::Ui)) {
@@ -592,8 +593,8 @@ fn options(app: &mut App, ui: &mut egui::Ui, ap: bool) {
             }
             Row::Gossip => {
                 let mut x = app.ext.seed_extras.unwrap_or_default();
-                let names = ["Désactivés", "Le lieu", "Le lieu, puis le check", "Lieu, check, puis objet"];
-                row_ui(ui, "Indices des Pierres à potins", "Quand tu n'avances plus, une pierre te guide", x.gossip > 0, |ui| {
+                let names = [tr!("Désactivés", "Off"), tr!("Le lieu", "The place"), tr!("Le lieu, puis le check", "The place, then the check"), tr!("Lieu, check, puis objet", "Place, check, then item")];
+                row_ui(ui, tr!("Indices des Pierres à potins", "Gossip Stone hints"), tr!("Quand tu n'avances plus, une pierre te guide", "When you stop making progress, a stone guides you"), x.gossip > 0, |ui| {
                     let d = cycle_pill(ui, names[x.gossip.min(3) as usize], &format!("{}/4", x.gossip + 1));
                     if d != 0 { x.gossip = (x.gossip as i32 + d).rem_euclid(4) as u32; }
                 });
@@ -601,7 +602,7 @@ fn options(app: &mut App, ui: &mut egui::Ui, ap: bool) {
             }
             Row::GossipMinutes => {
                 let mut x = app.ext.seed_extras.unwrap_or_default();
-                row_ui(ui, "Pierres à potins : minutes sans progrès", "Temps de jeu avant un indice, puis la moitié pour le préciser", false, |ui| {
+                row_ui(ui, tr!("Pierres à potins : minutes sans progrès", "Gossip Stones: minutes without progress"), tr!("Temps de jeu avant un indice, puis la moitié pour le préciser", "Play time before a hint, then half of it to make it more precise"), false, |ui| {
                     let d = stepper(ui, &x.gossip_minutes.to_string(), x.gossip_minutes > 20, x.gossip_minutes < 60);
                     if d != 0 { x.gossip_minutes = (x.gossip_minutes as i32 + d as i32 * 5).clamp(20, 60) as u32; }
                 });
@@ -609,49 +610,50 @@ fn options(app: &mut App, ui: &mut egui::Ui, ap: bool) {
             }
             Row::Follows(w) => {
                 let on = !matches!(v.get(w.opt), None | Some(Value::Bool(false))) && v.get(w.opt).and_then(|x| x.as_str()) != Some("off");
-                row_ui(ui, w.label, w.sub, false, |ui| { switch48(ui, on, false); });
+                row_ui(ui, i18n::t(w.label), i18n::t(w.sub), false, |ui| { switch48(ui, on, false); });
             }
             Row::ApName => {
-                row_ui(ui, "Nom du joueur", "Demandé aussi au moment de créer les fichiers (lettres, chiffres, _ et -)", false, |ui| {
-                    let r = st::field_sized(ui, &mut app.ext.ap_player, "Ton nom", Vec2::new(200.0, 36.0), 18.0, 14.0, false);
+                row_ui(ui, tr!("Nom du joueur", "Player name"), tr!("Demandé aussi au moment de créer les fichiers (lettres, chiffres, _ et -)", "Also asked when creating the files (letters, digits, _ and -)"), false, |ui| {
+                    let r = st::field_sized(ui, &mut app.ext.ap_player, tr!("Ton nom", "Your name"), Vec2::new(200.0, 36.0), 18.0, 14.0, false);
                     if r.changed() { app.ext.ap_player = bridge::clean_player(&app.ext.ap_player); }
                 });
             }
             Row::ApBalance => {
                 let b = app.ext.ap_balance;
-                row_ui(ui, "Équilibrage de progression", "50 = normal, 0 = désactivé, 99 = extrême", false, |ui| {
+                row_ui(ui, tr!("Équilibrage de progression", "Progression balancing"), tr!("50 = normal, 0 = désactivé, 99 = extrême", "50 = normal, 0 = off, 99 = extreme"), false, |ui| {
                     let d = stepper(ui, &b.to_string(), b > 0, b < 99);
                     if d != 0 { let step = if ui.input(|i| i.modifiers.shift) { 10 } else { 1 }; app.ext.ap_balance = (b + d as i64 * step).clamp(0, 99); }
                 });
             }
             Row::ApAcc => {
                 let full = v.get("accessibility").and_then(|x| x.as_str()) != Some("minimal");
-                row_ui(ui, "Accessibilité (Archipelago)", "Vérifiée par Archipelago sur tous les mondes", false, |ui| {
-                    if cycle_pill(ui, if full { "Complète" } else { "Minimale" }, if full { "1/2" } else { "2/2" }) != 0 {
+                row_ui(ui, tr!("Accessibilité (Archipelago)", "Accessibility (Archipelago)"), tr!("Vérifiée par Archipelago sur tous les mondes", "Verified by Archipelago across all worlds"), false, |ui| {
+                    if cycle_pill(ui, if full { tr!("Complète", "Full") } else { tr!("Minimale", "Minimal") }, if full { "1/2" } else { "2/2" }) != 0 {
                         new = Some(("accessibility".into(), json!(if full { "minimal" } else { "full" })));
                     }
                 });
             }
             Row::ApList(k) => {
                 let (key, l, s) = AP_LISTS[k];
+                let (l, s) = (i18n::t(l), i18n::t(s));
                 let n = app.ext.seed_ap_lists.get(key).map(|t| if is_block(key) { parse_blocks(t).map(|b| b.len()).unwrap_or(0) } else { t.lines().filter(|x| !x.trim().is_empty()).count() }).unwrap_or(0);
-                let text = if n == 0 { if key == "start_inventory" { "Vide".to_string() } else { "Aucun".to_string() } } else { format!("{n} élément{}", if n > 1 { "s" } else { "" }) };
+                let text = if n == 0 { if key == "start_inventory" { tr!("Vide", "Empty").to_string() } else { tr!("Aucun", "None").to_string() } } else { trf!("{n} élément{}", "{n} item{}", i18n::s(n)) };
                 let cur = app.ext.seed_ap_lists.get(key).cloned().unwrap_or_default();
                 row_ui(ui, l, s, false, |ui| { if list_pill(ui, &text) { open_editor(ui.ctx(), key, cur); } });
             }
             Row::Opt(o) => {
                 let cur = v.get(&o.name).cloned().unwrap_or_else(|| o.default.clone());
-                let (_, help, _) = fr(&o.name);
+                let help = i18n::t(fr(&o.name).1);
                 let label = label_of(o);
                 let exp = o.is_experimental(&cur);
                 match o.kind.as_str() {
                     "bool" if o.name == "shuffle_boss_rewards" => {
                         let on = cur == Value::Bool(true);
-                        row_ui(ui, &label, help, exp, |ui| { if cycle_pill(ui, if on { "N'importe où" } else { "Emplacements normaux" }, if on { "2/2" } else { "1/2" }) != 0 { new = Some((o.name.clone(), Value::Bool(!on))); } });
+                        row_ui(ui, &label, help, exp, |ui| { if cycle_pill(ui, if on { tr!("N'importe où", "Anywhere") } else { tr!("Emplacements normaux", "Normal locations") }, if on { "2/2" } else { "1/2" }) != 0 { new = Some((o.name.clone(), Value::Bool(!on))); } });
                     }
                     "bool" => {
                         if o.name == "open_door_of_time" && v.get("starting_age").and_then(|x| x.as_str()) == Some("adult") {
-                            row_ui(ui, &label, help, false, |ui| fixed_pill(ui, "Ouverte (départ adulte)"));
+                            row_ui(ui, &label, help, false, |ui| fixed_pill(ui, tr!("Ouverte (départ adulte)", "Open (adult start)")));
                         } else {
                             let on = cur == Value::Bool(true);
                             row_ui(ui, &label, help, exp, |ui| { if switch48(ui, on, true) { new = Some((o.name.clone(), Value::Bool(!on))); } });
@@ -662,7 +664,7 @@ fn options(app: &mut App, ui: &mut egui::Ui, ap: bool) {
                         seq.sort();
                         let n = cur.as_i64().unwrap_or(o.minimum);
                         if seq.len() < 2 {
-                            row_ui(ui, &label, help, exp, |ui| fixed_pill(ui, &format!("{n} · seule valeur prise en charge")));
+                            row_ui(ui, &label, help, exp, |ui| fixed_pill(ui, &trf!("{n} · seule valeur prise en charge", "{n} · only supported value")));
                         } else {
                             let k = seq.iter().position(|x| *x == n).unwrap_or(seq.len() - 1);
                             row_ui(ui, &label, help, exp, |ui| {
@@ -673,18 +675,18 @@ fn options(app: &mut App, ui: &mut egui::Ui, ap: bool) {
                     }
                     "items" => {
                         let m = cur.as_object().cloned().unwrap_or_default();
-                        let text = if m.is_empty() { "Vide".to_string() } else { format!("{} objet{}", m.len(), if m.len() > 1 { "s" } else { "" }) };
+                        let text = if m.is_empty() { tr!("Vide", "Empty").to_string() } else { trf!("{} objet{}", "{} item{}", m.len(), i18n::s(m.len())) };
                         row_ui(ui, &label, help, false, |ui| { if list_pill(ui, &text) { open_editor(ui.ctx(), &o.name, ro::format_items(&m)); } });
                     }
                     "list" => {
                         let n = cur.as_array().map(|a| a.len()).unwrap_or(0);
-                        let text = if n == 0 { "Aucun".to_string() } else { format!("{n} donjon{}", if n > 1 { "s" } else { "" }) };
+                        let text = if n == 0 { tr!("Aucun", "None").to_string() } else { trf!("{n} donjon{}", "{n} dungeon{}", i18n::s(n)) };
                         row_ui(ui, &label, help, false, |ui| { if list_pill(ui, &text) { open_editor(ui.ctx(), &o.name, String::new()); } });
                     }
                     _ => {
                         let vals = choices(o, &cur);
                         if vals.len() < 2 {
-                            row_ui(ui, &label, help, exp, |ui| fixed_pill(ui, &format!("{} · seule valeur prise en charge", value_fr(o, &cur))));
+                            row_ui(ui, &label, help, exp, |ui| fixed_pill(ui, &trf!("{} · seule valeur prise en charge", "{} · only supported value", value_fr(o, &cur))));
                         } else {
                             let k = vals.iter().position(|x| ro::py_eq(x, &cur)).unwrap_or(0);
                             row_ui(ui, &label, help, exp, |ui| {
@@ -724,9 +726,9 @@ fn editor(app: &mut App, ctx: &egui::Context) {
     let modal = egui::Modal::new(egui::Id::new("seed-editor-modal")).frame(st::panel().inner_margin(24)).show(ctx, |ui| {
         ui.set_width(460.0);
         let title = match key.as_str() {
-            "key_rings_list" => "Donjons à trousseau",
-            "start_inventory_from_pool" => "Inventaire de départ",
-            k => AP_LISTS.iter().find(|x| x.0 == k).map(|x| x.1).unwrap_or("Liste"),
+            "key_rings_list" => tr!("Donjons à trousseau", "Dungeons with a key ring"),
+            "start_inventory_from_pool" => tr!("Inventaire de départ", "Starting inventory"),
+            k => AP_LISTS.iter().find(|x| x.0 == k).map(|x| i18n::t(x.1)).unwrap_or(tr!("Liste", "List")),
         };
         st::h2(ui, title);
         ui.add_space(6.0);
@@ -734,7 +736,7 @@ fn editor(app: &mut App, ctx: &egui::Context) {
             let o = ro::by_name("key_rings_list").unwrap();
             let all: Vec<Value> = o.values.as_ref().map(|v| v.iter().map(|x| x.0.clone()).collect()).unwrap_or_default();
             let mut set: Vec<Value> = values(app).get("key_rings_list").and_then(|x| x.as_array()).cloned().unwrap_or_default();
-            st::muted(ui, "Les petites clés de ces donjons arrivent en un seul trousseau.");
+            st::muted(ui, tr!("Les petites clés de ces donjons arrivent en un seul trousseau.", "The small keys of these dungeons come as a single key ring."));
             ui.add_space(6.0);
             let mut changed = false;
             for c in &all {
@@ -750,29 +752,29 @@ fn editor(app: &mut App, ctx: &egui::Context) {
                 app.ext.seed_values.as_mut().unwrap().insert("key_rings_list".into(), Value::Array(ordered));
             }
             ui.add_space(10.0);
-            if st::pill(ui, st::Btn::Gold, "Terminé", true).clicked() { close = true; }
+            if st::pill(ui, st::Btn::Gold, tr!("Terminé", "Done"), true).clicked() { close = true; }
             return;
         }
         let items = key == "start_inventory_from_pool" || key == "start_inventory";
         let block = AP_BLOCKS.iter().find(|b| b.0 == key);
-        st::muted(ui, if let Some(b) = block { b.1 } else if items { "Un objet par ligne, sous la forme « Objet: nombre »." } else { "Un nom par ligne, écrit comme dans Archipelago." });
+        st::muted(ui, if let Some(b) = block { i18n::t(b.1) } else if items { tr!("Un objet par ligne, sous la forme « Objet: nombre ».", "One item per line, written “Item: number”.") } else { tr!("Un nom par ligne, écrit comme dans Archipelago.", "One name per line, written as in Archipelago.") });
         ui.add_space(8.0);
-        ui.add(egui::TextEdit::multiline(&mut buf).desired_width(460.0).desired_rows(8).font(if block.is_some() { egui::FontId::monospace(13.0) } else { st::text(14.0) }).margin(egui::Margin::symmetric(14, 10)).hint_text(block.map(|b| b.2).unwrap_or("Vide")));
+        ui.add(egui::TextEdit::multiline(&mut buf).desired_width(460.0).desired_rows(8).font(if block.is_some() { egui::FontId::monospace(13.0) } else { st::text(14.0) }).margin(egui::Margin::symmetric(14, 10)).hint_text(block.map(|b| i18n::t(b.2)).unwrap_or(tr!("Vide", "Empty"))));
         if key == "start_inventory_from_pool" {
             ui.add_space(4.0);
-            egui::ScrollArea::vertical().max_height(90.0).show(ui, |ui| st::small(ui, &format!("Objets possibles : {}", ro::startable().join(", "))));
+            egui::ScrollArea::vertical().max_height(90.0).show(ui, |ui| st::small(ui, &trf!("Objets possibles : {}", "Possible items: {}", ro::startable().join(", "))));
         }
         if !err.is_empty() { ui.add_space(6.0); ui.label(RichText::new(&err).font(st::text(12.0)).color(st::RED)); }
         ui.add_space(12.0);
         ui.horizontal(|ui| {
-            if st::pill(ui, st::Btn::Gold, "Enregistrer", true).clicked() {
+            if st::pill(ui, st::Btn::Gold, tr!("Enregistrer", "Save"), true).clicked() {
                 if key == "start_inventory_from_pool" {
                     match ro::parse_items(&buf) {
                         Ok(m) => { app.ext.seed_values.as_mut().unwrap().insert(key.clone(), Value::Object(m)); close = true; }
                         Err(e) => err = format!("{e}"),
                     }
                 } else if key == "start_inventory" && parse_counts(&buf).is_err() {
-                    err = "Chaque ligne doit être « Objet: nombre » (nombre de 1 à 99).".into();
+                    err = tr!("Chaque ligne doit être « Objet: nombre » (nombre de 1 à 99).", "Each line must be “Item: number” (number from 1 to 99).").into();
                 } else if let Some(e) = block.and_then(|_| parse_blocks(&buf).err()) {
                     err = e;
                 } else {
@@ -780,7 +782,7 @@ fn editor(app: &mut App, ctx: &egui::Context) {
                     close = true;
                 }
             }
-            if st::pill(ui, st::Btn::Ghost, "Annuler", true).clicked() { close = true; }
+            if st::pill(ui, st::Btn::Ghost, tr!("Annuler", "Cancel"), true).clicked() { close = true; }
         });
     });
     if modal.should_close() { close = true; }
@@ -825,10 +827,10 @@ fn summary(app: &mut App, ui: &mut egui::Ui, ap: bool, h: f32) {
         let bottom_y = ui.max_rect().top() + h - 42.0;
         ui.spacing_mut().item_spacing.y = 10.0;
         let v = values(app).clone();
-        ui.label(RichText::new("Résumé").font(st::text(13.0)).color(st::MUTED));
-        ui.label(RichText::new(CARDS[app.ext.seed_preset.min(5)].0).font(st::title(22.0)).color(st::TEXT));
-        let mode = if ap { "Archipelago : crée ton fichier YAML et l'apworld « OoT Remake » à donner à l'hôte. Une fois la partie en ligne, tu télécharges ton patch .aprmk sur sa page et tu le glisses dans la page Archipelago." }
-            else { "Randomizer solo : la seed est créée et rangée dans Parties, prête à lancer." };
+        ui.label(RichText::new(tr!("Résumé", "Summary")).font(st::text(13.0)).color(st::MUTED));
+        ui.label(RichText::new(i18n::t(CARDS[app.ext.seed_preset.min(5)].0)).font(st::title(22.0)).color(st::TEXT));
+        let mode = if ap { tr!("Archipelago : crée ton fichier YAML et l'apworld « OoT Remake » à donner à l'hôte. Une fois la partie en ligne, tu télécharges ton patch .aprmk sur sa page et tu le glisses dans la page Archipelago.", "Archipelago: create your YAML file and the “OoT Remake” apworld to give to the host. Once the room is online, download your .aprmk patch from its page and drag it into the Archipelago page.") }
+            else { tr!("Randomizer solo : la seed est créée et rangée dans Parties, prête à lancer.", "Solo randomizer: the seed is created and stored in Playthroughs, ready to launch.") };
         let mut job = egui::text::LayoutJob::default();
         job.append(mode, 0.0, egui::TextFormat { font_id: st::text(13.0), color: st::MUTED, line_height: Some(19.5), extra_letter_spacing: -0.12, ..Default::default() });
         ui.add(egui::Label::new(job).wrap());
@@ -836,10 +838,10 @@ fn summary(app: &mut App, ui: &mut egui::Ui, ap: bool, h: f32) {
         ui.allocate_ui_with_layout(Vec2::new(w, 18.0), Layout::left_to_right(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.label(RichText::new(n.to_string()).font(st::extra(13.0)).color(st::GOLD));
-            ui.label(RichText::new(" réglage(s) modifié(s)").font(st::text(13.0)).color(st::TEXT));
+            ui.label(RichText::new(tr!(" réglage(s) modifié(s)", " setting(s) changed")).font(st::text(13.0)).color(st::TEXT));
         });
         let n_exp = (0..TABS.len()).filter(|c| *c != 7 || ap).flat_map(|c| rows(c, ap, &v, app.ext.seed_extras.unwrap_or_default().gossip)).filter(|r| row_experimental(r, &v) && match r { Row::Extra(e) => extra_get(&app.ext.seed_extras.unwrap_or_default(), *e), _ => true }).count();
-        let exp = if n_exp > 0 { format!("{n_exp} valeur(s) pas encore testée(s) en jeu par OotrR") } else { "Aucune valeur expérimentale".into() };
+        let exp = if n_exp > 0 { trf!("{n_exp} valeur(s) pas encore testée(s) en jeu par OotrR", "{n_exp} value(s) not tested in game by OotrR yet") } else { tr!("Aucune valeur expérimentale", "No experimental value").into() };
         ui.add(egui::Label::new(RichText::new(exp).font(st::text(12.0)).color(ORANGE)).wrap());
         let warns = warnings(&v);
         for w in &warns {
@@ -857,29 +859,29 @@ fn summary(app: &mut App, ui: &mut egui::Ui, ap: bool, h: f32) {
         let button_h = (52.0 + gap.min(0.0)).max(34.0);
         ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
         ui.horizontal(|ui| {
-            if small_btn(ui, "Copier le code").on_hover_text("Copie un code qui contient tous ces réglages").clicked() {
+            if small_btn(ui, tr!("Copier le code", "Copy code")).on_hover_text(tr!("Copie un code qui contient tous ces réglages", "Copies a code that holds all these settings")).clicked() {
                 ui.ctx().copy_text(export_code(app));
-                app.notify("Code des réglages copié : colle-le à un ami ou garde-le pour plus tard.");
+                app.notify(tr!("Code des réglages copié : colle-le à un ami ou garde-le pour plus tard.", "Settings code copied: paste it to a friend or keep it for later."));
             }
-            if small_btn(ui, "Coller un code").on_hover_text("Reprend les réglages d'un code copié").clicked() {
-                match read_clipboard().ok_or_else(|| anyhow::anyhow!("le presse-papiers est vide")).and_then(|t| import_code(app, &t)) {
-                    Ok(()) => app.notify("Réglages repris depuis le code."),
-                    Err(e) => app.error(format!("Ce code n'est pas lisible : {e}")),
+            if small_btn(ui, tr!("Coller un code", "Paste code")).on_hover_text(tr!("Reprend les réglages d'un code copié", "Uses the settings of a copied code")).clicked() {
+                match read_clipboard().ok_or_else(|| anyhow::anyhow!(trf!("le presse-papiers est vide", "the clipboard is empty"))).and_then(|t| import_code(app, &t)) {
+                    Ok(()) => app.notify(tr!("Réglages repris depuis le code.", "Settings taken from the code.")),
+                    Err(e) => app.error(trf!("Ce code n'est pas lisible : {e}", "This code cannot be read: {e}")),
                 }
             }
         });
         ui.horizontal(|ui| {
-            if small_btn(ui, "Importer un YAML").on_hover_text("Reprend les réglages d'un fichier YAML Archipelago").clicked() { import_yaml(app); }
-            if small_btn(ui, "Seed au hasard").on_hover_text(format!("Tire une nouvelle seed avec les mêmes réglages\nSeed actuelle : {}", app.ext.seed_text)).clicked() {
+            if small_btn(ui, tr!("Importer un YAML", "Import a YAML")).on_hover_text(tr!("Reprend les réglages d'un fichier YAML Archipelago", "Uses the settings of an Archipelago YAML file")).clicked() { import_yaml(app); }
+            if small_btn(ui, tr!("Seed au hasard", "Random seed")).on_hover_text(trf!("Tire une nouvelle seed avec les mêmes réglages\nSeed actuelle : {}", "Draws a new seed with the same settings\nCurrent seed: {}", app.ext.seed_text)).clicked() {
                 app.ext.seed_text = new_seed::random_seed();
-                app.notify(format!("Nouvelle seed : {}", app.ext.seed_text));
+                app.notify(trf!("Nouvelle seed : {}", "New seed: {}", app.ext.seed_text));
             }
         });
         ui.spacing_mut().item_spacing.y = 10.0;
         ui.add_space(4.0);
-        ui.label(RichText::new("Réglages d'OotrR").font(st::text(11.0)).color(st::MUTED));
-        if status { st::cut(ui, app.status.clone(), st::text(12.0), st::GOLD); }
-        let label = if ap { "Créer les fichiers" } else { "Créer la seed" };
+        ui.label(RichText::new(tr!("Réglages d'OotrR", "OotrR settings")).font(st::text(11.0)).color(st::MUTED));
+        if status { st::cut(ui, i18n::progress(&app.status), st::text(12.0), st::GOLD); }
+        let label = if ap { tr!("Créer les fichiers", "Create the files") } else { tr!("Créer la seed", "Create the seed") };
         if st::wide_button_h(ui, label, !busy && warns.is_empty(), button_h).clicked() {
             if ap { ask_player(app, None); } else { create(app); }
         }
@@ -937,8 +939,8 @@ pub fn code_of(preset: usize, mode: usize, v: &Map<String, Value>, x: Extras, ba
 
 /// The settings held by a code, and the whole document.
 pub fn settings_of(text: &str) -> anyhow::Result<(Map<String, Value>, Extras, Value)> {
-    let body = text.trim().strip_prefix(CODE_PREFIX).ok_or_else(|| anyhow::anyhow!("il doit commencer par {CODE_PREFIX}"))?;
-    let z = unb64(body).ok_or_else(|| anyhow::anyhow!("caractères inattendus"))?;
+    let body = text.trim().strip_prefix(CODE_PREFIX).ok_or_else(|| anyhow::anyhow!(trf!("il doit commencer par {CODE_PREFIX}", "it must start with {CODE_PREFIX}")))?;
+    let z = unb64(body).ok_or_else(|| anyhow::anyhow!(trf!("caractères inattendus", "unexpected characters")))?;
     let mut raw = vec![];
     std::io::Read::read_to_end(&mut flate2::read::DeflateDecoder::new(&z[..]), &mut raw)?;
     let doc: Value = serde_json::from_slice(&raw)?;
@@ -965,8 +967,8 @@ fn import_code(app: &mut App, text: &str) -> anyhow::Result<()> {
 }
 
 fn import_yaml(app: &mut App) {
-    let Some(file) = rfd::FileDialog::new().set_title("Fichier YAML Archipelago").add_filter("YAML", &["yaml", "yml"]).pick_file() else { return };
-    let text = match std::fs::read_to_string(&file) { Ok(t) => t, Err(e) => return app.error(format!("Lecture impossible : {e}")) };
+    let Some(file) = rfd::FileDialog::new().set_title(tr!("Fichier YAML Archipelago", "Archipelago YAML file")).add_filter("YAML", &["yaml", "yml"]).pick_file() else { return };
+    let text = match std::fs::read_to_string(&file) { Ok(t) => t, Err(e) => return app.error(trf!("Lecture impossible : {e}", "Could not read the file: {e}")) };
     match ro::from_ap_yaml(&text) {
         Ok((v, ignored)) => {
             let (_, mut ex) = preset_pick(0);
@@ -989,10 +991,10 @@ fn import_yaml(app: &mut App) {
             app.ext.seed_values = Some(v);
             app.ext.seed_extras = Some(ex);
             app.ext.seed_mode = 1;
-            if ignored.is_empty() { app.notify("Réglages du YAML repris."); }
-            else { app.notify(format!("Réglages du YAML repris. {} réglage(s) laissé(s) de côté : {}", ignored.len(), ignored.join(" ; "))); }
+            if ignored.is_empty() { app.notify(tr!("Réglages du YAML repris.", "YAML settings loaded.")); }
+            else { app.notify(trf!("Réglages du YAML repris. {} réglage(s) laissé(s) de côté : {}", "YAML settings loaded. {} setting(s) left out: {}", ignored.len(), ignored.join(" ; "))); }
         }
-        Err(e) => app.error(format!("Ce YAML n'est pas lisible : {e}")),
+        Err(e) => app.error(trf!("Ce YAML n'est pas lisible : {e}", "This YAML cannot be read: {e}")),
     }
 }
 
@@ -1032,7 +1034,7 @@ fn current_settings(app: &mut App, seed: &str) -> anyhow::Result<crate::randomiz
 }
 
 fn create(app: &mut App) {
-    if app.busy() { return app.notify("Une opération est déjà en cours."); }
+    if app.busy() { return app.notify(tr!("Une opération est déjà en cours.", "Something is already running.")); }
     let seed = app.ext.seed_text.trim().to_string();
     let settings = match current_settings(app, &seed) { Ok(s) => s, Err(e) => return app.error(e) };
     let name = { let n = app.party_name.trim(); if n.is_empty() { format!("Seed {seed}") } else { n.to_string() } };
@@ -1045,18 +1047,18 @@ pub fn saved_player(app: &App) -> String { app.state.get(PLAYER_KEY).and_then(|v
 /// « Créer les fichiers »: the player name first, then the files. `refused`: the name just typed,
 /// when Archipelago would not take it as it is.
 fn ask_player(app: &mut App, refused: Option<String>) {
-    if app.busy() { return app.notify("Une opération est déjà en cours."); }
+    if app.busy() { return app.notify(tr!("Une opération est déjà en cours.", "Something is already running.")); }
     // What would stop the files is said before asking anything.
     if app.active_library().is_none() || nup_path(app).is_none() { return prepare_archipelago(app); }
-    let mut text = "C'est le nom que verront les autres joueurs. Il doit être différent du leur. La page Archipelago le remplira toute seule.".to_string();
+    let mut text = tr!("C'est le nom que verront les autres joueurs. Il doit être différent du leur. La page Archipelago le remplira toute seule.", "This is the name the other players will see. It must be different from theirs. The Archipelago page will fill it in on its own.").to_string();
     let value = match refused {
         Some(typed) => {
-            text = format!("« {typed} » ne passe pas : seulement des lettres, des chiffres, _ et -, {} caractères au plus.", bridge::MAX_PLAYER);
+            text = trf!("« {typed} » ne passe pas : seulement des lettres, des chiffres, _ et -, {} caractères au plus.", "“{typed}” is not valid: only letters, digits, _ and -, {} characters at most.", bridge::MAX_PLAYER);
             bridge::clean_player(&typed)
         }
         None => app.ext.ap_player.clone(),
     };
-    app.dialog = Some(super::app::Dialog::Prompt { title: "Ton pseudo dans la partie".into(), text, value, on_ok: Some(Box::new(|app, typed| {
+    app.dialog = Some(super::app::Dialog::Prompt { title: tr!("Ton pseudo dans la partie", "Your name in the room").into(), text, value, on_ok: Some(Box::new(|app, typed| {
         if bridge::clean_player(&typed) != typed { return ask_player(app, Some(typed)); }
         app.write_state(PLAYER_KEY, Value::from(typed.clone()));
         app.ext.ap_player = typed;
@@ -1067,13 +1069,13 @@ fn ask_player(app: &mut App, refused: Option<String>) {
 /// Archipelago: the YAML of these settings and the apworld, in one folder for the host; the
 /// game waits in Saves until the host's patch is added (Python prepare_archipelago).
 fn prepare_archipelago(app: &mut App) {
-    if app.busy() { return app.notify("Une opération est déjà en cours."); }
-    let Some(lib) = app.active_library() else { return app.error("Les parties Archipelago ont besoin des Parties : active-les dans la page Configuration.") };
-    let Some(nup) = nup_path(app) else { return app.error("Le fichier du jeu (.nup) n'est pas trouvé. Choisis-le dans la page Configuration.") };
+    if app.busy() { return app.notify(tr!("Une opération est déjà en cours.", "Something is already running.")); }
+    let Some(lib) = app.active_library() else { return app.error(tr!("Les parties Archipelago ont besoin des Parties : active-les dans la page Configuration.", "Archipelago needs Playthroughs: turn them on in the Setup page.")) };
+    let Some(nup) = nup_path(app) else { return app.error(tr!("Le fichier du jeu (.nup) n'est pas trouvé. Choisis-le dans la page Configuration.", "The game file (.nup) was not found. Choose it in the Setup page.")) };
     let player = bridge::clean_player(&app.ext.ap_player);
-    if player.is_empty() { return app.error("Entre ton nom de joueur : lettres, chiffres, _ ou -."); }
+    if player.is_empty() { return app.error(tr!("Entre ton nom de joueur : lettres, chiffres, _ ou -.", "Enter your player name: letters, digits, _ or -.")); }
     let settings = match current_settings(app, "archipelago") { Ok(s) => s, Err(e) => return app.error(e) };
-    let text = match crate::archipelago::bridge::player_yaml(settings.full.as_ref().unwrap(), settings.open_forest, &player) { Ok(t) => t, Err(e) => return app.error(format!("Ce réglage n'est pas pris en charge par Archipelago : {e}")) };
+    let text = match crate::archipelago::bridge::player_yaml(settings.full.as_ref().unwrap(), settings.open_forest, &player) { Ok(t) => t, Err(e) => return app.error(trf!("Ce réglage n'est pas pris en charge par Archipelago : {e}", "This setting is not supported by Archipelago: {e}")) };
     let text = format!("{text}  progression_balancing: {}\n{}", app.ext.ap_balance, ap_list_lines(app));
     let name = { let n = app.party_name.trim(); if n.is_empty() { format!("Archipelago {player} {}", chrono::Local::now().format("%d-%m %H.%M")) } else { n.to_string() } };
     let safe: String = name.chars().map(|c| if c.is_alphanumeric() || " _-.".contains(c) { c } else { '_' }).collect();
@@ -1094,9 +1096,9 @@ fn prepare_archipelago(app: &mut App) {
         app.party_name.clear();
         app.ext.seed_mode = 1;
         app.show_page(Page::Saves);
-        app.notify(format!("Fichiers prêts : {p2}.yaml et oot_remake.apworld dans {}. Envoie-les à l'hôte (l'apworld va dans custom_worlds d'Archipelago).", f2.display()));
+        app.notify(trf!("Fichiers prêts : {p2}.yaml et oot_remake.apworld dans {}. Envoie-les à l'hôte (l'apworld va dans custom_worlds d'Archipelago).", "Files ready: {p2}.yaml and oot_remake.apworld in {}. Send them to the host (the apworld goes in Archipelago's custom_worlds).", f2.display()));
         super::smith::files_ready(app, &p2, &f2, doubt.is_some());
-        if let Some(d) = doubt { app.error(format!("Les fichiers sont créés, mais ces réglages risquent de bloquer la génération chez l'hôte. {d}")); }
+        if let Some(d) = doubt { app.error(trf!("Les fichiers sont créés, mais ces réglages risquent de bloquer la génération chez l'hôte. {d}", "The files are created, but these settings may block generation on the host's side. {d}")); }
         let _ = std::process::Command::new("explorer").arg(&f2).spawn();
     });
     super::smith::start_files(app, &shown);
@@ -1112,8 +1114,8 @@ pub fn nup_path(app: &App) -> Option<PathBuf> {
 /// parties are off). `pending`: the Archipelago game waiting in Saves that this seed replaces.
 /// `server`: the address of its Archipelago server, when the patch says it.
 pub fn install(app: &mut App, settings: crate::randomizer::randomizer_core::Settings, name: String, pending: Option<String>, server: Option<String>) {
-    let Some(nup) = nup_path(app) else { return app.error("Le fichier du jeu (.nup) n'est pas trouvé. Choisis-le dans la page Configuration.") };
-    let mods = match validate_mod_directory(Path::new(&app.mods)) { Ok(m) => m, Err(_) => return app.error("Le dossier des mods de Longshot n'est pas trouvé. Vérifie la page Configuration.") };
+    let Some(nup) = nup_path(app) else { return app.error(tr!("Le fichier du jeu (.nup) n'est pas trouvé. Choisis-le dans la page Configuration.", "The game file (.nup) was not found. Choose it in the Setup page.")) };
+    let mods = match validate_mod_directory(Path::new(&app.mods)) { Ok(m) => m, Err(_) => return app.error(tr!("Le dossier des mods de Longshot n'est pas trouvé. Vérifie la page Configuration.", "The Longshot mods folder was not found. Check the Setup page.")) };
     if let Err(e) = crate::randomizer::save_patch::ensure_closed() { return app.error(e); }
     let Some(lib) = app.active_library() else { return create_plain(app, nup, mods, settings, server) };
     match super::saves::ensure_party_destination(app, &lib, &mods) { Ok(true) => {}, Ok(false) => return, Err(e) => return app.error(e) }
@@ -1160,7 +1162,7 @@ fn create_plain(app: &mut App, nup: PathBuf, mods: PathBuf, settings: crate::ran
     let shown = format!("Seed {}", settings.seed);
     app.run_job(move |pr| {
         let destination = mods.join(seed_folder_name(&settings)?);
-        if destination.exists() { anyhow::bail!("Cette seed est déjà installée dans le dossier des mods."); }
+        if destination.exists() { anyhow::bail!(trf!("Cette seed est déjà installée dans le dossier des mods.", "This seed is already installed in the mods folder.")); }
         let archive = crate::paths::data_dir().join("seeds-uninstalled");
         pr.report("Lecture du jeu…");
         let game = crate::game::gamefs::GameFs::open(&nup)?;
@@ -1174,8 +1176,8 @@ fn create_plain(app: &mut App, nup: PathBuf, mods: PathBuf, settings: crate::ran
         app.ext.artifact_manifest = Some(crate::randomizer::artifact::manifest_of(&destination));
         app.ext.artifact = Some(destination.clone());
         reset_form(app);
-        app.notify(format!("Seed installée dans {}. Commence une nouvelle sauvegarde.", destination.display()));
-        super::forge::finished(app, "La seed est installée. Commence une nouvelle sauvegarde dans le jeu.".into());
+        app.notify(trf!("Seed installée dans {}. Commence une nouvelle sauvegarde.", "Seed installed in {}. Start a new save.", destination.display()));
+        super::forge::finished(app, tr!("La seed est installée. Commence une nouvelle sauvegarde dans le jeu.", "The seed is installed. Start a new save in the game.").into());
     });
     super::forge::start(app, &shown);
 }

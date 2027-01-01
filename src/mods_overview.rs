@@ -16,10 +16,10 @@ pub fn qol_options_of(folder: &Path) -> Option<Vec<(String, bool)>> {
 
 pub fn qol_summary(options: &Option<Vec<(String, bool)>>) -> String {
     match options {
-        None => "options non notées (installé par une ancienne version)".into(),
+        None => tr!("options non notées (installé par une ancienne version)", "options not recorded (installed by an older version)").into(),
         Some(o) => {
-            let chosen: Vec<&str> = QOL_LABELS.iter().filter(|(n, _)| o.iter().any(|(k, v)| k == n && *v)).map(|(_, l)| *l).collect();
-            if chosen.is_empty() { "aucune option".into() } else { chosen.join(", ") }
+            let chosen: Vec<&str> = QOL_LABELS.iter().filter(|(n, _)| o.iter().any(|(k, v)| k == n && *v)).map(|(_, l)| crate::i18n::t(l)).collect();
+            if chosen.is_empty() { tr!("aucune option", "no option").into() } else { chosen.join(", ") }
         }
     }
 }
@@ -40,10 +40,10 @@ pub fn installed_qol(mods: &str, library: Option<&PartyLibrary>) -> (Option<Vec<
 pub fn qol_install_allowed(mods: &str, library: Option<&PartyLibrary>) -> (bool, String) {
     if let Some(active) = library.and_then(|l| l.get_active()) {
         if active.is_standard() { return (true, String::new()); }
-        return (false, "Choisis une partie standard (page Parties) pour modifier ces réglages.".into());
+        return (false, tr!("Choisis une partie standard (page Parties) pour modifier ces réglages.", "Choose a standard playthrough (Playthroughs page) to change these settings.").into());
     }
     if !mods.is_empty() && Path::new(mods).is_dir() && crate::fsutil::children(Path::new(mods)).iter().any(|p| is_randomizer_seed(p)) {
-        return (false, "Une seed est installée dans le dossier des mods : elle désactiverait le confort de jeu.".into());
+        return (false, tr!("Une seed est installée dans le dossier des mods : elle désactiverait le confort de jeu.", "A seed is installed in the mods folder: it would turn these options off.").into());
     }
     (true, String::new())
 }
@@ -62,28 +62,28 @@ pub fn mods_overview(mods: &str, library: Option<&PartyLibrary>) -> Vec<ModRow> 
             if !p.is_dir() || name.starts_with(".party-") { continue; }
             if is_randomizer_seed(&p) {
                 let owner = active.as_ref().filter(|a| a.mod_name() == name).map(|a| a.name()).unwrap_or_default();
-                rows.push(row(&name, "Randomizer seed", "Active", if owner.is_empty() { "Seed installée hors des parties".into() } else { format!("Seed de la partie « {owner} »") }));
+                rows.push(row(&name, "Randomizer seed", "Active", if owner.is_empty() { tr!("Seed installée hors des parties", "Seed installed outside playthroughs").into() } else { trf!("Seed de la partie « {owner} »", "Seed of the playthrough “{owner}”") }));
             } else if is_qol_install(&p) {
                 rows.push(row(&name, "Quality of life", "Active", qol_summary(&qol_options_of(&p))));
             } else if name == crate::comfort_mod::FOLDER {
                 let options = crate::comfort_mod::installed(Path::new(mods)).unwrap_or_default();
-                rows.push(row("Turbo A et Passer avec X", "Quality of life", if options.any() { "Active" } else { "Set aside" }, options.summary().into()));
+                rows.push(row(tr!("Turbo A et Passer avec X", "Turbo A and Skip with X"), "Quality of life", if options.any() { "Active" } else { "Set aside" }, options.summary().into()));
             } else if name == crate::comfort_mod::OCARINA_FOLDER {
                 let on = crate::comfort_mod::ocarina_on(Path::new(mods));
-                rows.push(row("Ocarina automatique", "Quality of life", if on { "Active" } else { "Set aside" }, if on { "Joue les chants appris" } else { "Éteint" }.into()));
+                rows.push(row(tr!("Ocarina automatique", "Automatic ocarina"), "Quality of life", if on { "Active" } else { "Set aside" }, if on { tr!("Joue les chants appris", "Plays the songs you have learned") } else { tr!("Éteint", "Off") }.into()));
             } else {
-                rows.push(row(&name, "Other mod", "Active", "Autre mod, jamais déplacé".into()));
+                rows.push(row(&name, "Other mod", "Active", tr!("Autre mod, jamais déplacé", "Another mod, never moved").into()));
             }
         }
     }
     if let (Some(lib), false) = (library, mods.is_empty()) {
         let parked = lib.parked_qol(Path::new(mods));
         if is_qol_install(&parked) {
-            rows.push(row(QOL_FOLDER, "Quality of life", "Set aside", format!("{} · revient avec une partie standard", qol_summary(&qol_options_of(&parked)))));
+            rows.push(row(QOL_FOLDER, "Quality of life", "Set aside", trf!("{} · revient avec une partie standard", "{} · comes back with a standard playthrough", qol_summary(&qol_options_of(&parked)))));
         }
         for party in lib.list().unwrap_or_default() {
             if party.is_standard() || active.as_ref().map(|a| a.id() == party.id()).unwrap_or(false) { continue; }
-            rows.push(row(&party.mod_name(), "Randomizer seed", "Kept with its save", format!("Installée quand « {} » est choisie", party.name())));
+            rows.push(row(&party.mod_name(), "Randomizer seed", "Kept with its save", trf!("Installée quand « {} » est choisie", "Installed when “{}” is chosen", party.name())));
         }
     }
     rows

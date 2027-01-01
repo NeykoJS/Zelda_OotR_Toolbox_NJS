@@ -31,7 +31,7 @@ pub fn running_game() -> Option<String> { running_game_in(&crate::winapi::proces
 
 pub fn ensure_closed() -> anyhow::Result<()> {
     if let Some(game) = running_game() {
-        return Err(SavePatchRefused::GameRunning(format!("Sauvegarde et ferme le jeu d'abord ({game} est lancé).")).into());
+        return Err(SavePatchRefused::GameRunning(trf!("Sauvegarde et ferme le jeu d'abord ({game} est lancé).", "Save and close the game first ({game} is running).")).into());
     }
     Ok(())
 }

@@ -27,9 +27,45 @@ const SAME_SPOT: &[(&str, &str)] = &[
     ("npc#GC Rolling Goron as Adult", "npc#GC Rolling Goron as Child"),
     ("ap#ZR Frogs in the Rain", "npc#ZR Frogs Ocarina Game"),
     ("npc#ZR Frogs in the Rain", "npc#ZR Frogs Ocarina Game"),
+    // Archipelago's names for what the remake lists under its own.
+    ("ap#Kak Impas House Cow", "KakarikoVillage#free#17926402522258180222"),
+    ("ap#Kak Impas House Freestanding PoH", "KakarikoVillage#free#17926402522258180222"),
 ];
+
+/// A shop's goods under Archipelago's name (« KF Shop Item 3 »): on the game's icon of that shop,
+/// each on its own spot around it, as the remake's own shop lines are.
+fn shop_spots(index: &Value, row: &Row) -> Vec<Place> {
+    if !row.id.starts_with("ap#") { return vec![]; }
+    let slot = row.name.rsplit_once(" Item ").and_then(|(_, n)| n.parse::<f64>().ok());
+    let mut out = vec![];
+    for (key, layout) in index["layouts"].as_object().into_iter().flatten() {
+        if mi::split_banc(key).0 != picture_zone(row.zone) { continue; }
+        let Some(m) = layout["markers"].as_array().into_iter().flatten().find(|m| m["kind"] == "facility"
+            && m["shop"].as_str().is_some_and(|s| !s.is_empty() && (row.name == s || row.name.starts_with(&format!("{s} Item "))))) else { continue };
+        let (Some(x), Some(z)) = (m["x"].as_f64(), m["z"].as_f64()) else { continue };
+        let (dx, dz) = slot.map(|n| { let a = (n - 1.0) * std::f64::consts::FRAC_PI_4; (2.5 * a.cos(), 2.5 * a.sin()) }).unwrap_or((0.0, 0.0));
+        out.push(Place { map: key.clone(), x: x + dx, y: m["y"].as_f64().unwrap_or(0.0), z: z + dz, real: None });
+    }
+    out.sort_by(|a, b| a.map.cmp(&b.map));
+    out
+}
+
 /// Zones drawn on their own picture although they are part of another map of the game.
 const INSIDE: &[(&str, &str)] = &[("LakeHylia", "HyruleField"), ("LonLonRanch", "HyruleField"), ("TempleOfTime", "Market")];
+
+/// Rewards handed over behind a door the game marks with its own icon: they are drawn on that icon,
+/// as the hand-checked pins of these fall beside it (the bowling beside the Temple of Time, the
+/// theater's masks and the Skulltula house out of their building).
+fn facility_icon(name: &str) -> Option<u64> {
+    let name = name.strip_prefix("GF ").map(|n| format!("Fortress {n}")).unwrap_or_else(|| name.to_string());
+    if name.starts_with("Market Bombchu Bowling") { Some(22) }
+    else if name.starts_with("Kak ") && name.ends_with(" Gold Skulltula Reward") { Some(24) }
+    else if name.starts_with("Market 10 Big Poes") { Some(30) }
+    else if name.starts_with("LW Deku Theater") { Some(33) }
+    else if name.starts_with("Graveyard Dampe Gravedigging") { Some(26) }
+    else if name.starts_with("Fortress HBA") { Some(7) }
+    else { None }
+}
 
 /// The ranch inside the plain: its yard and its pasture (min x, min z, max x, max z). The game's
 /// own area only covers the tower.
@@ -120,6 +156,8 @@ fn as_the_game_shows(index: &Value, row: &Row, p: &mut Place, floor_known: bool)
         floor = f;
     } else if let Some((x, z, _)) = marker(&|m| m["icon"] == 11 && m["kind"] == "facility").filter(|_| row.name.ends_with("Great Fairy Reward")) {
         (p.x, p.z) = (x, z);
+    } else if let Some((x, z, _)) = facility_icon(row.name).and_then(|i| marker(&|m| m["icon"] == i && m["kind"] == "facility")) {
+        (p.x, p.z) = (x, z);
     } else if !moved {
         if let Some((x, z)) = grotto(index, game_map, [ax, actor_y, az]) { (p.x, p.z) = (x, z); }
     }
@@ -184,7 +222,7 @@ pub fn build(index: &Value, rows: &[Row]) -> Places {
     for r in rows {
         if !out[r.id].is_empty() { continue; }
         let twin = SAME_SPOT.iter().find(|s| s.0 == r.id).and_then(|s| out.get(s.1)).cloned().unwrap_or_default();
-        let mut found = twin;
+        let mut found = if twin.is_empty() { shop_spots(index, r) } else { twin };
         // Whoever is met by one age only: the same spot, on that age's map.
         let age = if r.id.contains(" as Adult") { Some("Adult") } else if r.id.contains(" as Child") { Some("Child") } else { None };
         if let Some(a) = age {
@@ -228,6 +266,7 @@ mod tests {
         let mut d = l.clone();
         d["floors"] = json!([{"label": "1F", "y": 0.0}, {"label": "B2", "y": -20.0}]);
         layouts.insert("InsideTheDekuTree".into(), d);
+        layouts["Market_Child"]["markers"] = json!([{"kind": "facility", "icon": 22, "x": 30.0, "y": 0.0, "z": 40.0, "floor": null}, {"kind": "facility", "icon": 18, "x": -10.0, "y": 0.0, "z": 20.0, "floor": null, "shop": "Market Bazaar"}]);
         json!({"layouts": layouts, "maps": {}, "areas": {"HyruleField": [["LakeHylia", -200.0, 0.0, 500.0, 100.0, 50.0, 100.0]]},
             "loose": {"77": [["DeathMountainCrater_Child", 5.0, 1.0, 6.0]]},
             "checks": {
@@ -255,6 +294,19 @@ mod tests {
         // The Skulltula house gives its rewards to both ages; the town's bowling to the child only.
         assert_eq!(maps(&at("npc#Kak 10 Gold Skulltula Reward", "Kak 10 Gold Skulltula Reward", "KakarikoVillage", "")), ["KakarikoVillage_Adult", "KakarikoVillage_Child"]);
         assert_eq!(maps(&at("npc#Market Bombchu Bowling First Prize", "Market Bombchu Bowling First Prize", "Market", "")), ["Market_Child"]);
+        // Both prizes stand on the game's own bowling icon.
+        for name in ["Market Bombchu Bowling First Prize", "Market Bombchu Bowling Second Prize"] {
+            assert!(at(&format!("npc#{name}"), name, "Market", "").iter().all(|p| (p.x, p.z) == (30.0, 40.0)));
+        }
+        // What has no icon of its own keeps its spot.
+        assert_eq!(facility_icon("Market Lost Dog"), None);
+        assert_eq!(facility_icon("GF HBA 1000 Points"), Some(7));
+        assert_eq!(facility_icon("Kak 30 Gold Skulltula Reward"), Some(24));
+        // Archipelago's shop lines stand around the game's icon of their shop, on the child's town only.
+        let goods: Vec<Vec<Place>> = (1..=8).map(|n| { let name = format!("Market Bazaar Item {n}"); at(&format!("ap#{name}"), &name, "Market", "") }).collect();
+        assert!(goods.iter().all(|g| maps(g) == ["Market_Child"] && g.iter().all(|p| (p.x + 10.0).hypot(p.z - 20.0) < 3.0)));
+        assert_ne!((goods[0][0].x, goods[0][0].z), (goods[1][0].x, goods[1][0].z));
+        assert!(at("ap#Market Bazaar Item 1", "Market Bazaar Item 1", "KakarikoVillage", "").is_empty());
     }
     #[test]
     fn lake_checks_show_on_the_lake() {

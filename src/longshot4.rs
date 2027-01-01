@@ -211,7 +211,7 @@ fn edit_lock(profile: &Path) -> Result<EditLock> {
             let _ = write!(f, "{} {}", std::process::id(), now);
             return Ok(EditLock(f));
         }
-        if std::time::Instant::now() >= deadline { bail!("Le lanceur Longshot modifie ce profil en ce moment : ferme-le puis réessaie."); }
+        if std::time::Instant::now() >= deadline { bail!(trf!("Le lanceur Longshot modifie ce profil en ce moment : ferme-le puis réessaie.", "The Longshot launcher is changing this profile right now: close it and try again.")); }
         std::thread::sleep(std::time::Duration::from_millis(15));
     }
 }
@@ -220,10 +220,10 @@ pub fn read_profile(profile: &Path) -> Result<Map<String, Value>> {
     let file = profile.join("profile.json");
     if !file.exists() { let mut m = Map::new(); m.insert("v".into(), Value::from(1)); return Ok(m); }
     let raw = std::fs::read(&file)?;
-    if raw.len() > 1 << 20 { bail!("profile.json de Longshot trop gros."); }
-    match serde_json::from_slice(raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw)).context("profile.json de Longshot illisible")? {
+    if raw.len() > 1 << 20 { bail!(trf!("profile.json de Longshot trop gros.", "Longshot's profile.json is too big.")); }
+    match serde_json::from_slice(raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw)).context(tr!("profile.json de Longshot illisible", "Longshot's profile.json cannot be read"))? {
         Value::Object(m) if m.get("v").and_then(|v| v.as_i64()).unwrap_or(1) == 1 => Ok(m),
-        _ => bail!("Version de profile.json de Longshot non prise en charge."),
+        _ => bail!(trf!("Version de profile.json de Longshot non prise en charge.", "This version of Longshot's profile.json is not supported.")),
     }
 }
 
@@ -259,14 +259,14 @@ pub fn register_install(folder: &Path, nup: Option<&Path>, remove: bool) -> Resu
     let is_seed = mod_id.starts_with("local/oot_randomizer_");
     let nup = nup.filter(|p| p.is_file()).map(crate::paths::resolve);
     update_profile(&profile, |doc| {
-        let rows: Vec<Value> = match doc.get("mods") { None => vec![], Some(Value::Array(a)) => a.clone(), _ => bail!("Liste des mods du profil Longshot invalide.") };
+        let rows: Vec<Value> = match doc.get("mods") { None => vec![], Some(Value::Array(a)) => a.clone(), _ => bail!(trf!("Liste des mods du profil Longshot invalide.", "The mod list of the Longshot profile is invalid.")) };
         let mut previous: Option<Map<String, Value>> = None;
         let mut kept: Vec<Map<String, Value>> = vec![];
         for row in rows {
-            let Value::Object(mut row) = row else { bail!("Liste des mods du profil Longshot invalide.") };
+            let Value::Object(mut row) = row else { bail!(trf!("Liste des mods du profil Longshot invalide.", "The mod list of the Longshot profile is invalid.")) };
             let path = row.get("path").and_then(|v| v.as_str()).unwrap_or("").replace('\\', "/");
             if path == rel { previous = Some(row); continue; }
-            if row.get("id").and_then(|v| v.as_str()) == Some(mod_id.as_str()) { bail!("Un autre mod Longshot utilise déjà l'identifiant {mod_id}"); }
+            if row.get("id").and_then(|v| v.as_str()) == Some(mod_id.as_str()) { bail!(trf!("Un autre mod Longshot utilise déjà l'identifiant {mod_id}", "Another Longshot mod already uses the id {mod_id}")); }
             if !remove && path.starts_with("mods/") && is_seed && (is_seed_row(&row, &path) || path == "mods/OoT_QoL") { row.insert("on".into(), Value::Bool(false)); }
             kept.push(row);
         }
@@ -343,14 +343,14 @@ pub enum PlayEvent { Status(String), Started, Ready, Failed(String), Ended(Optio
 /// game folder up to date when it must, then starts it. Its JSON events go to `on_event`.
 pub fn play(install: &Install, on_event: impl Fn(PlayEvent) + Send + 'static) -> Result<()> {
     use std::io::BufRead;
-    let exe = builder_exe(install).context("Longshot 4 n'est pas installé dans ce dossier (aucune version trouvée) : ouvre une fois le lanceur Longshot pour l'installer.")?;
+    let exe = builder_exe(install).context(tr!("Longshot 4 n'est pas installé dans ce dossier (aucune version trouvée) : ouvre une fois le lanceur Longshot pour l'installer.", "Longshot 4 is not installed in this folder (no version found): open the Longshot launcher once to install it."))?;
     let mut cmd = std::process::Command::new(&exe);
     cmd.arg("play").arg("--profile").arg(&install.profile_dir).arg("--output").arg("json")
         .current_dir(exe.parent().unwrap_or(Path::new(".")))
         .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).stdin(std::process::Stdio::null());
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; cmd.creation_flags(0x0800_0000); }
-    let mut child = cmd.spawn().context("Impossible de démarrer Longshot")?;
+    let mut child = cmd.spawn().context(tr!("Impossible de démarrer Longshot", "Could not start Longshot"))?;
     let out = child.stdout.take();
     std::thread::spawn(move || {
         if let Some(out) = out {
@@ -358,12 +358,12 @@ pub fn play(install: &Install, on_event: impl Fn(PlayEvent) + Send + 'static) ->
                 let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
                 let text = v.get("text").and_then(|t| t.as_str()).unwrap_or("").to_string();
                 match v.get("type").and_then(|t| t.as_str()).unwrap_or("") {
-                    "game_starting" => on_event(PlayEvent::Status("Démarrage du jeu…".into())),
+                    "game_starting" => on_event(PlayEvent::Status(tr!("Démarrage du jeu…", "Starting the game…").into())),
                     "game_started" => on_event(PlayEvent::Started),
                     "game_ready" => on_event(PlayEvent::Ready),
                     "error" | "failed" | "build_failed" => on_event(PlayEvent::Failed(if text.is_empty() { line.clone() } else { text })),
-                    "progress" | "build_progress" | "step" => if !text.is_empty() { on_event(PlayEvent::Status(format!("Préparation du jeu : {text}"))) },
-                    "play_plan" => if v.get("rebuild").map(|r| !r.is_null()).unwrap_or(false) { on_event(PlayEvent::Status("Préparation du jeu avec tes mods…".into())) },
+                    "progress" | "build_progress" | "step" => if !text.is_empty() { on_event(PlayEvent::Status(trf!("Préparation du jeu : {text}", "Preparing the game: {text}"))) },
+                    "play_plan" => if v.get("rebuild").map(|r| !r.is_null()).unwrap_or(false) { on_event(PlayEvent::Status(tr!("Préparation du jeu avec tes mods…", "Preparing the game with your mods…").into())) },
                     _ => {}
                 }
             }
@@ -375,11 +375,11 @@ pub fn play(install: &Install, on_event: impl Fn(PlayEvent) + Send + 'static) ->
 
 /// Opens the official launcher (the player presses Play there).
 pub fn open_launcher(install: &Install) -> Result<()> {
-    start_launcher(install.launcher_exe.as_ref().context("Lanceur Longshot introuvable : vérifie la Configuration.")?)
+    start_launcher(install.launcher_exe.as_ref().context(tr!("Lanceur Longshot introuvable : vérifie la Configuration.", "Longshot launcher not found: check the Setup page."))?)
 }
 
 pub fn start_launcher(exe: &Path) -> Result<()> {
-    std::process::Command::new(exe).current_dir(exe.parent().unwrap_or(Path::new("."))).spawn().context("Impossible d'ouvrir le lanceur Longshot")?;
+    std::process::Command::new(exe).current_dir(exe.parent().unwrap_or(Path::new("."))).spawn().context(tr!("Impossible d'ouvrir le lanceur Longshot", "Could not open the Longshot launcher"))?;
     Ok(())
 }
 

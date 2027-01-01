@@ -123,7 +123,7 @@ mod win {
                 if unsafe { GetExitCodeProcess(self.handle, &mut code) } != 0 && code == STILL_ACTIVE as u32 { return Ok(()); }
                 self.close();
             }
-            if let Some(t) = self.next_scan { if Instant::now() < t { return un("jeu non lancé"); } }
+            if let Some(t) = self.next_scan { if Instant::now() < t { return un(tr!("jeu non lancé", "game not running")); } }
             self.next_scan = Some(Instant::now() + Duration::from_secs(3));
             // The game process: longshot-game.exe (Longshot 4), else any process whose guest window holds the slot.
             let mut candidates = processes();
@@ -137,21 +137,21 @@ mod win {
                 }
                 unsafe { CloseHandle(h); }
             }
-            un("jeu non lancé")
+            un(tr!("jeu non lancé", "game not running"))
         }
 
         pub fn read(&self, guest: u64, n: usize) -> Result<Vec<u8>, LiveUnavailable> {
-            if self.handle.is_null() { return un("jeu non lancé"); }
-            Self::raw_read(self.handle, HOST_BASE + guest, n).ok_or_else(|| LiveUnavailable(format!("lecture impossible en {guest:#x}")))
+            if self.handle.is_null() { return un(tr!("jeu non lancé", "game not running")); }
+            Self::raw_read(self.handle, HOST_BASE + guest, n).ok_or_else(|| LiveUnavailable(trf!("lecture impossible en {guest:#x}", "cannot read at {guest:#x}")))
         }
 
         pub fn write(&self, guest: u64, data: &[u8]) -> Result<(), LiveUnavailable> {
             let h = unsafe { OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ, 0, self.pid) };
-            if h.is_null() { return un("impossible d'ouvrir le jeu en écriture"); }
+            if h.is_null() { return un(tr!("impossible d'ouvrir le jeu en écriture", "could not open the game for writing")); }
             let mut done = 0usize;
             let ok = unsafe { WriteProcessMemory(h, (HOST_BASE + guest) as *const c_void, data.as_ptr() as *const c_void, data.len(), &mut done) };
             unsafe { CloseHandle(h); }
-            if ok != 0 && done == data.len() { Ok(()) } else { un(format!("écriture impossible en {guest:#x}")) }
+            if ok != 0 && done == data.len() { Ok(()) } else { un(trf!("écriture impossible en {guest:#x}", "cannot write at {guest:#x}")) }
         }
 
         pub fn close(&mut self) {
@@ -170,9 +170,9 @@ mod win {
     pub struct ProcessMemory { pub pid: u32 }
     impl ProcessMemory {
         pub fn attached(&self) -> bool { false }
-        pub fn attach(&mut self) -> Result<(), LiveUnavailable> { un("lecture du jeu : Windows seulement") }
-        pub fn read(&self, _: u64, _: usize) -> Result<Vec<u8>, LiveUnavailable> { un("lecture du jeu : Windows seulement") }
-        pub fn write(&self, _: u64, _: &[u8]) -> Result<(), LiveUnavailable> { un("lecture du jeu : Windows seulement") }
+        pub fn attach(&mut self) -> Result<(), LiveUnavailable> { un(tr!("lecture du jeu : Windows seulement", "reading the game: Windows only")) }
+        pub fn read(&self, _: u64, _: usize) -> Result<Vec<u8>, LiveUnavailable> { un(tr!("lecture du jeu : Windows seulement", "reading the game: Windows only")) }
+        pub fn write(&self, _: u64, _: &[u8]) -> Result<(), LiveUnavailable> { un(tr!("lecture du jeu : Windows seulement", "reading the game: Windows only")) }
         pub fn close(&mut self) {}
     }
 }
@@ -196,7 +196,7 @@ impl LiveGameData {
         self.memory.attach()?;
         let holder = self.u64(GAMEDATA_SLOT)?;
         let manager = if holder != 0 { self.u64(holder)? } else { 0 };
-        if manager == 0 { return un("données de la partie pas encore chargées"); }
+        if manager == 0 { return un(tr!("données de la partie pas encore chargées", "game data not loaded yet")); }
         Ok(manager)
     }
 
@@ -211,13 +211,13 @@ impl LiveGameData {
         let (table, size) = (self.u64(manager + 32)?, self.u32(manager + 44)?);
         let (entries, count) = (self.u64(manager + 24)?, self.u32(manager + 16)?);
         if !(table != 0 && entries != 0 && size > 0 && size <= MAX_TABLE && count > 0 && count <= MAX_BOOLS) {
-            return un("structure GameData inattendue (version du jeu ?)");
+            return un(tr!("structure GameData inattendue (version du jeu ?)", "unexpected GameData structure (game version?)"));
         }
         let raw_table = self.memory.read(table, size as usize * 8)?;
         let raw_entries = self.memory.read(entries, count as usize * 24)?;
         self.layout = Some((table, size, entries, count));
         let bools = parse_bools(&raw_table, &raw_entries, count);
-        if !bools.contains_key(&SEQUENCE_IS_CHILDHOOD) { return un("table GameData non reconnue"); }
+        if !bools.contains_key(&SEQUENCE_IS_CHILDHOOD) { return un(tr!("table GameData non reconnue", "GameData table not recognised")); }
         let mut digest = Sha256::new();
         digest.update(&raw_entries);
         let mut snap = LiveSnapshot { bools, ..Default::default() };
@@ -240,13 +240,13 @@ impl LiveGameData {
             if let Some(flags) = parse_bool64(&raw, count) { self.bool64_offset = Some(off); return Ok((flags, raw)); }
         }
         self.bool64_offset = None;
-        un("drapeaux Bool64bitKey introuvables (version du jeu ?)")
+        un(tr!("drapeaux Bool64bitKey introuvables (version du jeu ?)", "Bool64bitKey flags not found (game version?)"))
     }
 
     /// Writes Bool `key`; false when the game does not know it.
     pub fn set_bool(&mut self, key: u32, value: bool) -> Result<bool, LiveUnavailable> {
         self.read_snapshot()?;
-        let (table, size, entries, count) = self.layout.ok_or_else(|| LiveUnavailable("structure inconnue".into()))?;
+        let (table, size, entries, count) = self.layout.ok_or_else(|| LiveUnavailable(tr!("structure inconnue", "unknown structure").into()))?;
         let raw = self.memory.read(table, size as usize * 8)?;
         let Some(index) = bool_slot(&raw, size, key).filter(|i| *i < count) else { return Ok(false) };
         let pos = entries + index as u64 * 24 + 22;
@@ -260,7 +260,7 @@ impl LiveGameData {
         self.memory.attach()?;
         let holder = self.u64(EVENTMGR_SLOT)?;
         let manager = if holder != 0 { self.u64(holder)? } else { 0 };
-        if holder == 0 || manager == 0 { return un("gestionnaire d'événements pas encore chargé"); }
+        if holder == 0 || manager == 0 { return un(tr!("gestionnaire d'événements pas encore chargé", "event manager not loaded yet")); }
         Ok(self.u64(manager + EVENT_PLAYING_OFFSET)? != 0)
     }
 
@@ -304,7 +304,7 @@ impl LiveGameData {
     /// Developer aid: every Vector3 of the GameData, by hash.
     pub fn all_vectors(&mut self) -> Result<HashMap<u32, [f32; 3]>, LiveUnavailable> {
         let manager = self.manager()?;
-        let Some((objects, count, table, size)) = self.vector_type(manager)? else { return un("table Vector3 introuvable") };
+        let Some((objects, count, table, size)) = self.vector_type(manager)? else { return un(tr!("table Vector3 introuvable", "Vector3 table not found")) };
         let t = self.memory.read(table, size as usize * 8)?;
         t.chunks_exact(8).map(|s| (u32::from_le_bytes(s[..4].try_into().unwrap()), u32::from_le_bytes(s[4..].try_into().unwrap())))
             .filter(|(h, i)| *h != 0 && *i < count).map(|(h, i)| Ok((h, self.vector_at(objects, i)?))).collect()

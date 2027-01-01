@@ -37,9 +37,10 @@ const EXTRA: &[(&str, &str)] = &[
     ("Scarecrow Song", "Chant de l'épouvantail"), ("Triforce", "Triforce"), ("Triforce Piece", "Fragment de Triforce"), ("Goron Bracelet", "Bracelet Goron"),
 ];
 
-/// « 20 rubis », « 5 bombes »: counted items.
-const COUNTED: [(&str, &str, &str); 8] = [("Rupees", "rubis", "rubis"), ("Rupee", "rubis", "rubis"), ("Bombs", "bombe", "bombes"), ("Bombchus", "missile teigneux", "missiles teigneux"),
-    ("Bombchu", "missile teigneux", "missiles teigneux"), ("Arrows", "flèche", "flèches"), ("Deku Seeds", "graine Mojo", "graines Mojo"), ("Deku Nuts", "noix Mojo", "noix Mojo")];
+/// « 20 rubis », « 5 bombes »: counted items (French one and many, English one; an s makes it many).
+const COUNTED: [(&str, &str, &str, &str); 8] = [("Rupees", "rubis", "rubis", "rupee"), ("Rupee", "rubis", "rubis", "rupee"), ("Bombs", "bombe", "bombes", "bomb"),
+    ("Bombchus", "missile teigneux", "missiles teigneux", "Bombchu"), ("Bombchu", "missile teigneux", "missiles teigneux", "Bombchu"), ("Arrows", "flèche", "flèches", "arrow"),
+    ("Deku Seeds", "graine Mojo", "graines Mojo", "Deku Seed"), ("Deku Nuts", "noix Mojo", "noix Mojo", "Deku Nut")];
 
 const DUNGEON_ITEMS: [(&str, &str); 5] = [("Small Key Ring", "Trousseau de clés"), ("Small Key", "Petite clé"), ("Boss Key", "Clé du boss"), ("Map", "Carte"), ("Compass", "Boussole")];
 
@@ -53,16 +54,16 @@ fn plain(name: &str) -> &str {
 fn split(name: &str) -> Option<(&str, &str)> { name.strip_suffix(')')?.rsplit_once(" (") }
 
 pub fn name(item: &str) -> String {
-    if crate::catalog::traps::is_trap_item(item) || item == "Ice Trap" { return "Piège de glace".into(); }
+    if crate::catalog::traps::is_trap_item(item) || item == "Ice Trap" { return tr!("Piège de glace", "Ice Trap").into(); }
     if let Some(other) = item.strip_prefix(crate::catalog::ap_items::PREFIX) { return other.to_string(); }
     // The seeds write « Soul: Skulltula ».
     if let Some(soul) = crate::catalog::souls::item_of_label(item) { return name(&soul); }
-    if item.starts_with("Soul (") { return format!("Âme : {}", crate::catalog::souls::soul_name(item, true)); }
+    if item.starts_with("Soul (") { return trf!("Âme : {}", "Soul: {}", crate::catalog::souls::soul_name(item, !crate::i18n::en())); }
     let n = plain(item);
-    if let Some((_, fr)) = EXTRA.iter().find(|(en, _)| *en == n) { return fr.to_string(); }
+    if let Some((_, fr)) = EXTRA.iter().find(|(en, _)| *en == n) { return if crate::i18n::en() { labels::english_item(n).to_string() } else { fr.to_string() }; }
     if let Some((base, inner)) = split(n) {
-        if let (Some((_, one, many)), Ok(count)) = (COUNTED.iter().find(|(en, _, _)| *en == base), inner.parse::<u32>()) { return format!("{count} {}", if count > 1 { many } else { one }); }
-        if let Some((_, fr)) = DUNGEON_ITEMS.iter().find(|(en, _)| *en == base) { return format!("{fr} ({})", labels::dungeon(inner)); }
+        if let (Some((_, one, many, en)), Ok(count)) = (COUNTED.iter().find(|c| c.0 == base), inner.parse::<u32>()) { return trf!(("{count} {}", if count > 1 { many } else { one }), ("{count} {en}{}", crate::i18n::s(count as usize))); }
+        if let Some((_, fr)) = DUNGEON_ITEMS.iter().find(|(en, _)| *en == base) { return trf!(("{fr} ({})", labels::dungeon(inner)), ("{} ({})", if base == "Small Key Ring" { "Key Ring" } else { base }, labels::dungeon(inner))); }
     }
     labels::item(n)
 }
@@ -102,9 +103,9 @@ pub fn icon(item: &str) -> Icon {
     Icon::Drawn(Shape::Chest, st::GOLD)
 }
 
-/// The picture of an item known by its French name only (the tracker's « opened » message).
-pub fn icon_of_french(fr: &str) -> Icon {
-    labels::item_names().find(|(_, f)| f.as_str() == fr).map(|(en, _)| icon(en)).unwrap_or(Icon::Drawn(Shape::Chest, st::GOLD))
+/// The picture of an item known by its shown name only (the tracker's « opened » message).
+pub fn icon_of_name(shown: &str) -> Icon {
+    labels::item_names().find(|(en, _)| labels::item(en) == shown).map(|(en, _)| icon(en)).unwrap_or(Icon::Drawn(Shape::Chest, st::GOLD))
 }
 
 /// Zone and French name of a check of the remake, from its English name alone (another world's check).
@@ -125,14 +126,15 @@ pub fn place(check: &str) -> String {
 /// French name of a check. The names the table lacks (pots, rocks, loose rupees of « Tout mélangé »)
 /// come down to what the place is: the card already says the zone and the item.
 pub fn place_name(check: &str) -> String {
+    if crate::i18n::en() && !check.contains('_') { return labels::check_en(check); }
     let known = |n: &str| labels::known_check(n);
-    if let Some(fr) = known(check).or_else(|| known(&format!("{check} (child)"))).or_else(|| known(&format!("{check} (adult)")))
-        .or_else(|| known(&check.replace(" PoH", " Freestanding PoH"))) { return fr; }
+    if let Some(fr) = (!crate::i18n::en()).then(|| known(check).or_else(|| known(&format!("{check} (child)"))).or_else(|| known(&format!("{check} (adult)")))
+        .or_else(|| known(&check.replace(" PoH", " Freestanding PoH")))).flatten() { return fr; }
     let name = check.split(" [").next().unwrap_or(check).replace('_', " ").to_lowercase();
     let has = |w: &str| name.split_whitespace().any(|x| x == w);
     let families: [(&[&str], &str); 11] = [(&["gs"], "Skulltula d'or"), (&["chest"], "Coffre"), (&["pot"], "Pot"), (&["crate"], "Caisse"), (&["rock", "boulder"], "Rocher"), (&["hive"], "Ruche"),
         (&["tree"], "Arbre"), (&["bush", "grass"], "Buisson"), (&["rupee"], "Rubis au sol"), (&["poh"], "Quart de cœur"), (&["heart"], "Cœur au sol")];
-    families.iter().find(|(words, _)| words.iter().any(|w| has(w))).map(|(_, fr)| fr.to_string()).unwrap_or_else(|| labels::check(check).0)
+    families.iter().find(|(words, _)| words.iter().any(|w| has(w))).map(|(_, fr)| crate::i18n::t(fr).to_string()).unwrap_or_else(|| labels::check(check).0)
 }
 
 /// « Forêt Kokiri · Maison de Mido : coffre 4 », without repeating the zone.
@@ -169,6 +171,23 @@ mod tests {
         }
         assert!(seen > 40, "{seen}");
         assert_eq!(icon("Soul: Skullwalltula"), Icon::Drawn(Shape::Soul, rgb(0xB89CF0)));
+    }
+
+    #[test]
+    fn in_english() {
+        crate::i18n::set_english(true);
+        for (item, en) in [("Rupees (20)", "20 rupees"), ("Rupee (1)", "1 rupee"), ("Bombs (5)", "5 bombs"), ("Small Key (Fire Temple)", "Small Key (Fire Temple)"), ("Small Key Ring (Dodongos Cavern)", "Key Ring (Dodongo's Cavern)"),
+            ("Progressive Hookshot", "Hookshot"), ("Zeldas Lullaby", "Zelda's Lullaby"), ("Archipelago: Potion (Friend)", "Potion (Friend)"), ("Ice Trap", "Ice Trap")] { assert_eq!(name(item), en); }
+        assert_eq!(place("KF Mido House Chest 4"), "Kokiri Forest · Mido's House Chest 4");
+        assert_eq!(place("DT_room5_rupee_1"), "Rupee on the ground");
+        assert_eq!(labels::marker("Vers Forêt Kokiri"), "To Kokiri Forest");
+        // No French, nor the randomizer's short words, in what the map, the items and the places are called.
+        let french = |t: &str| t.replace("Dampé", "").contains(['é', 'è', 'à', 'ê', 'œ', 'É', 'Â', 'Œ', 'ô', 'â']);
+        for (en, _) in EXTRA { assert!(!french(&name(en)), "{en}"); }
+        for (en, _) in labels::item_names() { assert!(!french(&name(en)), "{en}: {}", name(en)); }
+        let checks = labels::check_names();
+        for c in &checks { let n = labels::check(c).0; assert!(!french(&n) && !n.is_empty() && !n.contains("PoH") && !n.contains("GS "), "{c}: {n}"); println!("{c} => {n}"); }
+        assert!(checks.len() > 300);
     }
 
     #[test]

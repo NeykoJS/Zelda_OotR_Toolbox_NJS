@@ -125,8 +125,8 @@ OWN_PLACES = {
     'ZoraFountain#gs#7152962033963346563': ['ZF GS Above the Log'],  # ZF GS Right of Jabu Jabu (child)
     'ZoraFountain#gs#9537398183107003742': ['ZF GS Hidden Cave'],  # ZR GS Hidden Cave
     'GerudoValley#gs#13584527502619061465': ['GV GS Behind Tent'],  # GV GS Tent (adult)
-    'DodongoCavern#gs#4565265801822094851': ['Dodongos Cavern GS Alcove Above Stairs', 'Dodongos Cavern GS Vines Above Stairs'],  # DC GS Upper Room Near Elevator
-    'DodongoCavern#gs#8470399761714006011': ['Dodongos Cavern GS Alcove Above Stairs', 'Dodongos Cavern GS Vines Above Stairs'],  # DC GS Wall Above Staircase
+    'DodongoCavern#gs#4565265801822094851': ['Dodongos Cavern GS Alcove Above Stairs'],  # DC GS Upper Room Near Elevator
+    'DodongoCavern#gs#8470399761714006011': ['Dodongos Cavern GS Vines Above Stairs'],  # DC GS Wall Above Staircase
     'GerudoTrainingGround#2436665354602612279': ['Gerudo Training Ground Lobby Left Chest', 'Gerudo Training Ground Lobby Right Chest'],  # GTG Lobby Chest
     'InsideGanonCastle#7461796063704896255': ['Ganons Castle Light Trial First Left Chest'],  # Ganon's Castle Light Chest 1
     'InsideGanonCastle#14046623154429024571': ['Ganons Castle Light Trial First Left Chest'],  # Ganon's Castle Light Chest 2
@@ -601,6 +601,81 @@ out['nodes'].update({
     'npc#Kak Man on Roof': ['Kak Man on Roof'],  # Kak Man on Roof
     'npc#LH Lab Dive': ['LH Lab Dive'],  # LH Lab Dive
 })
+# What the Gold Skulltulas ask for in the remake (1 Jan 2027). Without grounds of this kind a place keeps the rule it had.
+out['location_rules'].update({
+    # seen in the game (28 Dec 2026), three guides of the remake agree
+    "Dodongos Cavern GS Side Room Near Lower Lizalfos": "can_blast_or_smash",
+    "Dodongos Cavern GS Vines Above Stairs": "at('Dodongos Cavern Climb', True) and (can_use(Slingshot) or can_use(Boomerang) or can_use(Bow) or can_use(Hookshot))",
+    "Dodongos Cavern GS Alcove Above Stairs": "can_adult_attack or can_child_attack",
+    # at least two guides of the remake agree
+    "Graveyard GS Wall": "(can_use(Boomerang) or can_use(Hookshot)) and at_night",
+    "Wasteland GS": "can_adult_attack or can_child_attack",  # 1.2 m up, no gap in front
+    "Deku Tree GS Basement Back Room": "can_use(Slingshot) and can_use(Deku_Shield) and has_fire_source_with_torch",
+    "Spirit Temple GS Lobby": "(is_child and can_child_attack and (Small_Key_Spirit_Temple, 5)) or (is_adult and (Hookshot or Hover_Boots or logic_spirit_lobby_jump) and ((Small_Key_Spirit_Temple, 3) or spirit_temple_shortcuts))",
+    "Spirit Temple GS Metal Fence": "can_use(Boomerang)",  # the slingshot kills it and the grate is climbed, but the only way there is the bridge, which the boomerang alone lets down
+    "GC GS Center Platform": "can_use(Hookshot)",
+    "ZR GS Ladder": "is_child and at_night and can_child_attack",  # 0.9 m up: killed with the slingshot and walked into, in the game
+    "Kak GS Watchtower": "is_child and at_night and (Slingshot or Boomerang or has_bombchus)",  # the boomerang alone took it in the game, in two throws
+    "ZD GS Frozen Waterfall": "can_use(Hookshot) and at_night",
+    "GF GS Archery Range": "can_use(Hookshot) and has_gerudo_membership and at_night",
+    "GF GS Top Floor": "can_use(Longshot) and at_night",
+    "Colossus GS Tree": "can_use(Longshot) and at_night",
+    "Shadow Temple GS Falling Spikes Room": "can_use(Longshot)",
+    "Shadow Temple GS Single Giant Pot": "can_use(Longshot)",
+    "Shadow Temple GS Near Ship": "can_use(Distant_Scarecrow)",
+})
+# The Skulltula in the crate only shows once the child has blown the grotto open and beaten the plain one there.
+out['events'].setdefault('HF Southeast Grotto', {})['HF Pond Grotto Skulltula Beaten'] = 'is_child and can_child_attack'
+for g in ('HyruleField#gs#9047381233010434881', 'HyruleField#crates#14654205574115276454'):
+    out['nodes'][g] = out['nodes'][g] + ['Souls|HF Pond Grotto Skulltula Beaten']
+# In the basement under the pillar, beside the chest: Iron Boots and Hookshot, the Longshot is for the one at the top.
+out['nodes']['WaterTemple#gs#16157272130665282352'] = ['Water Temple Central Pillar Chest']
+# The pot beside the open grotto of the fortress: no need to do everything else there first.
+out['nodes']['GerudoFortress#pots#16052743231004465758'] = ['Region|GF Entrances Behind Crates']
+
+# The chest of arrows beside the turning room, past the four Poes: its name had it follow the chest of the eye switch.
+out['nodes']['ForestTemple#9038700938965170329'] = ['Forest Temple Basement Chest']
+# Fire Temple, by the place of the chests in the game's maps: the compass lies where the old game had the map (room 16, event
+# FireTemple_GetMap: eye switch or sixth key), the map in the lower boulder maze (room 5, event FireTemple_GetCompass).
+out['nodes']['FireTemple#16713240760352215634'] = ['Fire Temple Map Chest']
+out['nodes']['FireTemple#3688520809244472975'] = ['Fire Temple Boulder Maze Lower Chest']
+# Second reading of the remake's guides (1 January): Jabu-Jabu's map lies in the room of the water switch, before the boomerang; the
+# red rupee, on the lower floor, is across a platform the boomerang stuns. Water Temple: cracked wall before the east chest, Longshot
+# for the north one and the river. Shadow Temple: web on the door of the maze, locked north door, statue that falls with a bomb.
+out['events'].setdefault('Jabu Jabus Belly Main', {})['Jabu Southeast Room Reach'] = 'can_use(Boomerang)'
+out['nodes']['InsideJabuJabuBelly#14933854942830098290'] = ['Region|Jabu Jabus Belly Main']
+for g in ('InsideJabuJabuBelly#3609242017501283521', 'InsideJabuJabuBelly#pots#11286310503376671564'):
+    out['nodes'][g] = ['Souls|Jabu Southeast Room Reach']
+out['events']['Water Temple Cracked Wall']['WT 2F East Room Chest Reach'] = 'can_blast_or_smash'
+out['events']['Water Temple Central Bow Target']['WT 2F North Chest Reach'] = 'can_use(Longshot)'
+out['events']['Shadow Temple Beyond Boat'].update({'Shadow Invisible Floor Master Chest Reach': 'has_fire_source',
+    'Shadow Wood Spike Walls Left Chest Reach': '(Small_Key_Shadow_Temple, 5) and Bombs and can_use(Dins_Fire)'})
+out['location_rules'].update({
+    'Water Temple GS River': 'can_use(Hookshot) and Iron_Boots and (Zora_Tunic or logic_fewer_tunic_requirements)',
+    'Shadow Temple GS Triple Giant Pot': 'has_fire_source',
+    'Shadow Temple Boss Key Chest': 'can_use(Dins_Fire) and (Small_Key_Shadow_Temple, 5)',
+})
+out['exit_rules']['Shadow Temple Beyond Boat -> Shadow Temple Before Boss'] = 'Bow or can_blast_or_smash or shadow_temple_shortcuts'
+# The chest behind the hidden hole, over Dead Hand: one walks around the hole, Dead Hand is not fought (three guides).
+out['nodes']['BottomOfTheWell#6064359710907908886'] = ['Bottom of the Well Invisible Chest']
+# Measured in the game's own maps (1 January): ranges of the hookshot (10 m), the Longshot (20) and the boomerang, what breaks each
+# wall, where the locked doors are. Shadow Temple: fire or bombs for the web and the spiked boards, only bombs or the hammer for the
+# statue, the one of the wind tunnel lies past the third door.
+out['location_rules'].update({
+    "ZD GS Frozen Waterfall": "can_use(Hookshot)",  # the game does not mark it as a night one
+    "Deku Tree GS Compass Room": "can_use(Slingshot) or can_use(Boomerang) or has_bombchus",  # 0.8 m up, same way as the chests beside it
+    "GF GS Top Floor": "can_use(Hookshot) and at_night",  # taken with it in the game
+    "Colossus GS Tree": "(can_use(Hookshot) or can_use(Boomerang)) and at_night",
+    "Shadow Temple GS Single Giant Pot": "at('Shadow Temple Wind Tunnel', True) and can_use(Hookshot)",
+    "Shadow Temple GS Triple Giant Pot": "has_fire_source or has_explosives",
+    "Shadow Temple Boss Key Chest": "(Small_Key_Shadow_Temple, 5) and (has_fire_source or has_explosives)",
+})
+out['exit_rules'].update({
+    "Shadow Temple Beyond Boat -> Shadow Temple Before Boss": "can_blast_or_smash or shadow_temple_shortcuts",
+    "Shadow Temple Before Boss -> Shadow Temple Boss Door": "(Small_Key_Shadow_Temple, 4)",
+})
+out['events'].setdefault("Shadow Temple Beyond Boat", {}).update({"Shadow Invisible Floor Master Chest Reach": "has_fire_source or has_explosives", "Shadow Wood Spike Walls Left Chest Reach": "(Small_Key_Shadow_Temple, 5) and (has_fire_source or has_explosives)"})
+
 (here / 'data/tables/tracker_logic.json').write_text(json.dumps(out, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
 pins = json.loads((src / 'tracker/map_pins.json').read_text(encoding='utf-8'))
 (here / 'data/tables/map_pins.json').write_text(json.dumps({'source': out['source'], 'pins': pins['pins']}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')

@@ -12,7 +12,7 @@
   "Market 10 Big Poes": "is_adult and can_ride_epona and Bow and has_bottle",
   "DMC Wall Freestanding PoH": "can_use(Goron_Tunic) and can_blast_or_smash",
   "DMC Upper Grotto Chest": "can_use(Goron_Tunic)",
-  "Graveyard GS Wall": "is_adult and can_use(Hookshot) and at_night",
+  "Graveyard GS Wall": "(can_use(Boomerang) or can_use(Hookshot)) and at_night",
   "LLR GS Back Wall": "(can_use(Boomerang) or can_use(Hookshot)) and at_night",
   "HF Deku Scrub Grotto": "is_adult and can_stun_deku",
   "Links Pocket": "Time_Travel",
@@ -37,9 +37,9 @@
   "ToT Light Arrows Cutscene": "is_adult and can_trigger_lacs",
   "Deku Tree Compass Chest": "can_use(Slingshot) or can_use(Boomerang) or has_bombchus",
   "Deku Tree Compass Room Side Chest": "can_use(Slingshot) or can_use(Boomerang) or has_bombchus",
-  "Deku Tree GS Compass Room": "can_use(Slingshot) or can_use(Boomerang)",
+  "Deku Tree GS Compass Room": "can_use(Slingshot) or can_use(Boomerang) or has_bombchus",
   "Deku Tree GS Basement Vines": "can_use(Slingshot) or can_use(Boomerang)",
-  "Deku Tree GS Basement Back Room": "can_use(Slingshot) and can_use(Kokiri_Sword) and can_use(Deku_Shield)",
+  "Deku Tree GS Basement Back Room": "can_use(Slingshot) and can_use(Deku_Shield) and has_fire_source_with_torch",
   "ZR GS Above Bridge": "can_use(Longshot) and at_night",
   "Colossus GS Hill": "is_adult and at_night and here(can_plant_bean)",
   "Forest Temple GS Raised Island Courtyard": "can_use(Scarecrow)",
@@ -57,7 +57,26 @@
   "DMC Adult Red Rupee": "is_adult and can_call_scarecrow",
   "Kak Redead Grotto Chest": "has_adult_sword or can_use(Sticks) or can_use(Kokiri_Sword) or can_use(Dins_Fire) or can_use(Megaton_Hammer)",
   "DMC GS Bean Patch": "is_child and can_play(Bolero_of_Fire) and has_bottle and can_child_attack",
-  "DMC Deku Scrub": "is_child and can_stun_deku"
+  "DMC Deku Scrub": "is_child and can_stun_deku",
+  "Dodongos Cavern GS Side Room Near Lower Lizalfos": "can_blast_or_smash",
+  "Dodongos Cavern GS Vines Above Stairs": "at('Dodongos Cavern Climb', True) and (can_use(Slingshot) or can_use(Boomerang) or can_use(Bow) or can_use(Hookshot))",
+  "Dodongos Cavern GS Alcove Above Stairs": "can_adult_attack or can_child_attack",
+  "Wasteland GS": "can_adult_attack or can_child_attack",
+  "Spirit Temple GS Lobby": "(is_child and can_child_attack and (Small_Key_Spirit_Temple, 5)) or (is_adult and (Hookshot or Hover_Boots or logic_spirit_lobby_jump) and ((Small_Key_Spirit_Temple, 3) or spirit_temple_shortcuts))",
+  "Spirit Temple GS Metal Fence": "can_use(Boomerang)",
+  "GC GS Center Platform": "can_use(Hookshot)",
+  "Water Temple GS River": "can_use(Hookshot) and Iron_Boots and (Zora_Tunic or logic_fewer_tunic_requirements)",
+  "Shadow Temple GS Triple Giant Pot": "has_fire_source or has_explosives",
+  "Shadow Temple Boss Key Chest": "(Small_Key_Shadow_Temple, 5) and (has_fire_source or has_explosives)",
+  "ZR GS Ladder": "is_child and at_night and can_child_attack",
+  "Kak GS Watchtower": "is_child and at_night and (Slingshot or Boomerang or has_bombchus)",
+  "ZD GS Frozen Waterfall": "can_use(Hookshot)",
+  "GF GS Archery Range": "can_use(Hookshot) and has_gerudo_membership and at_night",
+  "GF GS Top Floor": "can_use(Hookshot) and at_night",
+  "Colossus GS Tree": "(can_use(Hookshot) or can_use(Boomerang)) and at_night",
+  "Shadow Temple GS Falling Spikes Room": "can_use(Longshot)",
+  "Shadow Temple GS Single Giant Pot": "at('Shadow Temple Wind Tunnel', True) and can_use(Hookshot)",
+  "Shadow Temple GS Near Ship": "can_use(Distant_Scarecrow)"
  },
  "exit_rules": {
   "Market -> Market Bazaar": "is_child",
@@ -78,6 +97,7 @@
   "Root -> HC Garden Locations": "shuffle_child_trade == 'skip_child_zelda' or skip_child_zelda",
   "ZR Front -> Zora River": "can_blast_or_smash",
   "Ganons Castle Grounds -> Ganons Castle Lobby": "(can_build_rainbow_bridge or (bridge == 'vanilla' and Shadow_Medallion and Spirit_Medallion)) and at_dampe_time",
+  "Shadow Temple Beyond Boat -> Shadow Temple Before Boss": "can_blast_or_smash or shadow_temple_shortcuts",
   "Kakariko Village -> Kak Impas Ledge": "is_adult and logic_visible_collisions",
   "SFM Entryway -> SFM Wolfos Grotto": "can_open_storm_grotto",
   "Deku Tree Lobby -> Deku Tree Basement": "deku_tree_shortcuts or can_use(Slingshot) or can_use(Boomerang) or has_bombchus or can_use(Dins_Fire)",
@@ -85,7 +105,8 @@
   "Forest Temple Central Area -> Forest Temple Block Push Room": "(Small_Key_Forest_Temple, 2)",
   "Forest Temple Block Push Room -> Forest Temple Straightened Hall": "Progressive_Strength_Upgrade and (Small_Key_Forest_Temple, 3) and can_use(Bow)",
   "Forest Temple Block Push Room -> Forest Temple Bow Region": "Progressive_Strength_Upgrade and (Small_Key_Forest_Temple, 4) and has_adult_sword",
-  "Fire Temple Lower -> Fire Temple Lower Locked Door": "(Small_Key_Fire_Temple, 8) and can_use(Megaton_Hammer)"
+  "Fire Temple Lower -> Fire Temple Lower Locked Door": "(Small_Key_Fire_Temple, 8) and can_use(Megaton_Hammer)",
+  "Shadow Temple Before Boss -> Shadow Temple Boss Door": "(Small_Key_Shadow_Temple, 4)"
  },
  "events": {
   "Bolero of Fire Warp": {
@@ -431,8 +452,8 @@
    "Shadow After Wind Chest Reach": "True"
   },
   "Shadow Temple Beyond Boat": {
-   "Shadow Invisible Floor Master Chest Reach": "True",
-   "Shadow Wood Spike Walls Left Chest Reach": "(Small_Key_Shadow_Temple, 5) and Bombs"
+   "Shadow Invisible Floor Master Chest Reach": "has_fire_source or has_explosives",
+   "Shadow Wood Spike Walls Left Chest Reach": "(Small_Key_Shadow_Temple, 5) and (has_fire_source or has_explosives)"
   },
   "Spirit Temple Beyond Anubis Room": {
    "SpT Near Armos Switch Room Sun Chest Reach": "Mirror_Shield",
@@ -457,7 +478,7 @@
    "SpT Child Early Torches Chest Reach": "is_child and can_child_attack and can_use(Boomerang) and (can_use(Sticks) or can_use(Dins_Fire))"
   },
   "Water Temple Cracked Wall": {
-   "WT 2F East Room Chest Reach": "True",
+   "WT 2F East Room Chest Reach": "can_blast_or_smash",
    "WT East Cracked Room Open": "can_blast_or_smash"
   },
   "Water Temple Lowered Water Levels": {
@@ -467,8 +488,11 @@
   "Water Temple Dragon Statue": {
    "WT Dragon Chest Reach": "True"
   },
+  "Jabu Jabus Belly Main": {
+   "Jabu Southeast Room Reach": "can_use(Boomerang)"
+  },
   "Water Temple Central Bow Target": {
-   "WT 2F North Chest Reach": "True"
+   "WT 2F North Chest Reach": "can_use(Longshot)"
   },
   "ZR Open Grotto": {
    "ZR Open Grotto Chest Reach": "True"
@@ -508,6 +532,9 @@
   },
   "Wasteland Near Colossus": {
    "Wasteland Child Crate": "is_child and can_break_crate"
+  },
+  "HF Southeast Grotto": {
+   "HF Pond Grotto Skulltula Beaten": "is_child and can_child_attack"
   }
  },
  "location_regions": {
@@ -1008,7 +1035,6 @@
    "Bottom of the Well Underwater Left Chest"
   ],
   "BottomOfTheWell#6064359710907908886": [
-   "Bottom of the Well Lens of Truth Chest",
    "Bottom of the Well Invisible Chest"
   ],
   "KokiriForest#gs#7116603238806634901": [
@@ -1060,11 +1086,9 @@
    "GV GS Behind Tent"
   ],
   "DodongoCavern#gs#4565265801822094851": [
-   "Dodongos Cavern GS Alcove Above Stairs",
-   "Dodongos Cavern GS Vines Above Stairs"
+   "Dodongos Cavern GS Alcove Above Stairs"
   ],
   "DodongoCavern#gs#8470399761714006011": [
-   "Dodongos Cavern GS Alcove Above Stairs",
    "Dodongos Cavern GS Vines Above Stairs"
   ],
   "GerudoTrainingGround#2436665354602612279": [
@@ -1097,7 +1121,8 @@
   ],
   "HyruleField#crates#14654205574115276454": [
    "Adult|HF Southeast Grotto Chest",
-   "Souls|HF Adult Crates"
+   "Souls|HF Adult Crates",
+   "Souls|HF Pond Grotto Skulltula Beaten"
   ],
   "HyruleCastle#crates#5862372604076992768": [
    "HC Zeldas Letter"
@@ -1155,7 +1180,8 @@
   ],
   "HyruleField#gs#9047381233010434881": [
    "Adult|HF Southeast Grotto Chest",
-   "Souls|HF Adult Crates"
+   "Souls|HF Adult Crates",
+   "Souls|HF Pond Grotto Skulltula Beaten"
   ],
   "HyruleField#gs#12007978132755687032": [
    "Souls|HF South Woods Skulltula"
@@ -1906,7 +1932,7 @@
    "Jabu Jabus Belly GS Near Boss"
   ],
   "InsideJabuJabuBelly#pots#11286310503376671564": [
-   "Region|Jabu Jabus Belly Main"
+   "Souls|Jabu Southeast Room Reach"
   ],
   "InsideJabuJabuBelly#pots#13226303525664955816": [
    "Region|Barinade Boss Room"
@@ -2259,7 +2285,6 @@
    "Water Temple Central Pillar Chest"
   ],
   "WaterTemple#gs#16157272130665282352": [
-   "Water Temple GS Central Pillar",
    "Water Temple Central Pillar Chest"
   ],
   "WaterTemple#gs#4399424945134189769": [
@@ -2460,6 +2485,24 @@
   ],
   "npc#LH Lab Dive": [
    "LH Lab Dive"
+  ],
+  "GerudoFortress#pots#16052743231004465758": [
+   "Region|GF Entrances Behind Crates"
+  ],
+  "FireTemple#16713240760352215634": [
+   "Fire Temple Map Chest"
+  ],
+  "FireTemple#3688520809244472975": [
+   "Fire Temple Boulder Maze Lower Chest"
+  ],
+  "InsideJabuJabuBelly#14933854942830098290": [
+   "Region|Jabu Jabus Belly Main"
+  ],
+  "InsideJabuJabuBelly#3609242017501283521": [
+   "Souls|Jabu Southeast Room Reach"
+  ],
+  "ForestTemple#9038700938965170329": [
+   "Forest Temple Basement Chest"
   ]
  },
  "same_chests": {

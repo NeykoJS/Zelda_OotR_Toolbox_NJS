@@ -197,13 +197,13 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, a: f32, area
         let row = &v.rows[d.row];
         let mut lines = vec![(row.zone_fr.clone() + &d.floor.as_ref().map(|f| format!(" · {}", mi::floor_fr(f))).unwrap_or_default(), st::MUTED)];
         lines.extend(gamemap::about(app, v, row));
-        if row.state != "done" { lines.push(("Clique pour en faire ton objectif".into(), st::MUTED)); }
+        if row.state != "done" { lines.push((tr!("Clique pour en faire ton objectif", "Click to make it your goal").into(), st::MUTED)); }
         gamemap::tip(&ctx, egui::Id::new("atlas-tip"), area, c, row.name.clone(), lines);
         ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
         if resp.clicked() { aim = Some(row.clone()); }
     } else if let (Some(tile), Some(m)) = (under, mouse) {
-        let lines = vec![(format!("{} disponible{} · {} à faire sur {}", tile.open, if tile.open > 1 { "s" } else { "" }, tile.left, tile.total), if tile.open > 0 { st::GREEN } else { st::MUTED }),
-            (if tile.key.is_some() { "Clique pour ouvrir cette carte" } else { "Le jeu n'a pas de carte de ce lieu" }.into(), st::MUTED)];
+        let lines = vec![(trf!(("{} disponible{} · {} à faire sur {}", tile.open, if tile.open > 1 { "s" } else { "" }, tile.left, tile.total), ("{} available · {} left out of {}", tile.open, tile.left, tile.total)), if tile.open > 0 { st::GREEN } else { st::MUTED }),
+            (if tile.key.is_some() { tr!("Clique pour ouvrir cette carte", "Click to open this map") } else { tr!("Le jeu n'a pas de carte de ce lieu", "The game has no map of this place") }.into(), st::MUTED)];
         gamemap::tip(&ctx, egui::Id::new("atlas-tip"), area, m, super::labels::zone(&tile.zone), lines);
         if tile.key.is_some() {
             ctx.set_cursor_icon(egui::CursorIcon::PointingHand);

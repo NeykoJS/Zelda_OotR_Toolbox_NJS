@@ -510,9 +510,26 @@ pub fn dashed_rect(p: &egui::Painter, r: Rect, radius: f32, fill: Color32, strok
     p.extend(egui::Shape::dashed_line(&pts, stroke, step / 2.0, step / 2.0));
 }
 
-/// The maquette's 9 s « loop » card: (opacity, vertical offset) at time `t`.
-pub fn loop_card(t: f32) -> (f32, f32) {
-    let p = (t / 9.0).fract();
+/// Seconds between two showings of a card that comes back (home and tracker).
+const CARD_EVERY: f64 = 120.0;
+
+/// A card that comes back: the news it tells (rank and text), and when it was last shown.
+#[derive(Default)]
+pub struct LoopCard(Option<(Option<(usize, String)>, f64)>);
+
+impl LoopCard {
+    /// (opacity, vertical offset) now: shown at once for new news, then every two minutes.
+    pub fn at(&mut self, now: f64, news: Option<(usize, String)>) -> (f32, f32) {
+        card_once(match &self.0 {
+            Some((seen, at)) if *seen == news && (0.0..CARD_EVERY).contains(&(now - at)) => (now - at) as f32,
+            _ => { self.0 = Some((news, now)); 0.0 }
+        })
+    }
+}
+
+/// One showing of that card, `since` seconds after it started: it stays about 7 s.
+fn card_once(since: f32) -> (f32, f32) {
+    let p = since / 9.0;
     let e = |x: f32| 1.0 - (1.0 - x.clamp(0.0, 1.0)).powi(3);
     if p < 0.06 { let k = e(p / 0.06); (k, -16.0 * (1.0 - k)) }
     else if p < 0.80 { (1.0, 0.0) }

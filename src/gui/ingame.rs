@@ -1,6 +1,7 @@
 //! In-game notifications: what they say, how a card is drawn, and how the cards follow one another.
 //! The cards are painted with egui into a plain picture with an alpha channel; `ingame_window`
 //! puts that picture over the game. Nothing here needs Windows, so `--dev overlay` can save it.
+use crate::i18n::{self, plural};
 use super::item_names::{Icon, Shape};
 use super::style as st;
 use egui::{epaint::Primitive, pos2, vec2, Align2, Color32, Mesh, Pos2, Rect, Stroke, TextureId, Vec2};
@@ -26,17 +27,17 @@ pub struct Notice {
 
 pub enum Msg { Show(Notice), Unlocked { item: String, icon: Icon, checks: usize }, Clear }
 
-fn plural(n: usize, one: &str, many: &str) -> String { format!("{n} {}", if n > 1 { many } else { one }) }
+
 
 impl Notice {
     fn heading(&self) -> String {
         match self.kind {
-            Kind::Sent => format!("Envoyé à {}", self.player),
-            Kind::Received if self.player.is_empty() => "Reçu du serveur".into(),
-            Kind::Received => format!("Reçu de {}", self.player),
-            Kind::Found if self.item.is_empty() => "Check fait".into(),
-            Kind::Found => "Trouvé".into(),
-            Kind::Unlocked => "Nouveaux checks".into(),
+            Kind::Sent => trf!("Envoyé à {}", "Sent to {}", self.player),
+            Kind::Received if self.player.is_empty() => tr!("Reçu du serveur", "Received from the server").into(),
+            Kind::Received => trf!("Reçu de {}", "Received from {}", self.player),
+            Kind::Found if self.item.is_empty() => tr!("Check fait", "Check done").into(),
+            Kind::Found => tr!("Trouvé", "Found").into(),
+            Kind::Unlocked => tr!("Nouveaux checks", "New checks").into(),
         }
     }
     fn color(&self) -> Color32 { match self.kind { Kind::Sent => st::GOLD, Kind::Received => st::GREEN, Kind::Found => st::GOLD_LIGHT, Kind::Unlocked => st::NIGHT } }
@@ -212,7 +213,7 @@ fn draw_card(p: &egui::Painter, n: &Notice, icon: Option<&egui::TextureHandle>) 
     let place = if n.item.is_empty() { String::new() } else { n.place.clone() };
     let mut rows = vec![(p.layout(title, st::title(20.0), st::TEXT, width), 1.0)];
     if !place.is_empty() { rows.push((p.layout(place, st::text(13.5), st::MUTED, width), 3.0)); }
-    if n.opened > 0 { rows.push((p.layout(plural(n.opened, "check débloqué", "checks débloqués"), st::semi(13.5), st::GREEN, width), 4.0)); }
+    if n.opened > 0 { rows.push((p.layout(plural(n.opened, tr!("check débloqué", "check unlocked"), tr!("checks débloqués", "checks unlocked")), st::semi(13.5), st::GREEN, width), 4.0)); }
     let text_h = head.size().y + rows.iter().map(|(g, gap)| g.size().y + gap).sum::<f32>();
     let height = (text_h + 26.0).max(WELL + 24.0);
     let r = Rect::from_min_size(pos2(MARGIN, MARGIN), vec2(CARD_W, height));
@@ -369,12 +370,12 @@ impl Stack {
         for kind in [Kind::Received, Kind::Sent, Kind::Found, Kind::Unlocked] {
             let same: Vec<&Notice> = all.iter().filter(|n| n.kind == kind).collect();
             // A gathered card already counts for several.
-            let n: usize = same.iter().map(|n| n.item.strip_suffix(" objets").and_then(|c| c.parse().ok()).unwrap_or(1)).sum();
+            let n: usize = same.iter().map(|n| [" objets", " items"].iter().find_map(|s| n.item.strip_suffix(s)).and_then(|c| c.parse().ok()).unwrap_or(1)).sum();
             if same.len() < 2 { self.waiting.extend(same.into_iter().cloned()); continue; }
             let one = same.iter().all(|x| x.player == same[0].player);
             let last = same.last().unwrap();
-            self.waiting.push_back(Notice { kind, item: format!("{n} objets"), icon: if matches!(kind, Kind::Found | Kind::Unlocked) { Icon::Drawn(Shape::Chest, st::GOLD) } else { Icon::Archipelago },
-                player: if one { last.player.clone() } else { "plusieurs joueurs".into() }, place: String::new(), count: last.count.clone(), opened: same.iter().map(|x| x.opened).sum() });
+            self.waiting.push_back(Notice { kind, item: trf!("{n} objets", "{n} items"), icon: if matches!(kind, Kind::Found | Kind::Unlocked) { Icon::Drawn(Shape::Chest, st::GOLD) } else { Icon::Archipelago },
+                player: if one { last.player.clone() } else { tr!("plusieurs joueurs", "several players").into() }, place: String::new(), count: last.count.clone(), opened: same.iter().map(|x| x.opened).sum() });
         }
     }
 
@@ -506,7 +507,7 @@ mod tests {
         let mut s = Stack::default();
         for _ in 0..30 { s.handle(Msg::Show(notice("Arc", Kind::Received)), 0.0); }
         assert!(s.waiting.len() <= CROWD);
-        let told: usize = s.waiting.iter().map(|n| n.item.strip_suffix(" objets").and_then(|c| c.parse().ok()).unwrap_or(1)).sum();
+        let told: usize = s.waiting.iter().map(|n| [" objets", " items"].iter().find_map(|s| n.item.strip_suffix(s)).and_then(|c| c.parse().ok()).unwrap_or(1)).sum();
         assert_eq!(told, 30);
     }
 

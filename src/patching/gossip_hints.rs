@@ -198,9 +198,9 @@ pub fn plan_steps(plan: &Value, options: &Map<String, Value>, open_forest: bool,
         let region = check.map(|c| st(c, "region")).filter(|x| !x.is_empty()).unwrap_or("Hyrule");
         let source = match st(r, "source") { "" => "chest", x => x };
         let nice = crate::randomizer::finish::reward_label(&item, actor);
-        let fr_zone = check.map(|c| crate::gui::labels::zone(st(c, "zone"))).unwrap_or_else(|| "Hyrule".into());
-        let fr_loc = format!("« {} » ({fr_zone})", crate::gui::labels::check(check.map(|c| st(c, "name")).unwrap_or(&loc)).0);
-        let fr_item = crate::gui::labels::item(&nice);
+        let fr_zone = check.map(|c| crate::gui::labels::zone_fr(st(c, "zone"))).unwrap_or_else(|| "Hyrule".into());
+        let fr_loc = format!("« {} » ({fr_zone})", crate::gui::labels::check_fr(check.map(|c| st(c, "name")).unwrap_or(&loc)));
+        let fr_item = crate::gui::labels::item_fr(&nice);
         items.push((sphere, Step { done: ("bool", done), satisfied: flags, min_tokens, prereqs: vec![], any: vec![],
             en: [format!("They say something vital to your quest rests in {region}, {}...", look(SOURCE_PHRASES_EN, source).unwrap_or("hidden nearby")),
                 format!("They say a key to your destiny awaits at {loc}..."), format!("They say {nice} can be found at {loc}.")],

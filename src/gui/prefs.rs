@@ -25,9 +25,17 @@ pub struct Prefs {
 /// More checks than this in one turn come from a save being loaded.
 const LOADED: usize = 8;
 
-fn beep() {
+/// The Toolbox's own sound when checks open, computed by us (nothing from the game).
+#[cfg(any(windows, test))]
+static UNLOCK_SOUND: &[u8] = include_bytes!("../../assets/unlock.wav");
+
+fn unlock_sound() {
+    // SND_SYSTEM: same slider of the Windows mixer as the system sounds it replaces.
     #[cfg(windows)]
-    unsafe { windows_sys::Win32::System::Diagnostics::Debug::MessageBeep(windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONASTERISK); }
+    unsafe {
+        use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT, SND_SYSTEM};
+        PlaySoundW(UNLOCK_SOUND.as_ptr().cast(), std::ptr::null_mut(), SND_MEMORY | SND_ASYNC | SND_NODEFAULT | SND_SYSTEM);
+    }
 }
 
 fn f9_pressed() -> bool {
@@ -65,7 +73,7 @@ pub fn tick(app: &mut App) {
             app.ext.prefs.unlocked_seen = key;
             if !first {
                 let u = v.unlocked.last().unwrap();
-                if app.ext.sound.unwrap_or_else(|| app.pref("pref_sound", true)) { beep(); }
+                if app.ext.sound.unwrap_or_else(|| app.pref("pref_sound", true)) { unlock_sound(); }
                 app.ext.prefs.opened = Some((u.item.clone(), u.zones.len()));
             }
         }
@@ -140,7 +148,7 @@ fn notify_game(app: &mut App, view: Option<&super::tracker::View>) {
     if let Some(c) = &app.ext.ap_client {
         news.extend(c.take_events().into_iter().map(|e| Msg::Show(item_notice(e, view.map(|v| v.rows.as_slice()).unwrap_or(&[]), &count))));
     }
-    if let Some((item, checks)) = app.ext.prefs.opened.take() { news.push(Msg::Unlocked { icon: item_names::icon_of_french(&item), item, checks }); }
+    if let Some((item, checks)) = app.ext.prefs.opened.take() { news.push(Msg::Unlocked { icon: item_names::icon_of_name(&item), item, checks }); }
     if on { for m in news { app.ext.prefs.overlay.send(m); } }
 }
 
@@ -174,14 +182,14 @@ fn play_events(app: &mut App) {
     for e in events {
         match e {
             PlayEvent::Status(s) => app.status = s,
-            PlayEvent::Started => { app.status = "Le jeu démarre…".into(); app.ext.game_checked = None; }
-            PlayEvent::Ready => { app.status.clear(); app.ext.launching = None; app.ext.game_checked = None; app.notify("Le jeu est lancé. Bonne partie !"); }
-            PlayEvent::Failed(m) => { app.ext.launching = None; app.status.clear(); app.error(format!("Longshot n'a pas pu lancer le jeu : {m}")); }
+            PlayEvent::Started => { app.status = tr!("Le jeu démarre…", "The game is starting…").into(); app.ext.game_checked = None; }
+            PlayEvent::Ready => { app.status.clear(); app.ext.launching = None; app.ext.game_checked = None; app.notify(tr!("Le jeu est lancé. Bonne partie !", "The game is running. Have fun!")); }
+            PlayEvent::Failed(m) => { app.ext.launching = None; app.status.clear(); app.error(trf!("Longshot n'a pas pu lancer le jeu : {m}", "Longshot could not start the game: {m}")); }
             PlayEvent::Ended(code) => {
                 let was = app.ext.launching.take();
                 app.status.clear();
                 app.ext.game_checked = None;
-                if was.is_some() && code.unwrap_or(0) != 0 { app.error(format!("Longshot s'est arrêté avant le démarrage du jeu (code {}). Ouvre le lanceur Longshot une fois pour voir le détail.", code.unwrap_or(-1))); }
+                if was.is_some() && code.unwrap_or(0) != 0 { app.error(trf!("Longshot s'est arrêté avant le démarrage du jeu (code {}). Ouvre le lanceur Longshot une fois pour voir le détail.", "Longshot stopped before the game started (code {}). Open the Longshot launcher once to see the details.", code.unwrap_or(-1))); }
             }
         }
     }
@@ -197,6 +205,14 @@ mod tests {
     }
     fn event(way: Way, item: &str, ours: bool, gid: Option<&str>) -> ItemEvent {
         ItemEvent { way, item: item.into(), ours, player: "Link".into(), location: "LLR Tower Chest".into(), location_ours: true, gid: gid.map(String::from) }
+    }
+
+    #[test]
+    fn the_unlock_sound_is_a_whole_short_wav() {
+        let u32_at = |i: usize| u32::from_le_bytes(UNLOCK_SOUND[i..i + 4].try_into().unwrap()) as usize;
+        assert_eq!((&UNLOCK_SOUND[..4], &UNLOCK_SOUND[8..12], u32_at(4) + 8), (&b"RIFF"[..], &b"WAVE"[..], UNLOCK_SOUND.len()));
+        // u32_at(28): bytes per second.
+        assert!(UNLOCK_SOUND.len() < u32_at(28) * 3);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! The map of Hyrule behind every page (maquette H): invisible on Accueil, it fades in and the
 //! camera flies to Link's zone on the Tracker. One dot per zone, colored by its checks; never
 //! what a location holds. Drag to move the map, wheel to zoom, click a dot to pick its zone.
+use crate::i18n;
 use super::app::{App, Page};
 use super::style as st;
 use super::tracker::View;
@@ -41,7 +42,7 @@ const ANCHORS: &[(&str, usize, f32, f32)] = &[
 ];
 
 pub fn anchor(zone: &str) -> Option<(usize, Pos2)> { ANCHORS.iter().find(|a| a.0 == zone).map(|a| (a.1, Pos2::new(a.2, a.3))) }
-pub fn region_name(zone: &str) -> Option<&'static str> { anchor(zone).map(|(r, _)| REGIONS[r].name) }
+pub fn region_name(zone: &str) -> Option<&'static str> { anchor(zone).map(|(r, _)| i18n::t(REGIONS[r].name)) }
 
 fn centroid(poly: &[(f32, f32)]) -> Pos2 {
     let n = poly.len() as f32;
@@ -239,7 +240,7 @@ fn draw_land(p: &egui::Painter, proj: &Proj, lit: Option<usize>, a: f32) {
         p.add(Shape::line(closed, stroke));
     }
     for r in REGIONS.iter() {
-        p.text(proj.to_screen(Pos2::new(r.label.0, r.label.1 - 4.0)), Align2::CENTER_CENTER, r.name, st::title_map(12.0 * k), st::alpha(Color32::from_rgb(0xA9, 0xBF, 0xAE), a));
+        p.text(proj.to_screen(Pos2::new(r.label.0, r.label.1 - 4.0)), Align2::CENTER_CENTER, i18n::t(r.name), st::title_map(12.0 * k), st::alpha(Color32::from_rgb(0xA9, 0xBF, 0xAE), a));
     }
 }
 
@@ -325,8 +326,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, proj: &Proj, v: &View,
     }
     if let Some((z, s)) = hovered {
         let name = super::labels::zone(&z.code);
-        let line2 = format!("{} accessible{} · {} / {} faits", z.open, if z.open > 1 { "s" } else { "" }, z.done, z.total);
-        let line3 = if z.night_open > 0 { format!("☾ {} seulement la nuit", z.night_open) } else if let Some(n) = &z.need { format!("Il te faut : {n}") } else { String::new() };
+        let line2 = trf!(("{} accessible{} · {} / {} faits", z.open, if z.open > 1 { "s" } else { "" }, z.done, z.total), ("{} available · {} / {} done", z.open, z.done, z.total));
+        let line3 = if z.night_open > 0 { trf!("☾ {} seulement la nuit", "☾ {} only at night", z.night_open) } else if let Some(n) = &z.need { trf!("Il te faut : {n}", "You need: {n}") } else { String::new() };
         let lines: Vec<(String, egui::FontId, Color32)> = [(name, st::extra(13.0), st::TEXT), (line2, st::semi(12.0), st::GREEN), (line3, st::text(12.0), st::MUTED)]
             .into_iter().filter(|l| !l.0.is_empty()).collect();
         let gs: Vec<_> = lines.into_iter().map(|(s, f, c)| painter.layout_no_wrap(s, f, c)).collect();
@@ -431,7 +432,7 @@ fn vignette(p: &egui::Painter, r: Rect) {
 pub fn detached(app: &mut App, ctx: &egui::Context) {
     if !app.ext.map_window { return; }
     let on_top = app.pref("pref_map_on_top", true);
-    let builder = egui::ViewportBuilder::default().with_title("Carte · Toolbox").with_inner_size([560.0, 400.0])
+    let builder = egui::ViewportBuilder::default().with_title(tr!("Carte · Toolbox", "Map · Toolbox")).with_inner_size([560.0, 400.0])
         .with_window_level(if on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal });
     let mut close = false;
     ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("map-window"), builder, |ctx, _| {
@@ -439,7 +440,7 @@ pub fn detached(app: &mut App, ctx: &egui::Context) {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(st::BG)).show(ctx, |ui| {
             let full = ui.max_rect();
             let Some(v) = app.tracker.as_ref().map(|t| t.snapshot()) else {
-                ui.centered_and_justified(|ui| st::muted(ui, "Choisis une partie : la carte suit Link dès que le jeu tourne."));
+                ui.centered_and_justified(|ui| st::muted(ui, tr!("Choisis une partie : la carte suit Link dès que le jeu tourne.", "Choose a playthrough: the map follows Link as soon as the game runs.")));
                 return;
             };
             if let Some(m) = game_model(app, Some(&v)) {

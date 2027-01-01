@@ -1,5 +1,6 @@
 //! The window: « Forêt vivante » frame (top pill navigation, fireflies), pages, background jobs,
-//! notices, dialogs and toasts. Every text is in French.
+//! notices, dialogs and toasts. Texts: see `i18n`.
+use crate::i18n;
 use super::style::{self as st, Btn};
 use crate::parties::{Party, PartyLibrary};
 use crate::pyjson;
@@ -19,8 +20,8 @@ impl Page {
             Page::Archipelago => "multiworld", Page::Mods => "mods", Page::Setup => "setup", Page::Help => "help" }
     }
     pub fn nav(self) -> &'static str {
-        match self { Page::Home => "Accueil", Page::Saves => "Parties", Page::Tracker => "Tracker", Page::NewSeed => "Nouvelle seed",
-            Page::Archipelago => "Archipelago", Page::Mods => "Mods", Page::Setup => "Configuration", Page::Help => "Aide" }
+        match self { Page::Home => tr!("Accueil", "Home"), Page::Saves => tr!("Parties", "Playthroughs"), Page::Tracker => "Tracker", Page::NewSeed => tr!("Nouvelle seed", "New seed"),
+            Page::Archipelago => "Archipelago", Page::Mods => "Mods", Page::Setup => tr!("Configuration", "Setup"), Page::Help => tr!("Aide", "Help") }
     }
     pub const ALL: [Page; 8] = [Page::Home, Page::Setup, Page::Saves, Page::Mods, Page::Tracker, Page::NewSeed, Page::Archipelago, Page::Help];
 }
@@ -95,6 +96,7 @@ pub fn read_app_state() -> Map<String, Value> {
 impl App {
     pub fn new(cc: &eframe::CreationContext) -> App {
         let state = read_app_state();
+        i18n::choose(state.get("language").and_then(|v| v.as_str()));
         st::install_fonts(&cc.egui_ctx);
         st::apply(&cc.egui_ctx);
         let mut longshot = crate::longshot4::discover(&crate::paths::app_dir());
@@ -158,9 +160,19 @@ impl App {
         let saved = crate::paths::write_ours(&dir.join("gui_state.json"), &pyjson::pretty(&Value::Object(self.state.clone())));
         // Once for a run of failures: some of these are written without the player asking.
         let first = saved.is_err() && !std::mem::replace(&mut self.state_unsaved, saved.is_err());
-        if let (true, Err(e)) = (first, &saved) { self.error(format!("Tes réglages n'ont pas pu être enregistrés dans {} : {e}", dir.join("gui_state.json").display())); }
+        if let (true, Err(e)) = (first, &saved) { self.error(trf!("Tes réglages n'ont pas pu être enregistrés dans {} : {e}", "Your settings could not be saved in {}: {e}", dir.join("gui_state.json").display())); }
         if saved.is_ok() { self.state_unsaved = false; }
         saved.is_ok()
+    }
+
+    /// The language chosen in Configuration, at once: what keeps texts of its own is made again.
+    pub fn set_language(&mut self, english: bool) {
+        if english == i18n::en() { return; }
+        self.write_state("language", Value::from(if english { "en" } else { "fr" }));
+        i18n::set_english(english);
+        self.notices.clear();
+        self.status.clear();
+        super::mods::refresh(self);
     }
 
     pub fn open_library(&mut self) {
@@ -180,7 +192,7 @@ impl App {
     pub fn clear_notices(&mut self) { self.notices.clear(); }
     pub fn error(&mut self, e: impl std::fmt::Display) {
         let text = e.to_string();
-        self.show_notice(NoticeKind::Error, "Quelque chose n'a pas marché", text, vec![]);
+        self.show_notice(NoticeKind::Error, tr!("Quelque chose n'a pas marché", "Something went wrong"), text, vec![]);
     }
 
     pub fn busy(&self) -> bool { self.job.is_some() }
@@ -188,7 +200,7 @@ impl App {
     /// Run `work` on a background thread; `done` gets its result on the interface thread.
     pub fn run_job<T: Send + 'static>(&mut self, work: impl FnOnce(&Progress) -> anyhow::Result<T> + Send + 'static,
                                       done: impl FnOnce(&mut App, T) + 'static) {
-        if self.job.is_some() { self.notify("Une opération est déjà en cours."); return; }
+        if self.job.is_some() { self.notify(tr!("Une opération est déjà en cours.", "Something is already running.")); return; }
         let (ptx, prx) = mpsc::channel();
         let (rtx, rrx) = mpsc::channel();
         let progress = Progress(ptx, self.ctx.clone());
@@ -199,15 +211,15 @@ impl App {
             let r: JobResult = match r {
                 Ok(Ok(v)) => Ok(Box::new(v) as Box<dyn Any + Send>),
                 Ok(Err(e)) => Err(e),
-                Err(p) => Err(anyhow::anyhow!("Erreur interne : {}", p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default())),
+                Err(p) => Err(anyhow::anyhow!(trf!("Erreur interne : {}", "Internal error: {}", p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()))),
             };
             let _ = rtx.send(r);
             ctx.request_repaint();
         });
         self.job = Some(Job { progress: prx, result: rrx, done: Some(Box::new(move |app, any| {
-            match any.downcast::<T>() { Ok(v) => done(app, *v), Err(_) => app.error("Erreur interne : résultat inattendu") }
+            match any.downcast::<T>() { Ok(v) => done(app, *v), Err(_) => app.error(tr!("Erreur interne : résultat inattendu", "Internal error: unexpected result")) }
         })) });
-        self.status = "Un instant…".into();
+        self.status = tr!("Un instant…", "One moment…").into();
     }
 
     fn poll_job(&mut self) {
@@ -250,7 +262,7 @@ impl App {
         if self.longshot.is_none() {
             if let Some(ls) = crate::longshot4::discover(&base) {
                 self.set_mods(ls.mods_dir().to_string_lossy().to_string());
-                self.notify(format!("{} trouvé.", ls.label()));
+                self.notify(trf!("{} trouvé.", "{} found.", ls.label()));
                 self.longshot = Some(ls);
                 if self.parties_enabled && self.library.is_none() { self.open_library(); }
             }
@@ -265,7 +277,7 @@ impl App {
     }
 
     pub fn open_first_launcher(&mut self, exe: &Path) {
-        match crate::longshot4::start_launcher(exe) { Ok(()) => self.notify("Longshot s'ouvre…"), Err(e) => self.error(e) }
+        match crate::longshot4::start_launcher(exe) { Ok(()) => self.notify(tr!("Longshot s'ouvre…", "Longshot is opening…")), Err(e) => self.error(e) }
     }
 
     pub fn show_page(&mut self, page: Page) {
@@ -314,15 +326,15 @@ impl App {
                     if let Err(e) = crate::comfort_mod::apply(Path::new(&self.mods), super::mods::comfort_options(self)) { crate::paths::write_error_log(&format!("Confort de jeu : {e}")); }
                 }
                 if !self.mods.is_empty() { let _ = crate::longshot4::sync_profile(Path::new(&self.mods), ls.nup.as_deref()); }
-                if self.ext.launching.is_some() || self.ext.game_running { return self.notify("Le jeu est déjà en route."); }
+                if self.ext.launching.is_some() || self.ext.game_running { return self.notify(tr!("Le jeu est déjà en route.", "The game is already on its way.")); }
                 let events = self.ext.play_events.clone();
                 let ctx = self.ctx.clone();
                 match crate::longshot4::play(ls, move |e| { events.lock().push(e); ctx.request_repaint(); }) {
-                    Ok(()) => { self.ext.launching = Some(std::time::Instant::now()); self.notify("Lancement du jeu…"); }
+                    Ok(()) => { self.ext.launching = Some(std::time::Instant::now()); self.notify(tr!("Lancement du jeu…", "Starting the game…")); }
                     Err(e) => self.error(e),
                 }
             }
-            None => self.error("Longshot 4 introuvable. Place la Toolbox à côté du dossier Longshot (page Configuration)."),
+            None => self.error(tr!("Longshot 4 introuvable. Place la Toolbox à côté du dossier Longshot (page Configuration).", "Longshot 4 not found. Put the Toolbox next to the Longshot folder (Setup page).")),
         }
     }
 
@@ -356,8 +368,8 @@ impl App {
         if let Some(pg) = go { self.show_page(pg); }
 
         let running = self.ext.game_running;
-        let (txt, c) = if self.busy() { (self.status.clone(), st::GOLD) } else if running { ("Jeu lancé".to_string(), st::GREEN) }
-            else if self.longshot.is_some() { ("Jeu prêt".to_string(), st::GREEN) } else if self.ext.first_launcher.is_some() { ("À préparer".to_string(), st::AMBER) } else { ("Longshot introuvable".to_string(), st::AMBER) };
+        let (txt, c) = if self.busy() { (i18n::progress(&self.status), st::GOLD) } else if running { (tr!("Jeu lancé", "Game running").to_string(), st::GREEN) }
+            else if self.longshot.is_some() { (tr!("Jeu prêt", "Game ready").to_string(), st::GREEN) } else if self.ext.first_launcher.is_some() { (tr!("À préparer", "To set up").to_string(), st::AMBER) } else { (tr!("Longshot introuvable", "Longshot not found").to_string(), st::AMBER) };
         let right = egui::pos2(rect.right() - 36.0, rect.top() + 48.0);
         // Long job messages stop before the page bar.
         let room = right.x - nav.right() - 34.0;
@@ -417,12 +429,12 @@ impl App {
                     let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        if st::pill(ui, Btn::Gold, "Valider", true).clicked() || enter {
+                        if st::pill(ui, Btn::Gold, tr!("Valider", "Confirm"), true).clicked() || enter {
                             let v = value.trim().to_string();
                             if !v.is_empty() { if let Some(f) = on_ok.take() { after = Some(Box::new(move |app: &mut App| f(app, v))); } }
                             keep = false;
                         }
-                        if st::pill(ui, Btn::Ghost, "Annuler", true).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) { keep = false; }
+                        if st::pill(ui, Btn::Ghost, tr!("Annuler", "Cancel"), true).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) { keep = false; }
                     });
                 }
                 Dialog::Confirm { title, text, ok, on_ok } => {
@@ -431,7 +443,7 @@ impl App {
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
                         if st::pill(ui, Btn::Gold, ok, true).clicked() { after = on_ok.take(); keep = false; }
-                        if st::pill(ui, Btn::Ghost, "Annuler", true).clicked() { keep = false; }
+                        if st::pill(ui, Btn::Ghost, tr!("Annuler", "Cancel"), true).clicked() { keep = false; }
                     });
                 }
                 Dialog::Info { title, body, warn } => {
@@ -442,8 +454,8 @@ impl App {
                     if st::pill(ui, Btn::Gold, "OK", true).clicked() { keep = false; }
                 }
                 Dialog::ChooseChannel { channels, selected, on_ok } => {
-                    st::h2(ui, "Ton dossier Longshot a changé");
-                    st::muted(ui, "Le dossier des mods enregistré n'existe plus et plusieurs versions de Longshot sont installées. Choisis celle à utiliser :");
+                    st::h2(ui, tr!("Ton dossier Longshot a changé", "Your Longshot folder has changed"));
+                    st::muted(ui, tr!("Le dossier des mods enregistré n'existe plus et plusieurs versions de Longshot sont installées. Choisis celle à utiliser :", "The saved mods folder no longer exists and several versions of Longshot are installed. Choose the one to use:"));
                     ui.add_space(8.0);
                     for (i, c) in channels.iter().enumerate() {
                         ui.radio_value(selected, i, format!("{}  ·  {}", c.label, c.version_name));
@@ -451,12 +463,12 @@ impl App {
                     }
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        if st::pill(ui, Btn::Gold, "Utiliser celle-ci", true).clicked() {
+                        if st::pill(ui, Btn::Gold, tr!("Utiliser celle-ci", "Use this one"), true).clicked() {
                             let dir = channels[*selected].mods_dir.clone();
                             if let Some(f) = on_ok.take() { after = Some(Box::new(move |app: &mut App| f(app, dir))); }
                             keep = false;
                         }
-                        if st::pill(ui, Btn::Ghost, "Annuler", true).clicked() { keep = false; }
+                        if st::pill(ui, Btn::Ghost, tr!("Annuler", "Cancel"), true).clicked() { keep = false; }
                     });
                 }
             }

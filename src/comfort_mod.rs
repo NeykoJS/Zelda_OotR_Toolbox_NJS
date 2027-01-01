@@ -28,7 +28,7 @@ impl Options {
     /// Whether the mod of Turbo A and « Passer avec X » is on.
     pub fn any(self) -> bool { self.turbo_a || self.skip_x }
     pub fn summary(self) -> &'static str {
-        match (self.turbo_a, self.skip_x) { (true, true) => "Turbo A, Passer avec X", (true, false) => "Turbo A", (false, true) => "Passer avec X", _ => "Éteint" }
+        match (self.turbo_a, self.skip_x) { (true, true) => tr!("Turbo A, Passer avec X", "Turbo A, Skip with X"), (true, false) => "Turbo A", (false, true) => tr!("Passer avec X", "Skip with X"), _ => tr!("Éteint", "Off") }
     }
 }
 
@@ -43,6 +43,30 @@ fn write_if_changed(path: &Path, text: &str) -> Result<()> {
     if let Some(dir) = path.parent() { std::fs::create_dir_all(dir)?; }
     std::fs::write(path, text)?;
     Ok(())
+}
+
+/// The texts of both mods that the player reads, in English (French in the files).
+const IN_ENGLISH: [(&str, &str); 23] = [
+    ("Toolbox : Turbo A et Passer avec X", "Toolbox: Turbo A and Skip with X"),
+    ("A appuyé : les dialogues défilent. X : la cinématique est passée. Installé et réglé par la Toolbox, page Mods, Confort de jeu.", "Hold A: dialogue scrolls. X: the cutscene is skipped. Installed and set by the Toolbox, Mods page, Quality of life."),
+    ("Toolbox : Ocarina automatique", "Toolbox: Automatic ocarina"),
+    ("Ocarina en main, garde ZL (la liste des chants) : gauche et droite de la croix choisissent un chant appris, bas le joue. Installé et réglé par la Toolbox, page Mods, Confort de jeu.", "Ocarina in hand, hold ZL (the list of songs): left and right on the D-pad choose a learned song, down plays it. Installed and set by the Toolbox, Mods page, Quality of life."),
+    ("Le jeu n'a pas reconnu le chant. Dans Longshot (touche Inser, Commandes), mets « Commandes de l'ocarina » sur « Switch 2 »,", "The game did not recognise the song. In Longshot (Insert key, Controls), set “Ocarina controls” to “Switch 2”,"),
+    ("et laisse vides les lignes « Note d'ocarina » de la page Assignations.", "and leave the “Ocarina note” lines of the Bindings page empty."),
+    ("Aucun chant appris à jouer.", "No learned song to play."),
+    ("Lecture automatique…", "Playing…"),
+    ("Croix directionnelle`", "D-pad`"),
+    (">jouer<", ">play<"),
+    ("\"Ocarina automatique\"", "\"Automatic ocarina\""),
+    ("Berceuse de Zelda", "Zelda's Lullaby"), ("Chant d'Epona", "Epona's Song"), ("Chant de Saria", "Saria's Song"), ("Chant du soleil", "Sun's Song"),
+    ("Chant du temps", "Song of Time"), ("Chant des tempêtes", "Song of Storms"), ("Menuet des bois", "Minuet of Forest"), ("Boléro du feu", "Bolero of Fire"),
+    ("Sérénade de l'eau", "Serenade of Water"), ("Requiem des esprits", "Requiem of Spirit"), ("Nocturne de l'ombre", "Nocturne of Shadow"),
+    ("Prélude de la lumière", "Prelude of Light"),
+];
+fn in_language(text: &str) -> String {
+    let text = text.replace("\r\n", "\n");
+    if !crate::i18n::en() { return text; }
+    IN_ENGLISH.iter().fold(text, |t, (fr, en)| t.replace(fr, en))
 }
 
 /// Puts the mods and their switches in the profile's mods folder.
@@ -62,15 +86,15 @@ pub fn ocarina_on(mods: &Path) -> bool {
 fn install(mods: &Path, name: &str, id: &str, files: &[(&str, &str)], enabled: bool) -> Result<()> {
     let folder = mods.join(name);
     if !enabled && !folder.is_dir() { return Ok(()); }
-    let Some(profile) = crate::longshot4::profile_dir_for_mods(mods) else { bail!("Le confort de jeu demande Longshot 4 (page Configuration).") };
-    for (file, text) in files { write_if_changed(&folder.join(file), text)?; }
+    let Some(profile) = crate::longshot4::profile_dir_for_mods(mods) else { bail!(trf!("Le confort de jeu demande Longshot 4 (page Configuration).", "The quality of life options need Longshot 4 (Setup page).")) };
+    for (file, text) in files { write_if_changed(&folder.join(file), &in_language(text))?; }
     let path = format!("mods/{name}");
     let is_ours = |r: &Value| r.get("path").and_then(|v| v.as_str()).is_some_and(|p| p.replace('\\', "/") == path);
     let on = Value::Bool(enabled);
     let doc = crate::longshot4::read_profile(&profile)?;
     if doc.get("mods").and_then(|v| v.as_array()).is_some_and(|a| a.iter().any(|r| is_ours(r) && r.get("on") == Some(&on) && r.get("copied").is_none())) { return Ok(()); }
     crate::longshot4::update_profile(&profile, |doc| {
-        let Value::Array(rows) = doc.entry("mods").or_insert_with(|| Value::Array(vec![])) else { bail!("Liste des mods du profil Longshot invalide.") };
+        let Value::Array(rows) = doc.entry("mods").or_insert_with(|| Value::Array(vec![])) else { bail!(trf!("Liste des mods du profil Longshot invalide.", "The mod list of the Longshot profile is invalid.")) };
         // First in the list: a seed asks to stay last.
         if !rows.iter().any(is_ours) { rows.insert(0, serde_json::json!({ "path": path })); }
         for row in rows.iter_mut().filter(|r| is_ours(r)) {
@@ -86,6 +110,17 @@ fn install(mods: &Path, name: &str, id: &str, files: &[(&str, &str)], enabled: b
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn english_mods() {
+        let all: String = FILES.iter().chain(&OCARINA_FILES).map(|(_, t)| *t).collect();
+        for (fr, _) in IN_ENGLISH { assert!(all.contains(fr), "{fr}"); }
+        assert!(in_language(&all).contains("Berceuse de Zelda"));
+        crate::i18n::set_english(true);
+        let text = in_language(&all);
+        // Nothing French left outside the comments, and the same file otherwise.
+        for l in text.lines().filter(|l| !["//", "/*", "*"].iter().any(|k| l.trim_start().starts_with(k))) { assert!(!l.contains(['é', 'è', 'à', 'ê', '«']), "{l}"); }
+        assert_eq!(text.lines().count(), all.lines().count());
+    }
     #[test]
     fn installed_beside_a_seed_and_kept_when_off() {
         let t = tempdir::TempDir::new("comfort").unwrap();

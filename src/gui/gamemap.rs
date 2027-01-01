@@ -1,6 +1,7 @@
 //! The Tracker's map: the game's own pause-menu picture of Link's map, the checks at their real
 //! places (atlas_model.py), Link live with his facing, the next advised check and what blocks the
 //! others. Never what a location holds.
+use crate::i18n;
 use super::app::App;
 use super::style as st;
 use super::tracker::{CheckRow, View};
@@ -224,10 +225,10 @@ pub fn beyond(v: &View, label: &str) -> Option<(&'static str, Option<usize>, usi
 pub fn beyond_text(open: Option<usize>, left: usize) -> String {
     let s = |n: usize| if n > 1 { "s" } else { "" };
     match open {
-        _ if left == 0 => "(tout est fait)".into(),
-        None => format!("({left} check{} à faire)", s(left)),
-        Some(0) => "(aucun check disponible)".into(),
-        Some(n) => format!("({n} check{} disponible{})", s(n), s(n)),
+        _ if left == 0 => tr!("(tout est fait)", "(all done)").into(),
+        None => trf!("({left} check{} à faire)", "({left} check{} left)", i18n::s(left)),
+        Some(0) => tr!("(aucun check disponible)", "(no check available)").into(),
+        Some(n) => trf!(("({n} check{} disponible{})", s(n), s(n)), ("({n} check{} available)", i18n::s(n))),
     }
 }
 
@@ -236,14 +237,14 @@ pub fn about(app: &App, v: &View, r: &CheckRow) -> Vec<(String, Color32)> {
     let mut out = vec![(state_text(r), state_color(r))];
     if !matches!(r.state, "done" | "available") {
         match app.tracker.as_ref().and_then(|t| t.needs(v, r)) {
-            Some(n) if !n.is_empty() => out.push((format!("Il te faut : {}", n.join(" + ")), st::GOLD)),
-            Some(_) => out.push(match &r.need { Some(n) => (format!("Il te faut : {n}"), st::GOLD), None => ("Condition non connue".into(), st::MUTED) }),
-            None => out.push((r.need.as_ref().map(|n| format!("Il te faut : {n}")).unwrap_or_else(|| "Prérequis : calcul en cours…".into()), st::GOLD)),
+            Some(n) if !n.is_empty() => out.push((trf!("Il te faut : {}", "You need: {}", n.join(" + ")), st::GOLD)),
+            Some(_) => out.push(match &r.need { Some(n) => (trf!("Il te faut : {n}", "You need: {n}"), st::GOLD), None => (tr!("Condition non connue", "Unknown condition").into(), st::MUTED) }),
+            None => out.push((r.need.as_ref().map(|n| trf!("Il te faut : {n}", "You need: {n}")).unwrap_or_else(|| tr!("Prérequis : calcul en cours…", "Requirements: working them out…").into()), st::GOLD)),
         }
     }
-    if let Some(a) = r.age { out.push((format!("Pour Link {}", a.to_lowercase()), st::MUTED)); }
-    if r.minigame { out.push(("Mini-jeu".into(), st::MUTED)); }
-    if r.night && r.state != "done" { out.push(("☾ Visible seulement la nuit".into(), st::NIGHT)); }
+    if let Some(a) = r.age { out.push((trf!("Pour Link {}", "For {} Link", a.to_lowercase()), st::MUTED)); }
+    if r.minigame { out.push((tr!("Mini-jeu", "Minigame").into(), st::MUTED)); }
+    if r.night && r.state != "done" { out.push((tr!("☾ Visible seulement la nuit", "☾ Only visible at night").into(), st::NIGHT)); }
     out
 }
 
@@ -368,7 +369,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
         }
         None => {
             painter.rect(pic_rect, 18.0, st::alpha(st::LAND, a), Stroke::new(1.0, st::alpha(st::EDGE, a)), egui::StrokeKind::Inside);
-            if model.picture.is_some() { painter.text(pic_rect.center(), Align2::CENTER_CENTER, "Carte du jeu en préparation…", st::semi(14.0), st::alpha(st::MUTED, a)); }
+            if model.picture.is_some() { painter.text(pic_rect.center(), Align2::CENTER_CENTER, tr!("Carte du jeu en préparation…", "Preparing the game map…"), st::semi(14.0), st::alpha(st::MUTED, a)); }
         }
     }
     // Markers: exits and places of the game's map.
@@ -377,7 +378,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
     for m in &model.markers {
         let p = to_screen(m["x"].as_f64().unwrap_or(0.0), m["z"].as_f64().unwrap_or(0.0));
         if !full.contains(p) { continue; }
-        let label = m["label"].as_str().unwrap_or("").to_string();
+        let marker = m["label"].as_str().unwrap_or("");
+        let label = super::labels::marker(marker);
         match m["kind"].as_str() {
             Some("exit") | Some("dungeon") => {
                 let rot = (m["rotate"].as_f64().unwrap_or(0.0) as f32).to_radians();
@@ -389,13 +391,13 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
                 let words = Pos2::new(p.x.clamp(full.left() + 78.0, room), p.y);
                 shadow_text(&painter, words + Vec2::new(0.0, 14.0), &label, st::extra(11.0), st::alpha(st::TEXT, a));
                 // What waits behind it; a click opens that zone's map.
-                if let Some((zone, open, left)) = beyond(v, &label) {
+                if let Some((zone, open, left)) = beyond(v, marker) {
                     let c = if open.is_some_and(|n| n > 0) { st::GREEN } else { st::MUTED };
                     shadow_text(&painter, words + Vec2::new(0.0, 27.0), &beyond_text(open, left), st::extra(10.5), st::alpha(c, a));
                     if main && area.contains(p) {
                         let r = Rect::from_center_size(words + Vec2::new(0.0, 12.0), Vec2::new(110.0, 42.0)).intersect(area);
                         let resp = ui.interact(r, egui::Id::new(("gm-exit", &label, m["x"].as_f64().map(f64::to_bits))), egui::Sense::click());
-                        if resp.hovered() { hovered = Some((label.clone(), vec![(open.map(|n| format!("{n} disponible{} · ", if n > 1 { "s" } else { "" })).unwrap_or_default() + &format!("{left} à faire"), c), ("Clique pour voir cette carte".into(), st::MUTED)], p)); }
+                        if resp.hovered() { hovered = Some((label.clone(), vec![(open.map(|n| trf!(("{n} disponible{} · ", if n > 1 { "s" } else { "" }), ("{n} available · "))).unwrap_or_default() + &trf!("{left} à faire", "{left} left"), c), (tr!("Clique pour voir cette carte", "Click to see this map").into(), st::MUTED)], p)); }
                         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { go = Some(zone); }
                         continue;
                     }
@@ -466,8 +468,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
             let resp = ui.interact(r, egui::Id::new(("gm-pt", main, &p.row.id, n)), egui::Sense::click());
             if resp.hovered() {
                 let mut lines = about(app, v, &p.row);
-                if let Some(sh) = &p.shop { lines.push((sh.clone(), st::MUTED)); }
-                if let Some(l) = model.link { lines.push((format!("À {} m de Link", p.distance(&l).round()), st::MUTED)); }
+                if let Some(sh) = &p.shop { lines.push((i18n::t(sh).to_string(), st::MUTED)); }
+                if let Some(l) = model.link { lines.push((trf!("À {} m de Link", "{} m from Link", p.distance(&l).round()), st::MUTED)); }
                 hovered = Some((p.row.name.clone(), lines, c));
             }
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { clicked = Some(p.row.clone()); }
@@ -535,8 +537,8 @@ pub fn floor_bar(app: &mut App, ui: &mut egui::Ui, v: &View, model: &Model, at: 
         let range = model.layout.as_ref().map(|l| mi::floor_range(l, f));
         if target.zip(range).is_some_and(|(y, (low, high))| low <= y && y < high) { ui.painter().circle(Pos2::new(r.right() - 5.0, r.top() + 4.0), 5.0, st::GOLD, Stroke::new(2.0, st::BG)); }
         let s = |n: usize| if n > 1 { "s" } else { "" };
-        let mut words = if left == 0 { "Tout est fait à cet étage".to_string() } else { format!("{left} check{} à faire, dont {open} accessible{}", s(left), s(open)) };
-        if link { words.insert_str(0, "Link est ici. "); }
+        let mut words = if left == 0 { tr!("Tout est fait à cet étage", "Everything is done on this floor").to_string() } else { trf!(("{left} check{} à faire, dont {open} accessible{}", s(left), s(open)), ("{left} check{} left, {open} available", i18n::s(left))) };
+        if link { words.insert_str(0, tr!("Link est ici. ", "Link is here. ")); }
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(words).clicked() {
             app.tracker_page.floor = Some((model.key.clone(), f.clone()));
         }
@@ -545,8 +547,8 @@ pub fn floor_bar(app: &mut App, ui: &mut egui::Ui, v: &View, model: &Model, at: 
 }
 
 pub fn state_text(r: &CheckRow) -> String {
-    if r.manual { return "Coché à la main".into(); }
-    match r.state { "done" => "Fait", "available" => "Accessible", "partial" => "En partie accessible", "blocked" => "Pas encore accessible", _ => "Accès inconnu" }.into()
+    if r.manual { return tr!("Coché à la main", "Ticked by hand").into(); }
+    match r.state { "done" => tr!("Fait", "Done"), "available" => tr!("Accessible", "Available"), "partial" => tr!("En partie accessible", "Partly available"), "blocked" => tr!("Pas encore accessible", "Not available yet"), _ => tr!("Accès inconnu", "Access unknown") }.into()
 }
 pub fn state_color(r: &CheckRow) -> Color32 {
     match r.state { "available" => st::GREEN, "partial" => st::AMBER, "done" => st::DONE, _ => st::MUTED }

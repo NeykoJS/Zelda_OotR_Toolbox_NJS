@@ -1,5 +1,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![allow(dead_code, clippy::too_many_arguments)]
+#[macro_use]
+pub mod i18n;
+pub mod i18n_table;
 pub mod pyjson;
 pub mod tables;
 pub mod paths;

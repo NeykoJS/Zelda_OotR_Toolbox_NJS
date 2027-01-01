@@ -18,6 +18,8 @@ pub struct HintBox {
     pub text: String,
     /// The seed `items` was read from.
     seed: String,
+    /// The language its names were written in.
+    in_english: bool,
     items: Vec<Item>,
     /// English name of the suggestion taken, while the text still says it.
     taken: Option<String>,
@@ -52,13 +54,14 @@ fn rank(name: &str, typed: &str) -> Option<u8> {
 impl HintBox {
     /// Read the items of the seed when it changed.
     pub fn follow(&mut self, seed: &str, manifest: &serde_json::Value) {
-        if self.seed == seed && !self.items.is_empty() { return; }
+        if self.seed == seed && self.in_english == crate::i18n::en() && !self.items.is_empty() { return; }
         let patch = manifest.pointer("/settings/archipelago").unwrap_or(&serde_json::Value::Null);
         self.items = bridge::my_items(patch).into_iter().map(|(english, copies)| {
             let french = item_names::name(&english);
             Item { search: [plain(&french), plain(&english)], english, french, copies }
         }).collect();
         self.seed = seed.to_string();
+        self.in_english = crate::i18n::en();
         self.taken = None;
         self.row = None;
     }
@@ -103,7 +106,7 @@ impl HintBox {
 
     /// The field with its list. `send`: the button beside it was pressed. Returns the item to ask.
     pub fn ui(&mut self, ui: &mut egui::Ui, width: f32, send: bool, owned: &HashMap<String, usize>) -> Option<String> {
-        let r = st::field_sized(ui, &mut self.text, "Objet (ex. Grappin)", Vec2::new(width, 32.0), 16.0, 13.0, false);
+        let r = st::field_sized(ui, &mut self.text, tr!("Objet (ex. Grappin)", "Item (e.g. Hookshot)"), Vec2::new(width, 32.0), 16.0, 13.0, false);
         if r.changed() { self.taken = None; self.row = None; self.shut = false; }
         if r.gained_focus() { self.shut = false; }
         let found = self.matches(owned);
@@ -139,7 +142,7 @@ impl HintBox {
                         if self.row == Some(n) { ui.painter().rect_filled(row, 10.0, st::alpha(st::GOLD, 0.16)); }
                         let mut line = ui.new_child(egui::UiBuilder::new().max_rect(row.shrink2(Vec2::new(10.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
                         line.spacing_mut().item_spacing.x = 10.0;
-                        let side = if *all { "déjà reçu" } else if item.french == item.english { "" } else { item.english.as_str() };
+                        let side = if *all { tr!("déjà reçu", "already received") } else if item.french == item.english { "" } else { item.english.as_str() };
                         if !side.is_empty() { line.add(egui::Label::new(RichText::new(side).font(st::text(11.0)).color(st::MUTED)).selectable(false)); }
                         line.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                             ui.add(egui::Label::new(RichText::new(&item.french).font(st::semi(13.0)).color(if *all { st::MUTED } else { st::TEXT })).truncate().selectable(false));
@@ -148,7 +151,7 @@ impl HintBox {
                     }
                     if more > 0 {
                         let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), egui::Sense::hover());
-                        ui.painter().text(r.left_center() + Vec2::new(10.0, 0.0), egui::Align2::LEFT_CENTER, format!("et {more} autre{}", if more > 1 { "s" } else { "" }), st::text(11.0), st::MUTED);
+                        ui.painter().text(r.left_center() + Vec2::new(10.0, 0.0), egui::Align2::LEFT_CENTER, trf!(("et {more} autre{}", if more > 1 { "s" } else { "" }), ("and {more} more")), st::text(11.0), st::MUTED);
                     }
                 });
             });

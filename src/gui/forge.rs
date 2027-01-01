@@ -2,6 +2,7 @@
 //! stump as the generation goes on, then a flower of light opens: « La seed est prête ».
 //! Sword, glade and flower are original designs (renders in assets/forge, sources in tools/forge);
 //! light, sparks and flower are drawn here.
+use crate::i18n;
 use super::app::App;
 use super::style as st;
 use egui::{pos2, vec2, Color32, Mesh, Painter, Pos2, Rect, Shape, Stroke, TextureHandle, Vec2};
@@ -419,28 +420,28 @@ fn words(f: &Forge, ui: &mut egui::Ui, full: Rect) -> bool {
         shade(p, [full.left_top(), full.right_top(), pos2(full.left(), y(190.0)), pos2(full.right(), y(190.0))], [st::alpha(st::BG, 0.85 * work), st::alpha(st::BG, 0.85 * work), Color32::TRANSPARENT, Color32::TRANSPARENT]);
         let new = if f.stage == 0 { 1.0 } else { smooth(0.0, 0.5, f.stage_time) };
         centred(p, pos2(x, y(52.0)), &f.name, st::semi(14.0 * k), st::MUTED, work);
-        centred(p, pos2(x, y(88.0) + 8.0 * (1.0 - new)), STAGES[f.stage].1, st::title(29.0 * k), st::TEXT, work * new);
+        centred(p, pos2(x, y(88.0) + 8.0 * (1.0 - new)), i18n::t(STAGES[f.stage].1), st::title(29.0 * k), st::TEXT, work * new);
     }
     let shown = smooth(BUTTON, BUTTON + 0.6, r);
     if shown > 0.0 {
         let p = ui.painter();
         shade(p, [pos2(full.left(), y(430.0)), pos2(full.right(), y(430.0)), pos2(full.left(), y(640.0)), pos2(full.right(), y(640.0))], [Color32::TRANSPARENT, Color32::TRANSPARENT, st::alpha(st::BG, 0.86 * shown), st::alpha(st::BG, 0.86 * shown)]);
         p.rect_filled(Rect::from_min_max(pos2(full.left(), y(640.0)), full.max), 0.0, st::alpha(st::BG, 0.86 * shown));
-        centred(p, pos2(x, y(574.0) + 16.0 * (1.0 - shown)), "La seed est prête, bon jeu !", st::title(46.0 * k), st::GOLD_LIGHT, shown);
+        centred(p, pos2(x, y(574.0) + 16.0 * (1.0 - shown)), tr!("La seed est prête, bon jeu !", "The seed is ready, have fun!"), st::title(46.0 * k), st::GOLD_LIGHT, shown);
         let later = shown;
         centred(p, pos2(x, y(630.0)), f.done.as_deref().unwrap_or(""), st::text(15.0 * k), st::TEXT, later);
         if later > 0.0 {
             let b = Rect::from_center_size(pos2(x, y(696.0)), vec2(220.0, 52.0));
             let mut u = ui.new_child(egui::UiBuilder::new().max_rect(b).layout(egui::Layout::top_down(egui::Align::Center)));
             u.set_opacity(ui.opacity() * later);
-            return st::wide_button_h(&mut u, "Continuer", true, 52.0).clicked();
+            return st::wide_button_h(&mut u, tr!("Continuer", "Continue"), true, 52.0).clicked();
         }
         return false;
     }
     if f.done.is_none() {
         let b = Rect::from_min_max(full.right_bottom() - vec2(130.0, 62.0), full.right_bottom() - vec2(28.0, 26.0));
         let mut u = ui.new_child(egui::UiBuilder::new().max_rect(b).layout(egui::Layout::right_to_left(egui::Align::Center)));
-        return st::pill(&mut u, st::Btn::Ghost, "Masquer", true).on_hover_text("La création continue, tu peux te servir de la Toolbox en attendant").clicked();
+        return st::pill(&mut u, st::Btn::Ghost, tr!("Masquer", "Hide"), true).on_hover_text(tr!("La création continue, tu peux te servir de la Toolbox en attendant", "The work goes on, you can use the Toolbox in the meantime")).clicked();
     }
     false
 }
@@ -458,11 +459,11 @@ pub fn rehearse(app: &mut App, seconds: f32) {
         for i in 1..=40 { pr.report(&format!("Compression des fichiers : {}/800", i * 20)); wait(0.0095); }
         pr.report("Création de la partie…"); wait(0.02);
         Ok(())
-    }, |app, _| finished(app, installed_text("Seed d'essai")));
-    start(app, "Seed d'essai");
+    }, |app, _| finished(app, installed_text(tr!("Seed d'essai", "Trial seed"))));
+    start(app, tr!("Seed d'essai", "Trial seed"));
 }
 
-pub fn installed_text(name: &str) -> String { format!("« {name} » est installée. Commence une nouvelle sauvegarde dans le jeu.") }
+pub fn installed_text(name: &str) -> String { trf!("« {name} » est installée. Commence une nouvelle sauvegarde dans le jeu.", "“{name}” is installed. Start a new save in the game.") }
 
 #[cfg(test)]
 mod tests {

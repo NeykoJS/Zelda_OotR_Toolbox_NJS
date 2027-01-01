@@ -1,5 +1,6 @@
 //! The save as the game's file-select screen shows it (party_save_card.py): hearts, Gold
 //! Skulltulas, spiritual stones, medallions, the item grid with the game's own icons, songs.
+use crate::i18n;
 use super::style as st;
 use crate::tracker::auto_tracker::SaveCard;
 use crate::tracker::icons::{self, GRID, MEDALLIONS, SONGS, STONES};
@@ -22,7 +23,7 @@ pub fn grid(ui: &mut egui::Ui, card: Option<&SaveCard>, cell: f32) {
     for (r, row) in GRID.iter().enumerate() {
         for (i, (item, label, levels, colour)) in row.iter().enumerate() {
             let lv = level(card, item);
-            let owned = lv > 0;
+            let (label, owned) = (i18n::t(label), lv > 0);
             let cr = Rect::from_min_size(rect.min + Vec2::new(i as f32 * (cell + gap), r as f32 * (cell + gap)), Vec2::splat(cell));
             let p = ui.painter();
             p.rect(cr, cell * 0.22, if owned { st::alpha(c(*colour), 0.22) } else { st::alpha(st::BG, 0.55) }, egui::Stroke::new(1.0, if owned { st::alpha(c(*colour), 0.7) } else { st::LINE }), egui::StrokeKind::Inside);
@@ -36,7 +37,7 @@ pub fn grid(ui: &mut egui::Ui, card: Option<&SaveCard>, cell: f32) {
                 ui.painter().text(b + Vec2::splat(1.0), Align2::RIGHT_BOTTOM, lv.to_string(), st::extra(cell * 0.3), Color32::BLACK);
                 ui.painter().text(b, Align2::RIGHT_BOTTOM, lv.to_string(), st::extra(cell * 0.3), st::GOLD);
             }
-            let tip = if owned { if *levels > 1 { format!("{label} (niveau {lv})") } else { label.to_string() } } else { format!("{label} : pas encore") };
+            let tip = if owned { if *levels > 1 { trf!("{label} (niveau {lv})", "{label} (level {lv})") } else { label.to_string() } } else { trf!("{label} : pas encore", "{label}: not yet") };
             st::hover_name(ui, cr, &tip);
         }
     }
@@ -48,32 +49,32 @@ pub fn quest(ui: &mut egui::Ui, card: Option<&SaveCard>, w: f32) {
     let p = ui.painter();
     // Stones: three gems.
     for (i, (item, label, col)) in STONES.iter().enumerate() {
-        let owned = level(card, item) > 0;
+        let (label, owned) = (i18n::t(label), level(card, item) > 0);
         let at = rect.min + Vec2::new(11.0 + i as f32 * 22.0, 46.0);
         let colr = if owned { c(*col) } else { st::alpha(st::MUTED, 0.2) };
         p.add(egui::Shape::convex_polygon(vec![at + Vec2::new(0.0, -12.0), at + Vec2::new(9.0, 0.0), at + Vec2::new(0.0, 12.0), at + Vec2::new(-9.0, 0.0)], colr, egui::Stroke::new(1.0, st::alpha(Color32::WHITE, if owned { 0.5 } else { 0.1 }))));
-        st::hover_name(ui, Rect::from_center_size(at, Vec2::splat(22.0)), &if owned { label.to_string() } else { format!("{label} : pas encore") });
+        st::hover_name(ui, Rect::from_center_size(at, Vec2::splat(22.0)), &if owned { label.to_string() } else { trf!("{label} : pas encore", "{label}: not yet") });
     }
     // Medallions: a ring, clockwise from the top.
     let mc = rect.min + Vec2::new(116.0, 46.0);
     for (i, (item, label, col)) in MEDALLIONS.iter().enumerate() {
         let a = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::TAU / 6.0;
         let at = mc + Vec2::new(a.cos(), a.sin()) * 28.0;
-        let owned = level(card, item) > 0;
+        let (label, owned) = (i18n::t(label), level(card, item) > 0);
         ui.painter().circle(at, 10.0, if owned { c(*col) } else { st::alpha(st::MUTED, 0.18) }, egui::Stroke::new(1.5, st::alpha(Color32::WHITE, if owned { 0.55 } else { 0.1 })));
-        st::hover_name(ui, Rect::from_center_size(at, Vec2::splat(20.0)), &format!("Médaillon : {label}{}", if owned { "" } else { " (pas encore)" }));
+        st::hover_name(ui, Rect::from_center_size(at, Vec2::splat(20.0)), &trf!("Médaillon : {label}{}", "Medallion: {label}{}", if owned { "" } else { tr!(" (pas encore)", " (not yet)") }));
     }
     // Songs: two rows of six notes.
     let sx = rect.left() + 170.0;
     let sw = ((w - 180.0) / 6.0).clamp(18.0, 34.0);
     for (i, (item, label, col)) in SONGS.iter().enumerate() {
-        let owned = level(card, item) > 0;
+        let (label, owned) = (i18n::t(label), level(card, item) > 0);
         let at = Pos2::new(sx + (i % 6) as f32 * sw + sw / 2.0, rect.top() + 26.0 + (i / 6) as f32 * 38.0);
         let colr = if owned { c(*col) } else { st::alpha(st::MUTED, 0.22) };
         ui.painter().circle_filled(at + Vec2::new(-3.0, 6.0), 5.5, colr);
         ui.painter().line_segment([at + Vec2::new(2.0, 6.0), at + Vec2::new(2.0, -10.0)], egui::Stroke::new(2.0, colr));
         ui.painter().line_segment([at + Vec2::new(2.0, -10.0), at + Vec2::new(8.0, -6.0)], egui::Stroke::new(2.0, colr));
-        st::hover_name(ui, Rect::from_center_size(at, Vec2::new(sw, 30.0)), &if owned { label.to_string() } else { format!("{label} : pas encore") });
+        st::hover_name(ui, Rect::from_center_size(at, Vec2::new(sw, 30.0)), &if owned { label.to_string() } else { trf!("{label} : pas encore", "{label}: not yet") });
     }
 }
 
@@ -82,7 +83,7 @@ pub fn counters(ui: &mut egui::Ui, card: &SaveCard) {
     let rupees = card.rupees.map(|r| r.to_string()).unwrap_or_else(|| "—".into());
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        for (icon, n, name) in [("", card.hearts.to_string(), "Cœurs"), ("Item_Token_Gold", card.skulltulas.to_string(), "Skulltulas d'or"), ("Obj_Rupee_Green", rupees, "Rubis, à la dernière sauvegarde du jeu")] {
+        for (icon, n, name) in [("", card.hearts.to_string(), tr!("Cœurs", "Hearts")), ("Item_Token_Gold", card.skulltulas.to_string(), tr!("Skulltulas d'or", "Gold Skulltulas")), ("Obj_Rupee_Green", rupees, tr!("Rubis, à la dernière sauvegarde du jeu", "Rupees, at the game's last save"))] {
             let g = ui.painter().layout_no_wrap(n, st::extra(15.0), st::TEXT);
             let (r, _) = ui.allocate_exact_size(Vec2::new(26.0 + g.size().x + 14.0, 26.0), egui::Sense::hover());
             let at = Rect::from_min_size(r.min, Vec2::splat(26.0));
@@ -104,7 +105,7 @@ pub fn full(ui: &mut egui::Ui, card: Option<&SaveCard>, name: &str, progress: Op
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.label(egui::RichText::new(name).font(st::title(20.0)));
-                let slot = card.map(|c| if c.slot.is_empty() { "Partie en cours".to_string() } else { format!("Emplacement {}", c.slot) }).unwrap_or_else(|| "Pas encore de sauvegarde lue".into());
+                let slot = card.map(|c| if c.slot.is_empty() { tr!("Partie en cours", "Current game").to_string() } else { trf!("Emplacement {}", "Slot {}", c.slot) }).unwrap_or_else(|| tr!("Pas encore de sauvegarde lue", "No save read yet").into());
                 ui.label(egui::RichText::new(slot).font(st::text(12.5)).color(st::MUTED));
             });
             ui.add_space(18.0);
@@ -120,12 +121,12 @@ pub fn full(ui: &mut egui::Ui, card: Option<&SaveCard>, name: &str, progress: Op
             if let Some(n) = card.and_then(|c| c.rupees) {
                 ui.add_space(8.0);
                 if let Some(t) = st::item_icon(ui.ctx(), "Obj_Rupee_Green", true) { ui.add(egui::Image::new(&t).fit_to_exact_size(Vec2::splat(24.0))); }
-                let r = ui.label(egui::RichText::new(format!("{n} rubis")).font(st::extra(15.0))).rect;
-                st::hover_name(ui, r, "À la dernière sauvegarde du jeu");
+                let r = ui.label(egui::RichText::new(trf!("{n} rubis", "{n} rupees")).font(st::extra(15.0))).rect;
+                st::hover_name(ui, r, tr!("À la dernière sauvegarde du jeu", "At the game's last save"));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if let Some((d, n)) = progress {
-                    ui.label(egui::RichText::new(format!("{d} / {n} vérifications")).font(st::extra(14.0)).color(st::GOLD));
+                    ui.label(egui::RichText::new(trf!("{d} / {n} vérifications", "{d} / {n} checks")).font(st::extra(14.0)).color(st::GOLD));
                 }
             });
         });

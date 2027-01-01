@@ -1,4 +1,5 @@
 //! Page dispatch and the state shared by the pages (seed, tracker, game process...).
+use crate::i18n;
 use super::app::{App, Page};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -35,6 +36,8 @@ pub struct Ext {
     pub ap_seed: String,
     /// « Détacher la carte »: the map in its own window.
     pub map_window: bool,
+    /// Home: the card that comes back.
+    pub home_card: super::style::LoopCard,
     /// Tracker: play a sound when checks open.
     pub sound: Option<bool>,
     /// Map pictures loaded as textures.
@@ -99,14 +102,14 @@ pub fn party_progress(app: &App, id: &str) -> Option<(usize, usize)> {
 /// « Dernière session : 12 checks en 1 h 20 », or the session under way.
 pub fn session_text(app: &App) -> Option<String> {
     let dur = |s: u64| if s >= 3600 { format!("{} h {:02}", s / 3600, (s % 3600) / 60) } else { format!("{} min", (s / 60).max(1)) };
-    let checks = |n: u64| format!("{n} check{}", if n > 1 { "s" } else { "" });
+    let checks = |n: u64| format!("{n} check{}", i18n::s(n as usize));
     if let (Some((start, at)), Some(v)) = (app.ext.session, app.tracker.as_ref().map(|t| t.snapshot())) {
-        return Some(format!("Session en cours : {} en {}", checks(v.done().saturating_sub(at) as u64), dur(start.elapsed().as_secs())));
+        return Some(trf!("Session en cours : {} en {}", "Current session: {} in {}", checks(v.done().saturating_sub(at) as u64), dur(start.elapsed().as_secs())));
     }
     let l = app.state.get("last_session")?;
     let id = app.party_context.as_ref().map(|p| p.id()).unwrap_or_else(|| "standard".into());
     if l["party"].as_str() != Some(id.as_str()) { return None; }
-    Some(format!("Dernière session : {} en {}", checks(l["checks"].as_u64()?), dur(l["secs"].as_u64()?)))
+    Some(trf!("Dernière session : {} en {}", "Last session: {} in {}", checks(l["checks"].as_u64()?), dur(l["secs"].as_u64()?)))
 }
 
 pub fn has_seed(app: &App) -> bool { app.ext.artifact.is_some() }
@@ -172,5 +175,5 @@ pub fn adventure(app: &App) -> (String, String) {
         return (super::saves::kind_fr(kind).into(), p.name());
     }
     if app.ext.artifact.is_some() { return ("Randomizer".into(), app.ext.seed_name.clone()); }
-    ("Partie standard".into(), "Hyrule t'attend".into())
+    (tr!("Partie standard", "Standard playthrough").into(), tr!("Hyrule t'attend", "Hyrule awaits").into())
 }

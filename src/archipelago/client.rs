@@ -40,7 +40,7 @@ pub fn archipelago_info(manifest: &Value) -> Result<(String, HashMap<String, i64
     let info = manifest.get("archipelago").filter(|v| v.is_object());
     let patch = manifest.get("settings").and_then(|s| s.get("archipelago")).cloned().unwrap_or(Value::Null);
     let ids = info.and_then(|i| i.get("location_ids")).and_then(|v| v.as_object()).filter(|m| !m.is_empty())
-        .ok_or_else(|| ClientError("Cette seed n'a pas été créée depuis un patch Archipelago (.aprmk).".into()))?;
+        .ok_or_else(|| ClientError(tr!("Cette seed n'a pas été créée depuis un patch Archipelago (.aprmk).", "This seed was not made from an Archipelago patch (.aprmk).").into()))?;
     let slot = info.and_then(|i| i.get("slot_name")).and_then(|v| v.as_str()).filter(|s| !s.is_empty())
         .or_else(|| patch.get("slot_name").and_then(|v| v.as_str())).unwrap_or("").to_string();
     let ids = ids.iter().filter_map(|(g, v)| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())).map(|i| (g.clone(), i))).collect();
@@ -50,7 +50,7 @@ pub fn archipelago_info(manifest: &Value) -> Result<(String, HashMap<String, i64
 /// WebSocket URLs to try for an address typed by the player (secure first).
 pub fn server_urls(address: &str) -> Result<Vec<String>, ClientError> {
     let mut address = address.trim();
-    if address.is_empty() { return Err(ClientError("Entre l'adresse du serveur (par exemple archipelago.gg:38281).".into())); }
+    if address.is_empty() { return Err(ClientError(tr!("Entre l'adresse du serveur (par exemple archipelago.gg:38281).", "Enter the server address (for example archipelago.gg:38281).").into())); }
     if let Some(rest) = address.strip_prefix("/connect ") { address = rest.trim(); }
     if address.contains("://") { return Ok(vec![address.to_string()]); }
     let tail = address.rsplit(']').next().unwrap_or(address);
@@ -168,21 +168,21 @@ impl LiveDelivery {
 
     /// One turn: (status, waiting, record signalled).
     pub fn step(&mut self, keys: &[String]) -> (String, usize, Option<Value>) {
-        if self.records.is_empty() { return ("cette seed ne reçoit aucun objet des autres mondes".into(), 0, None); }
-        let mut bools = match self.live.bools() { Ok(b) => b, Err(e) => return (format!("jeu pas joignable ({e})"), 0, None) };
-        if bools.get(&self.marker) != Some(&true) { return ("aucune sauvegarde de cette seed chargée".into(), 0, None); }
+        if self.records.is_empty() { return (tr!("cette seed ne reçoit aucun objet des autres mondes", "this seed receives no items from other worlds").into(), 0, None); }
+        let mut bools = match self.live.bools() { Ok(b) => b, Err(e) => return (trf!("jeu pas joignable ({e})", "game out of reach ({e})"), 0, None) };
+        if bools.get(&self.marker) != Some(&true) { return (tr!("aucune sauvegarde de cette seed chargée", "no save of this seed loaded").into(), 0, None); }
         let waiting = self.deliverer.pending(keys, &bools).len();
         if let Some(signal) = self.signal {
-            if bools.get(&signal) != Some(&false) { return ("en attente de la boîte aux lettres du jeu".into(), waiting, None); }
+            if bools.get(&signal) != Some(&false) { return (tr!("en attente de la boîte aux lettres du jeu", "waiting for the game's mailbox").into(), waiting, None); }
             for flag in self.deliverer.recv.values() { bools.insert(*flag, false); }
         }
         let key = self.deliverer.step(keys, &bools, self.start.elapsed().as_secs_f64() * self.speed);
-        let mut status = if waiting > 0 { format!("{waiting} objet(s) à donner") } else { "tous les objets reçus sont dans le jeu".into() };
-        if !self.deliverer.aside.is_empty() { status += &format!(" ({} mis de côté : pas encore pris, réessayé plus tard)", self.deliverer.aside.len()); }
+        let mut status = if waiting > 0 { trf!("{waiting} objet(s) à donner", "{waiting} item(s) to give") } else { tr!("tous les objets reçus sont dans le jeu", "all received items are in the game").into() };
+        if !self.deliverer.aside.is_empty() { status += &trf!(" ({} mis de côté : pas encore pris, réessayé plus tard)", " ({} set aside: not taken yet, tried again later)", self.deliverer.aside.len()); }
         let Some(key) = key else { return (status, waiting, None) };
         let recv = self.deliverer.recv[&key];
         let written = self.live.set(recv, true).and_then(|_| match self.signal { Some(s) => self.live.set(s, true), None => Ok(true) });
-        if let Err(e) = written { return (format!("impossible de signaler l'objet ({e})"), waiting, None); }
+        if let Err(e) = written { return (trf!("impossible de signaler l'objet ({e})", "could not announce the item ({e})"), waiting, None); }
         (status, waiting, self.deliverer.records.get(&key).cloned())
     }
 }
@@ -333,7 +333,7 @@ impl State {
     fn name(&self, kind: &str, value: i64, player: Option<i64>) -> String {
         if kind == "player" {
             return self.players.get(&value).cloned().or_else(|| self.slot_info.get(&value).and_then(|i| i["name"].as_str()).map(String::from))
-                .unwrap_or_else(|| format!("Joueur {value}"));
+                .unwrap_or_else(|| trf!("Joueur {value}", "Player {value}"));
         }
         let game = player.and_then(|p| self.slot_info.get(&p)).and_then(|i| i["game"].as_str()).unwrap_or(GAME);
         let table = self.names.get(game).map(|(items, locations)| if kind == "item" { items } else { locations });
@@ -421,9 +421,9 @@ impl ArchipelagoClient {
     pub fn start(manifest: &Value, address: &str, password: &str, slot: &str, on_change: Notify) -> Result<Self, ClientError> {
         let (mut slot_name, location_ids, seed_key) = archipelago_info(manifest)?;
         if !slot.trim().is_empty() { slot_name = slot.trim().to_string(); }
-        if slot_name.is_empty() { return Err(ClientError("Nom du joueur inconnu : entre-le.".into())); }
+        if slot_name.is_empty() { return Err(ClientError(tr!("Nom du joueur inconnu : entre-le.", "Unknown player name: enter it.").into())); }
         let urls = server_urls(address)?;
-        let state = Arc::new(Mutex::new(State { status: "Pas connecté".into(), reporter: LocationReporter::new(location_ids), ..Default::default() }));
+        let state = Arc::new(Mutex::new(State { status: tr!("Pas connecté", "Not connected").into(), reporter: LocationReporter::new(location_ids), ..Default::default() }));
         let stop = Arc::new(AtomicBool::new(false));
         let net = Network { state: state.clone(), stop: stop.clone(), on_change: on_change.clone(), urls, password: password.to_string(),
             slot_name: slot_name.clone(), seed_key, uuid: uuid::Uuid::new_v4().simple().to_string() };
@@ -443,13 +443,13 @@ impl ArchipelagoClient {
                     s.waiting = waiting;
                     for item in stuck {
                         let from = item["player"].as_str().unwrap_or("");
-                        let line = LogLine::from(item["item"].as_str().unwrap_or("")).with(" (de ").player(from, s.slot_named(from))
-                            .with(") n'a pas été pris par le jeu : mis de côté, les suivants passent ; réessayé dans une minute.");
+                        let line = LogLine::from(item["item"].as_str().unwrap_or("")).with(tr!(" (de ", " (from ")).player(from, s.slot_named(from))
+                            .with(tr!(") n'a pas été pris par le jeu : mis de côté, les suivants passent ; réessayé dans une minute.", ") was not taken by the game: set aside so the next ones can go through, tried again in a minute."));
                         s.log(line);
                     }
                     if let Some(r) = record {
                         let from = r["player"].as_str().unwrap_or("");
-                        let line = LogLine::from("Remise de ").with(r["item"].as_str().unwrap_or("")).with(" (de ").player(from, s.slot_named(from)).with(") dans le jeu…");
+                        let line = LogLine::from(tr!("Remise de ", "Delivering ")).with(r["item"].as_str().unwrap_or("")).with(tr!(" (de ", " (from ")).player(from, s.slot_named(from)).with(tr!(") dans le jeu…", ") to the game…"));
                         s.log(line);
                     }
                     drop(s);
@@ -499,7 +499,7 @@ impl ArchipelagoClient {
         let (checks, total) = s.reporter.counts(&s.completed);
         let remote = s.received.iter().filter(|i| i["player"].as_i64() != s.slot).count();
         Summary { status: s.status.clone(), connected: s.connected, fatal: s.fatal, checks, total, received: s.received.len(), from_other_worlds: remote,
-            delivery: if cfg!(windows) { s.delivery_status.clone() } else { "les objets ne sont pas donnés au jeu sur ce système".into() },
+            delivery: if cfg!(windows) { s.delivery_status.clone() } else { tr!("les objets ne sont pas donnés au jeu sur ce système", "items cannot be given to the game on this system").into() },
             goal: s.goal_sent, log: s.log.iter().cloned().collect(), log_count: s.log_count,
             players: s.player_list(),
             slot: s.slot, waiting: s.waiting,
@@ -553,11 +553,11 @@ impl Network {
             match self.session() {
                 Ok(()) => {}
                 Err(Failure::Fatal(m)) => { self.set_status(&m, Some(false), Some(true)); return; }
-                Err(Failure::Retry(m)) => self.set_status(&format!("Déconnecté ({m}) ; nouvel essai dans {RETRY_SECONDS} s"), Some(false), None),
+                Err(Failure::Retry(m)) => self.set_status(&trf!("Déconnecté ({m}) ; nouvel essai dans {RETRY_SECONDS} s", "Disconnected ({m}); trying again in {RETRY_SECONDS} s"), Some(false), None),
             }
             for _ in 0..RETRY_SECONDS * 10 { if self.stop.load(Ordering::Relaxed) { break; } std::thread::sleep(Duration::from_millis(100)); }
         }
-        self.set_status("Déconnecté", Some(false), None);
+        self.set_status(tr!("Déconnecté", "Disconnected"), Some(false), None);
     }
 
     fn connect(url: &str) -> Result<(Socket, TcpStream), String> {
@@ -565,9 +565,9 @@ impl Network {
         let mut request = url.into_client_request().map_err(|e| e.to_string())?;
         request.headers_mut().insert("Sec-WebSocket-Extensions", tungstenite::http::HeaderValue::from_static(super::deflate::OFFER));
         let uri = request.uri().clone();
-        let host = uri.host().ok_or("adresse sans hôte")?.trim_start_matches('[').trim_end_matches(']').to_string();
+        let host = uri.host().ok_or(tr!("adresse sans hôte", "address without a host"))?.trim_start_matches('[').trim_end_matches(']').to_string();
         let port = uri.port_u16().unwrap_or(if uri.scheme_str() == Some("wss") { 443 } else { 80 });
-        let addr = (host.as_str(), port).to_socket_addrs().map_err(|e| e.to_string())?.next().ok_or("adresse introuvable")?;
+        let addr = (host.as_str(), port).to_socket_addrs().map_err(|e| e.to_string())?.next().ok_or(tr!("adresse introuvable", "address not found"))?;
         let tcp = TcpStream::connect_timeout(&addr, Duration::from_secs(10)).map_err(|e| e.to_string())?;
         tcp.set_read_timeout(Some(Duration::from_secs(10))).ok();
         tcp.set_write_timeout(Some(Duration::from_secs(10))).ok();
@@ -582,14 +582,15 @@ impl Network {
 
     fn open(&self) -> Result<(Socket, TcpStream), Failure> {
         let secure = self.urls[0].starts_with("wss://");
-        self.set_status(&format!("Connexion à {}…", self.urls[0]), None, None);
+        self.set_status(&trf!("Connexion à {}…", "Connecting to {}…", self.urls[0]), None, None);
         match Self::connect(&self.urls[0]) {
             Ok(s) => { self.state.lock().unwrap().encrypted = secure; return Ok(s); }
             Err(e) => {
                 let shown = e.split_once('|').map(|(_, d)| d.to_string()).unwrap_or(e.clone());
                 if e.contains("InvalidCertificate") || e.to_lowercase().contains("certificate") {
-                    return Err(Failure::Fatal(format!("Vérification du certificat TLS échouée pour {} : {shown}. Connexion arrêtée, aucune donnée de connexion envoyée. \
-                        Vérifie l'heure de l'ordinateur, mets à jour l'application et les certificats du système, et regarde si un VPN ou un antivirus filtre le HTTPS.", self.urls[0])));
+                    return Err(Failure::Fatal(trf!("Vérification du certificat TLS échouée pour {} : {shown}. Connexion arrêtée, aucune donnée de connexion envoyée. \
+                        Vérifie l'heure de l'ordinateur, mets à jour l'application et les certificats du système, et regarde si un VPN ou un antivirus filtre le HTTPS.", "TLS certificate check failed for {}: {shown}. Connection stopped, no login data was sent. \
+                        Check your computer's clock, update the app and the system certificates, and see whether a VPN or antivirus is filtering HTTPS.", self.urls[0])));
                 }
                 let lower = e.to_lowercase();
                 let tls_or_reset = lower.contains("tls") || lower.contains("reset") || lower.contains("eof") || lower.contains("http") || lower.contains("corrupt") || lower.contains("peer");
@@ -597,10 +598,10 @@ impl Network {
             }
         }
         if !self.password.is_empty() {
-            return Err(Failure::Fatal(format!("Ce serveur ne gère pas le chiffrement : le mot de passe partirait en clair. Tape ws://{} pour te connecter quand même.",
+            return Err(Failure::Fatal(trf!("Ce serveur ne gère pas le chiffrement : le mot de passe partirait en clair. Tape ws://{} pour te connecter quand même.", "This server does not support encryption: the password would be sent in the clear. Type ws://{} to connect anyway.",
                 &self.urls[1]["ws://".len()..])));
         }
-        self.set_status(&format!("Connexion à {} (non chiffrée)…", self.urls[1]), None, None);
+        self.set_status(&trf!("Connexion à {} (non chiffrée)…", "Connecting to {} (not encrypted)…", self.urls[1]), None, None);
         let s = Self::connect(&self.urls[1]).map_err(|e| Failure::Retry(e.split_once('|').map(|(_, d)| d.to_string()).unwrap_or(e)))?;
         self.state.lock().unwrap().encrypted = false;
         Ok(s)
@@ -618,7 +619,7 @@ impl Network {
                         let packets: Value = serde_json::from_str(&text).map_err(|e| Failure::Retry(e.to_string()))?;
                         for p in packets.as_array().cloned().unwrap_or_default() { self.handle(&mut socket, &p)?; }
                     }
-                    Ok(tungstenite::Message::Close(_)) => return Err(Failure::Retry("fermé par le serveur".into())),
+                    Ok(tungstenite::Message::Close(_)) => return Err(Failure::Retry(tr!("fermé par le serveur", "closed by the server").into())),
                     Ok(_) => {}
                     Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
                     Err(e) => return Err(Failure::Retry(e.to_string())),
@@ -655,7 +656,7 @@ impl Network {
                 if s.goal && !s.goal_sent {
                     packets.push(json!({"cmd": "StatusUpdate", "status": CLIENT_GOAL}));
                     s.goal_sent = true;
-                    s.log("Objectif atteint : envoyé au serveur.");
+                    s.log(tr!("Objectif atteint : envoyé au serveur.", "Goal reached: sent to the server."));
                 }
             }
         }
@@ -673,15 +674,15 @@ impl Network {
                 self.send(socket, vec![json!({"cmd": "GetDataPackage", "games": games}),
                     json!({"cmd": "Connect", "password": password, "game": GAME, "name": self.slot_name, "uuid": self.uuid,
                         "version": {"major": 0, "minor": 6, "build": 6, "class": "Version"}, "items_handling": ITEMS_HANDLING, "tags": [], "slot_data": true})])?;
-                self.set_status(&format!("Salle trouvée, connexion en tant que {}…", self.slot_name), None, None);
+                self.set_status(&trf!("Salle trouvée, connexion en tant que {}…", "Room found, connecting as {}…", self.slot_name), None, None);
             }
             "ConnectionRefused" => {
                 let errors: Vec<String> = packet["errors"].as_array().map(|a| a.iter().filter_map(|e| e.as_str().map(String::from)).collect()).unwrap_or_else(|| vec!["refused".into()]);
-                let mut message = format!("Connexion refusée : {}", errors.join(", "));
+                let mut message = trf!("Connexion refusée : {}", "Connection refused: {}", errors.join(", "));
                 if errors.iter().any(|e| FATAL_REFUSALS.contains(&e.as_str())) {
-                    if errors.iter().any(|e| e == "InvalidSlot") { message += " (ce nom de joueur n'existe pas dans cette salle)"; }
-                    else if errors.iter().any(|e| e == "InvalidGame") { message += " (ce joueur joue à un autre jeu)"; }
-                    else if errors.iter().any(|e| e == "InvalidPassword") { message += " (mot de passe faux ou manquant)"; }
+                    if errors.iter().any(|e| e == "InvalidSlot") { message += tr!(" (ce nom de joueur n'existe pas dans cette salle)", " (this player name does not exist in this room)"); }
+                    else if errors.iter().any(|e| e == "InvalidGame") { message += tr!(" (ce joueur joue à un autre jeu)", " (this player is playing another game)"); }
+                    else if errors.iter().any(|e| e == "InvalidPassword") { message += tr!(" (mot de passe faux ou manquant)", " (wrong or missing password)"); }
                     return Err(Failure::Fatal(message));
                 }
                 return Err(Failure::Retry(message));
@@ -689,7 +690,7 @@ impl Network {
             "Connected" => {
                 let theirs = packet["slot_data"]["seed_key"].as_str().filter(|s| !s.is_empty());
                 if let (Some(mine), Some(theirs)) = (&self.seed_key, theirs) {
-                    if mine != theirs { return Err(Failure::Fatal("Ce joueur appartient à un autre multimonde ou à un autre patch : installe le mod du patch .aprmk de ce joueur.".into())); }
+                    if mine != theirs { return Err(Failure::Fatal(tr!("Ce joueur appartient à un autre multimonde ou à un autre patch : installe le mod du patch .aprmk de ce joueur.", "This player belongs to another multiworld or another patch: install the mod from this player's .aprmk patch.").into())); }
                 }
                 let encrypted;
                 let keys: Vec<String>;
@@ -716,7 +717,7 @@ impl Network {
                     keys = others.iter().map(|p| format!("_read_client_status_{team}_{p}")).collect();
                 }
                 self.send(socket, vec![json!({"cmd": "SetNotify", "keys": keys}), json!({"cmd": "Get", "keys": keys})])?;
-                self.set_status(&format!("Connecté en tant que {}{}", self.slot_name, if encrypted { "" } else { " (non chiffré)" }), Some(true), None);
+                self.set_status(&trf!("Connecté en tant que {}{}", "Connected as {}{}", self.slot_name, if encrypted { "" } else { tr!(" (non chiffré)", " (not encrypted)") }), Some(true), None);
             }
             "ReceivedItems" => {
                 let index = packet["index"].as_u64().unwrap_or(0) as usize;
@@ -729,7 +730,7 @@ impl Network {
                         for item in &items {
                             if item["player"].as_i64() != s.slot {
                                 let from = item["player"].as_i64().unwrap_or(0);
-                                let line = LogLine::from("Reçu ").with(&s.name("item", item["item"].as_i64().unwrap_or(0), s.slot)).with(" de ").player(&s.name("player", from, None), from);
+                                let line = LogLine::from(tr!("Reçu ", "Received ")).with(&s.name("item", item["item"].as_i64().unwrap_or(0), s.slot)).with(tr!(" de ", " from ")).player(&s.name("player", from, None), from);
                                 s.log(line);
                             }
                         }
@@ -788,8 +789,8 @@ impl Network {
                 if kind == Some("Chat") && packet["message"] == STATUS_COMMAND && (s.status_waited || packet["slot"].as_i64() != s.slot) { return Ok(()); }
                 let text = match kind {
                     Some("Hint") if !text.is_empty() => {
-                        const MARK: &str = "[Indice] ";
-                        LogLine { names: text.names.into_iter().map(|(r, p)| (r.start + MARK.len()..r.end + MARK.len(), p)).collect(), text: MARK.to_string() + &text.text }
+                        let mark: &str = tr!("[Indice] ", "[Hint] ");
+                        LogLine { names: text.names.into_iter().map(|(r, p)| (r.start + mark.len()..r.end + mark.len(), p)).collect(), text: mark.to_string() + &text.text }
                     }
                     Some("ItemSend") if packet["item"]["player"].as_i64() == s.slot && s.slot.is_some() => {
                         let to = packet["receiving"].as_i64().unwrap_or(0);
@@ -797,7 +798,7 @@ impl Network {
                         else {
                             s.event(Way::Sent, &packet["item"], to);
                             let e = s.events.back().unwrap();
-                            LogLine::from("Envoyé : ").with(&e.item).with(" à ").player(&e.player, to).with(&format!(" ({})", e.location))
+                            LogLine::from(tr!("Envoyé : ", "Sent: ")).with(&e.item).with(tr!(" à ", " to ")).player(&e.player, to).with(&format!(" ({})", e.location))
                         }
                     }
                     _ => text,
@@ -806,7 +807,7 @@ impl Network {
             }
             "InvalidPacket" => {
                 let mut s = self.state.lock().unwrap();
-                s.log(format!("Le serveur a refusé un paquet : {}", packet["text"].as_str().unwrap_or("")));
+                s.log(trf!("Le serveur a refusé un paquet : {}", "The server refused a packet: {}", packet["text"].as_str().unwrap_or("")));
                 drop(s);
                 (self.on_change)();
             }

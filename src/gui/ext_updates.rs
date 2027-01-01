@@ -17,12 +17,12 @@ pub fn started(app: &mut App) {
 pub fn row(app: &mut App, ui: &mut egui::Ui) {
     let state = app.ext.updates.state();
     let (title, detail) = match &state {
-        State::Available(v) => (format!("Version {v} disponible"), "Il suffit de remplacer l'exe : parties et réglages restent."),
-        other => (format!("Toolbox {} prête", crate::paths::VERSION), match other {
-            State::Checking => "Vérification sur GitHub…",
-            State::UpToDate => "C'est la dernière version",
-            State::Failed => "GitHub ne répond pas. La Toolbox marche aussi sans internet.",
-            _ => "Mises à jour pas encore vérifiées",
+        State::Available(v) => (trf!("Version {v} disponible", "Version {v} available"), tr!("Il suffit de remplacer l'exe : parties et réglages restent.", "Just replace the exe: playthroughs and settings stay.")),
+        other => (trf!("Toolbox {} prête", "Toolbox {} ready", crate::paths::VERSION), match other {
+            State::Checking => tr!("Vérification sur GitHub…", "Checking GitHub…"),
+            State::UpToDate => tr!("C'est la dernière version", "You have the latest version"),
+            State::Failed => tr!("GitHub ne répond pas. La Toolbox marche aussi sans internet.", "GitHub is not responding. The Toolbox works offline too."),
+            _ => tr!("Mises à jour pas encore vérifiées", "Updates not checked yet"),
         }),
     };
     let new = matches!(state, State::Available(_));
@@ -30,7 +30,7 @@ pub fn row(app: &mut App, ui: &mut egui::Ui) {
         ui.set_width(ui.available_width());
         ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 38.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing = Vec2::new(12.0, 0.0);
-            let (kind, label) = if new { (Btn::Gold, "Voir sur GitHub") } else { (Btn::Ghost, "Mises à jour") };
+            let (kind, label) = if new { (Btn::Gold, tr!("Voir sur GitHub", "See on GitHub")) } else { (Btn::Ghost, tr!("Mises à jour", "Updates")) };
             if st::pill(ui, kind, label, state != State::Checking).clicked() {
                 if new { crate::winapi::open_url(PAGE) } else { check_for_updates(app) }
             }
@@ -53,5 +53,5 @@ pub fn row(app: &mut App, ui: &mut egui::Ui) {
 pub fn reminder(app: &App, ui: &mut egui::Ui, at: egui::Pos2) {
     let State::Available(v) = app.ext.updates.state() else { return };
     let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(at, Vec2::new(420.0, 30.0))));
-    if st::soft_pill(&mut ui, &format!("Version {v} disponible · Voir sur GitHub"), st::GOLD).clicked() { crate::winapi::open_url(PAGE); }
+    if st::soft_pill(&mut ui, &trf!("Version {v} disponible · Voir sur GitHub", "Version {v} available · See on GitHub"), st::GOLD).clicked() { crate::winapi::open_url(PAGE); }
 }

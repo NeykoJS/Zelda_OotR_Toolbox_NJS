@@ -90,11 +90,11 @@ pub fn custom_settings(values: &serde_json::Map<String, serde_json::Value>, seed
 pub fn explain(e: anyhow::Error) -> anyhow::Error {
     let t = format!("{e:#}");
     if t.contains("No beatable seed in") {
-        anyhow::anyhow!("Aucune seed terminable avec ces réglages : il y a trop peu de lieux où cacher les objets importants. Mélange plus de lieux (page Nouvelle seed, Objets) ou change la seed.")
+        anyhow::anyhow!(trf!("Aucune seed terminable avec ces réglages : il y a trop peu de lieux où cacher les objets importants. Mélange plus de lieux (page Nouvelle seed, Objets) ou change la seed.", "No seed can be finished with these settings: there are too few places to hide the important items. Shuffle more places (New seed page, Items) or change the seed."))
     } else if t.contains("progression items for") {
-        anyhow::anyhow!("Trop d'objets importants pour le nombre de lieux mélangés. Choisis « Accès par zone » ou mélange plus de lieux (page Nouvelle seed, Objets).")
+        anyhow::anyhow!(trf!("Trop d'objets importants pour le nombre de lieux mélangés. Choisis « Accès par zone » ou mélange plus de lieux (page Nouvelle seed, Objets).", "Too many important items for the number of shuffled places. Choose “Access by zone” or shuffle more places (New seed page, Items)."))
     } else if t.contains("do not match this game and options") || t.contains("cannot be placed at") {
-        anyhow::anyhow!("Ce patch ne correspond pas à ton jeu : l'hôte doit utiliser l'apworld créé avec la même version de la Toolbox. ({t})")
+        anyhow::anyhow!(trf!("Ce patch ne correspond pas à ton jeu : l'hôte doit utiliser l'apworld créé avec la même version de la Toolbox. ({t})", "This patch does not match your game: the host must use the apworld made with the same version of the Toolbox. ({t})"))
     } else { e }
 }
 

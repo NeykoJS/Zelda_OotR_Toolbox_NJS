@@ -1,5 +1,6 @@
 //! Accueil (maquette H): the chosen game, its progress, « Lancer le jeu », the advised objective,
-//! the last session, a card that comes back every 9 s, the floating triforce and « Tes parties ».
+//! the last session, a card that comes back every two minutes, the floating triforce and « Tes parties ».
+use crate::i18n;
 use super::app::{App, Page};
 use super::style::{self as st, Btn};
 use egui::{Align2, RichText, Vec2};
@@ -20,22 +21,35 @@ fn fit(p: &egui::Painter, s: &str, size: f32, spacing: f32, max: f32) -> std::sy
 fn toast(app: &App, view: Option<&super::tracker::View>) -> (String, String, String) {
     if let Some(c) = &app.ext.ap_client {
         let s = c.summary();
-        if let Some(line) = s.log.iter().rev().find(|l| l.starts_with("Reçu ")) {
-            let rest = line.trim_start_matches("Reçu ");
-            let (item, from) = rest.rsplit_once(" de ").unwrap_or((rest, ""));
-            return ("AP".into(), format!("Nouvel objet : {item}"), if from.is_empty() { "Archipelago".into() } else { format!("Envoyé par {from}") });
+        if let Some(line) = s.log.iter().rev().find(|l| crate::i18n::strip(l, "Reçu ", "Received ").is_some()) {
+            let english = line.starts_with("Received ");
+            let rest = crate::i18n::strip(line, "Reçu ", "Received ").unwrap_or(line);
+            let (item, from) = rest.rsplit_once(if english { " from " } else { " de " }).unwrap_or((rest, ""));
+            return ("AP".into(), trf!("Nouvel objet : {item}", "New item: {item}"), if from.is_empty() { "Archipelago".into() } else { trf!("Envoyé par {from}", "Sent by {from}") });
         }
-        return ("AP".into(), if s.connected { "Connecté à Archipelago".into() } else { "Archipelago".into() }, s.status.clone());
+        return ("AP".into(), if s.connected { tr!("Connecté à Archipelago", "Connected to Archipelago").into() } else { "Archipelago".into() }, s.status.clone());
     }
     if let Some(v) = view.filter(|v| v.ready) {
         if let Some(u) = v.unlocked.last() {
-            return ("+".into(), "Nouveau check accessible".into(), format!("{} : {} check{} débloqué{}", u.item, u.zones.len(), if u.zones.len() > 1 { "s" } else { "" }, if u.zones.len() > 1 { "s" } else { "" }));
+            return ("+".into(), tr!("Nouveau check accessible", "New check available").into(), trf!("{} : {}", "{}: {}", u.item, i18n::plural(u.zones.len(), tr!("check débloqué", "check unlocked"), tr!("checks débloqués", "checks unlocked"))));
         }
         let open = v.rows.iter().filter(|r| r.state == "available").count();
-        if open > 0 { return ("+".into(), format!("{open} check{} accessible{}", if open > 1 { "s" } else { "" }, if open > 1 { "s" } else { "" }), "Ouvre le tracker pour les voir sur la carte".into()); }
-        return ("+".into(), "Tracker prêt".into(), v.status.clone());
+        if open > 0 { return ("+".into(), i18n::plural(open, tr!("check accessible", "check available"), tr!("checks accessibles", "checks available")), tr!("Ouvre le tracker pour les voir sur la carte", "Open the tracker to see them on the map").into()); }
+        return ("+".into(), tr!("Tracker prêt", "Tracker ready").into(), v.status.clone());
     }
-    ("+".into(), "Hyrule t'attend".into(), "Choisis une partie, le tracker la suit tout seul".into())
+    ("+".into(), tr!("Hyrule t'attend", "Hyrule awaits").into(), tr!("Choisis une partie, le tracker la suit tout seul", "Choose a playthrough and the tracker follows it on its own").into())
+}
+
+/// What makes that card show at once: an Archipelago item or an unlock. A status that changes waits its turn.
+fn news(app: &App, view: Option<&super::tracker::View>) -> Option<(usize, String)> {
+    if let Some(c) = &app.ext.ap_client {
+        let s = c.summary();
+        let (back, line) = s.log.iter().rev().enumerate().find(|(_, l)| crate::i18n::strip(l, "Reçu ", "Received ").is_some())?;
+        // Its number in the whole log: the log drops its oldest lines.
+        return Some((s.log_count - back, line.text.clone()));
+    }
+    let v = view.filter(|v| v.ready)?;
+    v.unlocked.last().map(|u| (v.unlocked.len(), u.item.clone()))
 }
 
 pub fn ui(app: &mut App, ui: &mut egui::Ui) {
@@ -52,9 +66,10 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     st::triforce(ui.painter(), tri_c, 261.3, st::alpha(st::GOLD, 0.08), Some(egui::Stroke::new(1.9, st::alpha(st::GOLD, 0.25))));
     st::triforce_shine(ui.painter(), tri_c, 261.3, egui::Stroke::new(2.8, st::GOLD), t);
 
-    // The card that comes back every 9 s (right 40, top 110, 330 wide).
+    // The card that comes back every two minutes (right 40, top 110, 330 wide).
     let (tag, title, sub) = toast(app, view.as_deref());
-    let (op, dy) = st::loop_card(t);
+    let news = news(app, view.as_deref());
+    let (op, dy) = app.ext.home_card.at(ui.input(|i| i.time), news);
     if op > 0.01 {
         let r = egui::Rect::from_min_size(egui::pos2(win.right() - 370.0, win.top() + 110.0 + dy), Vec2::new(330.0, 68.0));
         let p = ui.painter();
@@ -74,7 +89,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     super::ext_updates::reminder(app, ui, win.min + Vec2::new(72.0, 98.0));
     let mut left = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(win.min + Vec2::new(72.0, 140.0), Vec2::new(620.0, 400.0))));
     left.spacing_mut().item_spacing.y = 0.0;
-    let ready = if app.longshot.is_some() { "prête à lancer" } else if app.ext.first_launcher.is_some() { "Longshot à préparer" } else { "Longshot introuvable" };
+    let ready = if app.longshot.is_some() { tr!("prête à lancer", "ready to launch") } else if app.ext.first_launcher.is_some() { tr!("Longshot à préparer", "Longshot to set up") } else { tr!("Longshot introuvable", "Longshot not found") };
     left.painter().text(win.min + Vec2::new(72.0, 140.0), Align2::LEFT_TOP, format!("{kind_label} · {ready}"), st::semi(14.0), if app.longshot.is_some() { st::GREEN } else { st::AMBER });
     let g = fit(left.painter(), &name, 66.0, -1.5, 640.0);
     left.painter().galley(egui::pos2(win.left() + 72.0, win.top() + 206.0 - g.size().y / 2.0), g, st::TEXT);
@@ -90,11 +105,11 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     left.add_space(27.5);
     left.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 12.0;
-        let (label, can) = if app.ext.game_running { ("Jeu en cours", false) } else if app.ext.launching.is_some() { ("Lancement…", false) } else { ("Lancer le jeu", app.longshot.is_some() && !app.busy()) };
+        let (label, can) = if app.ext.game_running { (tr!("Jeu en cours", "Game running"), false) } else if app.ext.launching.is_some() { (tr!("Lancement…", "Starting…"), false) } else { (tr!("Lancer le jeu", "Launch the game"), app.longshot.is_some() && !app.busy()) };
         if let Some(exe) = app.ext.first_launcher.clone() {
-            if st::hero_button(ui, "Préparer Longshot", true).clicked() { app.open_first_launcher(&exe); }
+            if st::hero_button(ui, tr!("Préparer Longshot", "Set up Longshot"), true).clicked() { app.open_first_launcher(&exe); }
         } else if st::hero_button(ui, label, can).clicked() { app.launch_game(); }
-        if st::pill_sized(ui, Btn::Panel, "Ouvrir le tracker", true, 58.0, 15.0).clicked() { go = Some(Page::Tracker); }
+        if st::pill_sized(ui, Btn::Panel, tr!("Ouvrir le tracker", "Open the tracker"), true, 58.0, 15.0).clicked() { go = Some(Page::Tracker); }
     });
     left.add_space(22.0);
     let standard = app.ext.artifact.is_none() && app.party_context.as_ref().map(|p| p.is_standard()).unwrap_or(true);
@@ -105,16 +120,16 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.x = 4.0;
         match view.as_ref().filter(|v| v.ready) {
             _ if app.ext.first_launcher.is_some() => {
-                ui.label(RichText::new("Première fois :").font(st::extra(14.0)).color(st::GOLD));
-                let t = if app.nup.is_empty() { "mets ton fichier du jeu (.nup) dans le dossier GAME, puis ouvre Longshot pour le préparer." }
-                    else { "dans Longshot, crée un profil, choisis le fichier du dossier GAME et lance la construction. La Toolbox le retrouve ensuite toute seule." };
+                ui.label(RichText::new(tr!("Première fois :", "First time:")).font(st::extra(14.0)).color(st::GOLD));
+                let t = if app.nup.is_empty() { tr!("mets ton fichier du jeu (.nup) dans le dossier GAME, puis ouvre Longshot pour le préparer.", "put your game file (.nup) in the GAME folder, then open Longshot to set it up.") }
+                    else { tr!("dans Longshot, crée un profil, choisis le fichier du dossier GAME et lance la construction. La Toolbox le retrouve ensuite toute seule.", "in Longshot, create a profile, choose the file in the GAME folder and start the build. The Toolbox then finds it on its own.") };
                 ui.label(RichText::new(t).font(st::text(14.0)).color(st::MUTED));
             }
             Some(v) => {
                 let last_zone = v.zone.clone().or_else(|| v.prev_zone.clone());
                 if standard {
-                    ui.label(RichText::new("Reprendre :").font(st::extra(14.0)).color(st::GOLD));
-                    let z = last_zone.map(|z| format!("{}, là où tu t'es arrêté.", super::labels::zone(&z))).unwrap_or_else(|| "lance le jeu, le tracker retrouve tout seul où tu en es.".into());
+                    ui.label(RichText::new(tr!("Reprendre :", "Pick up again:")).font(st::extra(14.0)).color(st::GOLD));
+                    let z = last_zone.map(|z| trf!("{}, là où tu t'es arrêté.", "{}, where you left off.", super::labels::zone(&z))).unwrap_or_else(|| tr!("lance le jeu, le tracker retrouve tout seul où tu en es.", "launch the game and the tracker finds where you are on its own.").into());
                     ui.label(RichText::new(z).font(st::text(14.0)).color(st::MUTED));
                 } else {
                     let model = super::map::game_model(app, Some(v));
@@ -124,16 +139,16 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                         None => model.as_ref().and_then(|m| super::gamemap::nearest(m).map(|(p, d)| (p.row.clone(), d))),
                     };
                     let next = target.clone().or_else(|| near.as_ref().map(|n| n.0.clone())).or_else(|| super::map::next_check(v, v.zone.as_deref()).cloned());
-                    ui.label(RichText::new(if target.is_some() { "Ton objectif :" } else { "Prochain check conseillé :" }).font(st::extra(14.0)).color(st::GOLD));
+                    ui.label(RichText::new(if target.is_some() { tr!("Ton objectif :", "Your goal:") } else { tr!("Prochain check conseillé :", "Suggested next check:") }).font(st::extra(14.0)).color(st::GOLD));
                     let txt = match (&next, &near) {
-                        (Some(r), Some((_, d))) => format!("{}, à {} ({} m de Link).", r.name, r.zone_fr, d.round()),
-                        (Some(r), None) => format!("{}, à {}.", r.name, r.zone_fr),
+                        (Some(r), Some((_, d))) => trf!("{}, à {} ({} m de Link).", "{}, in {} ({} m from Link).", r.name, r.zone_fr, d.round()),
+                        (Some(r), None) => trf!("{}, à {}.", "{}, in {}.", r.name, r.zone_fr),
                         _ => v.status.clone(),
                     };
                     ui.label(RichText::new(txt).font(st::text(14.0)).color(st::MUTED));
                 }
             }
-            None => { ui.label(RichText::new("Choisis une partie : le tracker la suit tout seul dès que le jeu tourne.").font(st::text(14.0)).color(st::MUTED)); }
+            None => { ui.label(RichText::new(tr!("Choisis une partie : le tracker la suit tout seul dès que le jeu tourne.", "Choose a playthrough: the tracker follows it on its own as soon as the game runs.")).font(st::text(14.0)).color(st::MUTED)); }
         }
     });
     if let Some(s) = super::ext::session_text(app) {
@@ -145,8 +160,8 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     let shelf = app.active_library().map(|l| super::shelf::shelf(app, &l)).unwrap_or_default();
     let active = shelf.active.clone();
     let cards_top = win.bottom() - 40.0 - 146.0;
-    let title = ui.painter().text(egui::pos2(win.left() + 72.0, cards_top - 14.0), Align2::LEFT_BOTTOM, "Tes parties", st::title(22.0), st::TEXT);
-    if win.height() >= 760.0 { ui.painter().text(egui::pos2(win.right() - 72.0, title.bottom() - 3.0), Align2::RIGHT_BOTTOM, "Clique une carte pour la choisir", st::text(13.0), st::MUTED); }
+    let title = ui.painter().text(egui::pos2(win.left() + 72.0, cards_top - 14.0), Align2::LEFT_BOTTOM, tr!("Tes parties", "Your playthroughs"), st::title(22.0), st::TEXT);
+    if win.height() >= 760.0 { ui.painter().text(egui::pos2(win.right() - 72.0, title.bottom() - 3.0), Align2::RIGHT_BOTTOM, tr!("Clique une carte pour la choisir", "Click a card to choose it"), st::text(13.0), st::MUTED); }
     let mut b = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(win.left() + 72.0, cards_top), egui::pos2(win.right() - 72.0, win.bottom() - 40.0))));
     let shown: Vec<&crate::parties::Party> = {
         let mut v: Vec<&crate::parties::Party> = shelf.games.iter().map(|g| &g.party).collect();
@@ -180,7 +195,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             pt.galley(chip.center() - g.size() / 2.0, g, st::TEXT);
             if let Some(l) = logo { st::seed_icon(ui, pt, l, egui::pos2(r.right() - 32.0, r.top() + 48.0), 30.0); }
             let prog = if is_active { progress } else { super::ext::party_progress(app, &p.id()) };
-            let line = prog.map(|(d, n)| format!("{d} / {n} vérifications")).unwrap_or_else(|| "Pas encore suivie".into());
+            let line = prog.map(|(d, n)| trf!("{d} / {n} vérifications", "{d} / {n} checks")).unwrap_or_else(|| tr!("Pas encore suivie", "Not tracked yet").into());
             for (y, s, f, c) in [(86.0, p.name(), st::extra(16.0), st::TEXT), (112.0, line, st::text(13.0), st::MUTED)] {
                 let mut job = egui::text::LayoutJob::simple_singleline(s, f, st::alpha(c, ease));
                 job.wrap = egui::text::TextWrapping::truncate_at_width(w - 36.0);
@@ -193,7 +208,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
         let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.3);
         let r = rect.translate(Vec2::new(0.0, -8.0 * h));
         st::dashed_rect(ui.painter(), r, 22.0, st::alpha(st::BG, 0.6), egui::Stroke::new(2.0, st::LINE.lerp_to_gamma(st::GOLD, h * 0.6)), 6.0);
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, "+ Nouvelle partie", st::semi(14.0), st::MUTED.lerp_to_gamma(st::TEXT, h));
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, tr!("+ Nouvelle partie", "+ New playthrough"), st::semi(14.0), st::MUTED.lerp_to_gamma(st::TEXT, h));
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { go = Some(Page::Saves); }
     });
     if let Some(id) = pick { super::saves::activate_party(app, &id); }

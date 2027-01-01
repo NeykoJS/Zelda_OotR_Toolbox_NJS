@@ -1188,6 +1188,43 @@ mod tests {
         assert!(travels("child", 0));
     }
 
+    /// Seen in the remake as a child, guides of the remake for the others: what a Gold Skulltula asks for.
+    #[test]
+    fn skulltulas_ask_for_what_the_game_asks() {
+        let logic = Logic::new(&TRACKER_WORLD, None, HashMap::new(), HashMap::new()).unwrap();
+        let (stairs, lift) = ("DodongoCavern#gs#8470399761714006011", "DodongoCavern#gs#4565265801822094851");
+        let node = |g: &str| TRACKER["nodes"][g].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect::<Vec<_>>();
+        // One Skulltula each: they used to ask for the needs of both.
+        assert_eq!((node(stairs).len(), node(lift).len()), (1, 1));
+        let side = "Dodongos Cavern GS Side Room Near Lower Lizalfos".to_string();
+        let events = renewable_placements(&logic);
+        let placements: HashMap<String, Option<String>> = logic.location_names().into_iter().map(|l| { let i = events.get(&l).cloned().flatten(); (l, i) }).collect();
+        let opens = |more: &[&str], place: &String| {
+            let start = ["Kokiri Sword", "Deku Shield", "Slingshot", "Progressive Strength Upgrade", "Weird Egg", "Zeldas Letter", "Soul (Gohma)", "Soul (DekuScrub)", "Soul (Skulltula)", "Soul (Skullwalltula)", "Soul (DekuBaba)",
+                "Soul (Dodongo)", "Soul (Lizalfos)", "Soul (Beamos)", "Soul (Armos)"];
+            logic.sweep(&placements, Some(logic.new_state(start.iter().chain(more).map(|i| (i.to_string(), 1)).collect())), false).1.contains(place)
+        };
+        // A child with the bracelet and the slingshot: no boomerang on the two walls, a bomb for the side room.
+        assert!(opens(&[], &node(stairs)[0]) && opens(&[], &node(lift)[0]) && !opens(&[], &side));
+        assert!(opens(&["Bomb Bag"], &side));
+        // Chests: one past the four Poes, one that does not ask to beat Dead Hand.
+        assert_eq!(node("ForestTemple#9038700938965170329"), ["Forest Temple Basement Chest"]);
+        assert_eq!(node("BottomOfTheWell#6064359710907908886"), ["Bottom of the Well Invisible Chest"]);
+        // Fire Temple: the remake put the compass where the map was, and the map in the lower boulder maze.
+        assert_eq!(node("FireTemple#16713240760352215634"), ["Fire Temple Map Chest"]);
+        assert_eq!(node("FireTemple#3688520809244472975"), ["Fire Temple Boulder Maze Lower Chest"]);
+        // Jabu-Jabu: the map comes before the boomerang, the red rupee after it.
+        assert_eq!(node("InsideJabuJabuBelly#14933854942830098290"), ["Region|Jabu Jabus Belly Main"]);
+        assert_eq!(node("InsideJabuJabuBelly#3609242017501283521"), ["Souls|Jabu Southeast Room Reach"]);
+        // The child takes the one behind the gravekeeper's hut with the boomerang.
+        let hut = "Graveyard GS Wall".to_string();
+        assert!(!opens(&[], &hut) && opens(&["Boomerang"], &hut));
+        // Read in the game's maps: bombs or the hammer for the statue of the Shadow Temple, not the bow.
+        assert_eq!(TRACKER["exit_rules"]["Shadow Temple Beyond Boat -> Shadow Temple Before Boss"], "can_blast_or_smash or shadow_temple_shortcuts");
+        // The one of the wind tunnel is past the third locked door.
+        assert!(TRACKER["location_rules"]["Shadow Temple GS Single Giant Pot"].as_str().unwrap().contains("at('Shadow Temple Wind Tunnel'"));
+    }
+
     #[test]
     fn pots_and_rupees_have_their_own_place() {
         let (rupee, lobby, well) = ("DeathMountainTrail#free#9972535766636368278", "ForestTemple#pots#9600596241209359414", "BottomOfTheWell#pots#2443543311722520559");

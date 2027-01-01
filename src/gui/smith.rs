@@ -2,6 +2,7 @@
 //! the Archipelago files are made. He strikes until the work is done; the next blow frees the medal
 //! of the game. The smith (an ibex), his forge and the medal are original designs (renders in
 //! assets/smith, sources in tools/smith); blows, sparks and light are drawn here.
+use crate::i18n;
 use super::app::{App, NoticeKind};
 use super::forge::{centred, halo, hash, light, picture, rays, real_time, shade, smooth, soft, FULL, WARM};
 use super::style as st;
@@ -63,12 +64,12 @@ fn finished(app: &mut App, title: &str, text: String) {
 pub fn party_ready(app: &mut App, name: &str) {
     // Something went wrong while opening it: the notice of the page speaks instead.
     if app.notices.iter().any(|n| n.kind == NoticeKind::Error) || app.dialog.is_some() { if let Some(f) = &mut app.ext.smith { f.failed(); } return; }
-    finished(app, "La partie est prête !", format!("« {name} » est active. Tu peux lancer le jeu."));
+    finished(app, tr!("La partie est prête !", "The playthrough is ready!"), trf!("« {name} » est active. Tu peux lancer le jeu.", "“{name}” is active. You can launch the game."));
 }
 pub fn files_ready(app: &mut App, player: &str, folder: &std::path::Path, doubt: bool) {
-    let mut text = format!("Envoie {player}.yaml et oot_remake.apworld à l'hôte. Ils sont dans « Archipelago games\\{} ».\nUne fois la partie en ligne, télécharge ton patch (.aprmk) sur sa page et ajoute-le ici.", crate::fsutil::name_of(folder));
-    if doubt { text.push_str("\nAttention : lis d'abord l'avertissement affiché dans Parties."); }
-    finished(app, "Les fichiers sont prêts !", text);
+    let mut text = trf!("Envoie {player}.yaml et oot_remake.apworld à l'hôte. Ils sont dans « Archipelago games\\{} ».\nUne fois la partie en ligne, télécharge ton patch (.aprmk) sur sa page et ajoute-le ici.", "Send {player}.yaml and oot_remake.apworld to the host. They are in “Archipelago games\\{}”.\nOnce the room is online, download your patch (.aprmk) from its page and add it here.", crate::fsutil::name_of(folder));
+    if doubt { text.push_str(tr!("\nAttention : lis d'abord l'avertissement affiché dans Parties.", "\nWarning: first read the message shown in Playthroughs.")); }
+    finished(app, tr!("Les fichiers sont prêts !", "The files are ready!"), text);
 }
 
 impl Smith {
@@ -143,6 +144,10 @@ pub fn ui(app: &mut App, ctx: &egui::Context) {
 
 fn turn(x: f32, z: f32, a: f32) -> (f32, f32) { (x * a.cos() - z * a.sin(), x * a.sin() + z * a.cos()) }
 
+/// Directions (degrees) of the upper arm and of the forearm with its hammer. The elbow rises in front
+/// of him and stays half bent: the forearm never folds back through the arm.
+fn arm(up: f32, up2: f32) -> (f32, f32) { (-67.8 + 68.0 * up, -4.6 + 77.0 * up2) }
+
 fn scene(f: &Smith, art: &Art, ui: &egui::Ui, full: Rect) {
     let p = ui.painter();
     let k = full.height() / 800.0;
@@ -191,7 +196,7 @@ fn scene(f: &Smith, art: &Art, ui: &egui::Ui, full: Rect) {
 
     // The smith leans back with the hammer; hinge at his feet, then shoulder, then elbow.
     let (up, up2) = f.swing();
-    let lean = 0.055 * up;
+    let lean = 0.075 * up;
     let part = |tex: &TextureHandle, hinge: (f32, f32), angle: f32, (x0, x1, z0, z1): (f32, f32, f32, f32)| {
         let mut m = Mesh::with_texture(tex.id());
         for (x, z, u, v) in [(x0, z1, 0.0, 0.0), (x1, z1, 1.0, 0.0), (x0, z0, 0.0, 1.0), (x1, z0, 1.0, 1.0)] {
@@ -223,9 +228,9 @@ fn scene(f: &Smith, art: &Art, ui: &egui::Ui, full: Rect) {
     let deg = PI / 180.0;
     let (sx, sz) = turn(-0.95 - foot.0, 2.75, lean);
     let shoulder = (foot.0 + sx, sz);
-    let a1 = (-67.8 - 122.0 * up) * deg;
+    let (a1, a2) = arm(up, up2);
+    let (a1, a2) = (a1 * deg, a2 * deg);
     let elbow = (shoulder.0 + 0.8 * a1.cos(), shoulder.1 + 0.8 * a1.sin());
-    let a2 = (-4.6 + 84.0 * up2) * deg;
     part(&art.fore, elbow, a2, (-0.4, 1.9, -0.5, 0.5));
     part(&art.upper, shoulder, a1, (-0.5, 1.2, -0.5, 0.5));
 
@@ -297,7 +302,7 @@ fn words(f: &Smith, ui: &mut egui::Ui, full: Rect) -> bool {
         shade(p, [full.left_top(), full.right_top(), pos2(full.left(), y(170.0)), pos2(full.right(), y(170.0))], [st::alpha(night, 0.8 * work), st::alpha(night, 0.8 * work), Color32::TRANSPARENT, Color32::TRANSPARENT]);
         let new = smooth(0.0, 0.4, f.step_time);
         centred(p, pos2(x, y(44.0)), &f.name, st::semi(14.0 * k), st::MUTED, work);
-        centred(p, pos2(x, y(78.0) + 8.0 * (1.0 - new)), f.step, st::title(29.0 * k), st::TEXT, work * new);
+        centred(p, pos2(x, y(78.0) + 8.0 * (1.0 - new)), i18n::t(f.step), st::title(29.0 * k), st::TEXT, work * new);
     }
     let shown = smooth(0.75, 1.25, r);
     if shown > 0.0 {
@@ -309,19 +314,19 @@ fn words(f: &Smith, ui: &mut egui::Ui, full: Rect) -> bool {
         let top = if f.waits { 548.0 } else { 640.0 };
         centred(p, pos2(x, y(top) + 14.0 * (1.0 - shown)), title, st::title(46.0 * k), st::GOLD_LIGHT, shown);
         let lines: Vec<&str> = text.lines().collect();
-        for (i, l) in lines.iter().enumerate() { centred(p, pos2(x, y(top + 56.0 + 25.0 * i as f32)), l, st::text(15.0 * k), if l.starts_with("Attention") { st::AMBER } else { st::TEXT }, shown); }
+        for (i, l) in lines.iter().enumerate() { centred(p, pos2(x, y(top + 56.0 + 25.0 * i as f32)), l, st::text(15.0 * k), if l.starts_with("Attention") || l.starts_with("Warning") { st::AMBER } else { st::TEXT }, shown); }
         if f.waits {
             let b = Rect::from_center_size(pos2(x, y(728.0)), vec2(220.0, 52.0));
             let mut u = ui.new_child(egui::UiBuilder::new().max_rect(b).layout(egui::Layout::top_down(egui::Align::Center)));
             u.set_opacity(ui.opacity() * shown);
-            return st::wide_button_h(&mut u, "Continuer", true, 52.0).clicked();
+            return st::wide_button_h(&mut u, tr!("Continuer", "Continue"), true, 52.0).clicked();
         }
         return false;
     }
     if f.done.is_none() {
         let b = Rect::from_min_max(full.right_bottom() - vec2(130.0, 62.0), full.right_bottom() - vec2(28.0, 26.0));
         let mut u = ui.new_child(egui::UiBuilder::new().max_rect(b).layout(egui::Layout::right_to_left(egui::Align::Center)));
-        return st::pill(&mut u, st::Btn::Ghost, "Masquer", true).on_hover_text("Le travail continue, tu peux te servir de la Toolbox en attendant").clicked();
+        return st::pill(&mut u, st::Btn::Ghost, tr!("Masquer", "Hide"), true).on_hover_text(tr!("Le travail continue, tu peux te servir de la Toolbox en attendant", "The work goes on, you can use the Toolbox in the meantime")).clicked();
     }
     false
 }
@@ -331,11 +336,11 @@ pub fn rehearse(app: &mut App, what: &str) {
     let files = what == "files";
     app.run_job(move |pr| {
         let wait = |s: f32| std::thread::sleep(std::time::Duration::from_secs_f32(s));
-        if files { for m in ["Fabrication de l'apworld OoT Remake depuis ton jeu…", "Lecture du jeu…", "Essai de tes réglages…", "Catalogue : jeu d'options 1/16"] { pr.report(m); wait(1.6); } }
+        if files { for m in [tr!("Fabrication de l'apworld OoT Remake depuis ton jeu…", "Making the OoT Remake apworld from your game…"), tr!("Lecture du jeu…", "Reading the game…"), tr!("Essai de tes réglages…", "Trying your settings…"), "Catalogue : jeu d'options 1/16"] { pr.report(m); wait(1.6); } }
         else { pr.report("Je range la partie actuelle et j'installe celle choisie…"); wait(0.6); pr.report("Mise à jour du profil Longshot…"); wait(0.4); }
         Ok(())
-    }, move |app, _| if files { files_ready(app, "Link", std::path::Path::new("Archipelago Link"), false) } else { party_ready(app, "Partie d'essai") });
-    if files { start_files(app, "Archipelago Link") } else { start_party(app, "Partie d'essai", match what { "standard" => "Standard", "solo" => "Randomizer", _ => "Archipelago" }) }
+    }, move |app, _| if files { files_ready(app, "Link", std::path::Path::new("Archipelago Link"), false) } else { party_ready(app, tr!("Partie d'essai", "Trial playthrough")) });
+    if files { start_files(app, "Archipelago Link") } else { start_party(app, tr!("Partie d'essai", "Trial playthrough"), match what { "standard" => "Standard", "solo" => "Randomizer", _ => "Archipelago" }) }
 }
 
 #[cfg(test)]
@@ -372,5 +377,15 @@ mod tests {
         let elbow = (-0.95 + 0.8 * (-67.8f32).to_radians().cos(), 2.75 + 0.8 * (-67.8f32).to_radians().sin());
         let (dx, dz) = turn(1.55, -0.27, (-4.6f32).to_radians());
         assert!((elbow.0 + dx - HIT.0).abs() < 0.06 && (elbow.1 + dz - HIT.1).abs() < 0.08, "{} {}", elbow.0 + dx, elbow.1 + dz);
+    }
+
+    #[test]
+    fn elbow_bends_the_right_way_all_along() {
+        let check = |f: &Smith| { let (up, up2) = f.swing(); let (a, b) = arm(up, up2); let bend = b - a; assert!((35.0..=110.0).contains(&bend), "elbow at {bend} degrees, arm {up} forearm {up2}"); };
+        let mut f = smith(false);
+        for _ in 0..600 { f.advance(1.0 / 120.0); check(&f); }
+        f.done = Some(Default::default());
+        for _ in 0..600 { f.advance(1.0 / 120.0); check(&f); }
+        assert!(f.ready.is_some());
     }
 }

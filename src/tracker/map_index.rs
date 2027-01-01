@@ -75,7 +75,7 @@ fn markers(block: &Value, floor: Option<&str>) -> Vec<Value> {
         if a.get("IsVisible").and_then(|v| v.as_bool()) == Some(false) { continue; }
         let to = a.get("Location").and_then(|v| v.as_str()).unwrap_or("");
         let icon = a.get("IconType").and_then(|v| v.as_i64()).unwrap_or(0);
-        out.push(json!({"kind": if icon == 1 { "dungeon" } else { "exit" }, "label": if to.is_empty() { "Sortie".to_string() } else { format!("Vers {}", crate::gui::labels::zone(to)) },
+        out.push(json!({"kind": if icon == 1 { "dungeon" } else { "exit" }, "label": if to.is_empty() { "Sortie".to_string() } else { format!("Vers {}", crate::gui::labels::zone_fr(to)) },
             "x": w[0], "y": w[1], "z": w[2], "floor": floor, "icon": icon, "shop": Value::Null, "rotate": a.get("IconRotate").and_then(|v| v.as_f64()).unwrap_or(0.0)}));
     }
     for f in block.get("Facility").and_then(|v| v.as_array()).cloned().unwrap_or_default() {
@@ -536,7 +536,7 @@ impl Seen {
 
 pub fn ensure_index(nup: &Path, report: &dyn Fn(&str)) -> Result<Value> {
     if let Some(c) = load_cached(Some(nup)) { return Ok(c); }
-    if !nup.is_file() { bail!("Choisis le fichier du jeu (.nup) dans Configuration pour placer les checks sur la carte."); }
+    if !nup.is_file() { bail!(trf!("Choisis le fichier du jeu (.nup) dans Configuration pour placer les checks sur la carte.", "Choose the game file (.nup) in Setup to place the checks on the map.")); }
     let index = scan_game(nup, report)?;
     let file = cache_path();
     std::fs::create_dir_all(file.parent().unwrap())?;

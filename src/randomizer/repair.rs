@@ -90,13 +90,13 @@ pub fn free_button_icons(seed: &Path) -> Result<bool> {
 pub fn repair_installed(mods: &Path, nup: &Path) -> Result<usize> {
     let all: Vec<_> = std::fs::read_dir(mods)?.flatten().map(|e| e.path()).collect();
     let mut icons = 0;
-    for seed in &all { if free_button_icons(seed).context("Les boutons de ta manette n'ont pas pu être rétablis sur l'ocarina dans cette seed")? { icons += 1; } }
+    for seed in &all { if free_button_icons(seed).context(tr!("Les boutons de ta manette n'ont pas pu être rétablis sur l'ocarina dans cette seed", "Your controller's buttons could not be restored on the ocarina in this seed"))? { icons += 1; } }
     let pedestals: Vec<_> = all.iter().filter(|p| needs_repair(p)).collect();
     let poes: Vec<_> = all.iter().filter(|p| crate::pyjson::read(&p.join("manifest.json")).is_ok_and(|m| poes_to_repair(&m).is_some())).collect();
     if pedestals.is_empty() && poes.is_empty() { return Ok(icons); }
     let game = crate::game::gamefs::GameFs::open(nup)?;
-    for seed in &pedestals { repair_pedestal(seed, &game.dicts).context("Le socle de l'Épée de Légende n'a pas pu être réparé dans cette seed : Link adulte pourrait ne pas redevenir enfant sans elle")?; }
-    for seed in &poes { repair_big_poes(seed, &game.dicts).context("Le collectionneur de Gros Poes n'a pas pu être réparé dans cette seed : il pourrait ne jamais donner son objet")?; }
+    for seed in &pedestals { repair_pedestal(seed, &game.dicts).context(tr!("Le socle de l'Épée de Légende n'a pas pu être réparé dans cette seed : Link adulte pourrait ne pas redevenir enfant sans elle", "The Master Sword pedestal could not be repaired in this seed: adult Link might not become a child again without it"))?; }
+    for seed in &poes { repair_big_poes(seed, &game.dicts).context(tr!("Le collectionneur de Gros Poes n'a pas pu être réparé dans cette seed : il pourrait ne jamais donner son objet", "The Big Poe collector could not be repaired in this seed: they might never give their item"))?; }
     Ok(icons + pedestals.len() + poes.len())
 }
 

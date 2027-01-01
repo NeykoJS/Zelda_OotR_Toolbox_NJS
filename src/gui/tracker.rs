@@ -1,5 +1,6 @@
 //! Tracker: a background thread follows the running game (memory, every second) and the
 //! newest save, the page shows the checks in French. Never what a location holds.
+use crate::i18n::plural;
 use crate::logic::rules::Watched;
 use super::app::App;
 use super::labels;
@@ -233,13 +234,13 @@ pub fn source_of(app: &App) -> Option<Source> {
 
 impl Service {
     pub fn start(source: Source, slot: String, mods: String, nup: String, show_all: bool, ctx: egui::Context) -> Service {
-        let key = match &source { Source::Seed(p) | Source::Vanilla(p) => format!("{}|{slot}|{mods}", p.display()) };
+        let key = match &source { Source::Seed(p) | Source::Vanilla(p) => format!("{}|{slot}|{mods}|{}", p.display(), crate::i18n::en()) };
         let view = Arc::new(Mutex::new(Watched::<View>::default()));
-        if let Ok(mut v) = view.lock() { v.status = "Démarrage du tracker…".into(); }
+        if let Ok(mut v) = view.lock() { v.status = tr!("Démarrage du tracker…", "Starting the tracker…").into(); }
         let (tx, rx) = channel();
         let v2 = view.clone();
         let c2 = ctx.clone();
-        let maps = Arc::new(Mutex::new(MapShared { status: "Lecture des cartes du jeu…".into(), ..Default::default() }));
+        let maps = Arc::new(Mutex::new(MapShared { status: tr!("Lecture des cartes du jeu…", "Reading the game's maps…").into(), ..Default::default() }));
         let (map_tx, map_rx) = channel();
         let m2 = maps.clone();
         let c3 = ctx.clone();
@@ -347,13 +348,13 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<Watched<View>
         Source::Seed(d) => (d.clone(), None),
         Source::Vanilla(c) => match crate::pyjson::read(c) {
             Ok(v) => (crate::paths::state_dir(), Some(v)),
-            Err(e) => return set_error(format!("Catalogue du 100 % illisible : {e}")),
+            Err(e) => return set_error(trf!("Catalogue du 100 % illisible : {e}", "100% catalogue unreadable: {e}")),
         },
     };
     let live: Box<dyn crate::tracker::auto_tracker::LiveSource> = Box::new(LiveGameData::new());
     let mut session = match TrackerSession::new(&dir, &slot, "", Some(live), None, vanilla.as_ref()) {
         Ok(s) => s,
-        Err(e) => return set_error(format!("Tracker indisponible : {e}")),
+        Err(e) => return set_error(trf!("Tracker indisponible : {e}", "Tracker unavailable: {e}")),
     };
     let chests = session.checks.iter().any(|c| c["category"] == "full_chests");
     let names: Vec<(String, String, String)> = session.checks.iter().filter(|c| !is_ghost(c, chests)).map(|c| (
@@ -456,7 +457,7 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<Watched<View>
         let keys = session.keys().into_iter().map(|(d, small, boss)| (
             labels::dungeon(&d),
             small.map(|(f, t)| format!("{f} / {t}")).unwrap_or_else(|| "—".into()),
-            match boss { Some(true) => "Clé du boss".into(), Some(false) => "–".into(), None => "Pas de boss".into() })).collect();
+            match boss { Some(true) => tr!("Clé du boss", "Boss Key").into(), Some(false) => "–".into(), None => tr!("Pas de boss", "No boss").into() })).collect();
         let newly: Vec<String> = match &previous_done {
             Some(prev) => rows.iter().filter(|r| auto.contains(&r.id) && !prev.contains(&r.id) && told(&r.id)).map(|r| r.name.clone()).collect(),
             None => vec![],
@@ -466,7 +467,7 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<Watched<View>
             let mut newly_done = std::mem::take(&mut v.newly_done);
             newly_done.extend(newly);
             **v = View {
-                ready: true, error: String::new(), status: french_status(&summary.status), live: summary.status.starts_with("Real time"),
+                ready: true, error: String::new(), status: status_text(&summary.status), live: summary.status.starts_with("Real time"),
                 game_running: running, rows, zone, age, inventory, keys, updated: summary.updated_at.clone(), newly_done,
                 completed: session.completed(), goal: session.goal_reached(), blockers, blockers_mixed, plain, hidden: vec![], unlocked: unlocked.clone(), prev_zone: prev_zone.clone(), banc, pos, heading, card: session.card.clone().or_else(fake_card), places: places.clone(),
                 needs: Arc::new(needs.clone()), turn,
@@ -502,8 +503,13 @@ fn is_minigame(name: &str) -> bool {
 /// A manual tick changes the done set without a new save: drop the cached fingerprint.
 fn session_force(_s: &mut TrackerSession) {}
 
-fn french_status(s: &str) -> String {
+fn status_text(s: &str) -> String {
     let mut out = s.to_string();
+    if crate::i18n::en() {
+        for (a, b) in [("No save found yet and the game is not running. Start the game, or choose progress.sav.", "Launch the game and load a save: the tracker follows on its own."),
+            ("Choose the progress.sav file of the game to track.", "No save found yet.")] { out = out.replace(a, b); }
+        return out;
+    }
     for (a, b) in [
         ("Real time (game memory)", "En direct (mémoire du jeu)"),
         ("Synced with the latest save", "À jour avec la dernière sauvegarde"),
@@ -539,6 +545,8 @@ pub struct PageState { pub tab: usize, pub filter: usize, pub query: String, pub
     pub pointed: Option<String>,
     /// Bring this check into view at the next drawing of the map.
     pub look_at: Option<String>,
+    /// The green card, and the unlock it tells.
+    card: st::LoopCard,
     pub atlas: super::atlas::State }
 
 impl PageState {
@@ -615,9 +623,9 @@ fn follow_target(app: &mut App) {
 /// Ticking by hand is asked first: in an Archipelago game the server is told at once.
 fn ask_tick(app: &mut App, r: &CheckRow) {
     let id = r.id.clone();
-    let mut text = format!("« {} » ({}) sera compté comme fait, sans que le jeu l'ait confirmé.", r.name, r.zone_fr);
-    if app.ext.ap_client.is_some() { text += " Il part aussi tout de suite au serveur Archipelago, et cet envoi ne s'annule pas."; }
-    app.dialog = Some(super::app::Dialog::Confirm { title: "Cocher ce check à la main ?".into(), text, ok: "Oui, le cocher".into(),
+    let mut text = trf!("« {} » ({}) sera compté comme fait, sans que le jeu l'ait confirmé.", "“{}” ({}) will count as done, without the game having confirmed it.", r.name, r.zone_fr);
+    if app.ext.ap_client.is_some() { text += tr!(" Il part aussi tout de suite au serveur Archipelago, et cet envoi ne s'annule pas.", " It also goes straight to the Archipelago server, and that cannot be undone."); }
+    app.dialog = Some(super::app::Dialog::Confirm { title: tr!("Cocher ce check à la main ?", "Tick this check by hand?").into(), text, ok: tr!("Oui, le cocher", "Yes, tick it").into(),
         on_ok: Some(Box::new(move |app: &mut App| if let Some(t) = &app.tracker { t.tick(&id, true); })) });
 }
 
@@ -626,7 +634,7 @@ pub fn ensure_service(app: &mut App) {
     let Some(source) = source_of(app) else { app.tracker = None; return; };
     let slot = app.party_context.as_ref().map(|p| p.id()).unwrap_or_else(|| "standard".into());
     let mods = app.mods.trim().to_string();
-    let key = match &source { Source::Seed(p) | Source::Vanilla(p) => format!("{}|{slot}|{mods}", p.display()) };
+    let key = match &source { Source::Seed(p) | Source::Vanilla(p) => format!("{}|{slot}|{mods}|{}", p.display(), crate::i18n::en()) };
     if app.ext.party_job_paused { app.tracker = None; return; }
     if app.tracker.as_ref().map(|t| t.key != key).unwrap_or(true) {
         app.tracker = Some(Service::start(source, slot, mods, app.nup.clone(), app.pref(SHOW_ALL, false), app.ctx.clone()));
@@ -659,7 +667,7 @@ pub fn drain_events(app: &mut App) {
     }
     let news: Vec<String> = t.view.lock().map(|mut v| if v.newly_done.is_empty() { vec![] } else { std::mem::take(&mut v.newly_done) }).unwrap_or_default();
     if let Some(last) = news.last() {
-        let text = if news.len() == 1 { format!("Check fait : {last}") } else { format!("{} checks faits, dont {last}", news.len()) };
+        let text = if news.len() == 1 { trf!("Check fait : {last}", "Check done: {last}") } else { trf!("{} checks faits, dont {last}", "{} checks done, including {last}", news.len()) };
         app.notify(text);
     }
 }
@@ -669,23 +677,23 @@ fn window_of(page: egui::Rect) -> egui::Rect {
     egui::Rect::from_min_max(page.min - Vec2::new(64.0, 100.0), page.max + Vec2::new(48.0, 24.0))
 }
 
-fn plural(n: usize, one: &str, many: &str) -> String { format!("{n} {}", if n > 1 { many } else { one }) }
+
 
 pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     let Some(service) = &app.tracker else {
-        st::head(ui, "Tracker", "Rien à suivre pour l'instant", "");
+        st::head(ui, "Tracker", tr!("Rien à suivre pour l'instant", "Nothing to track yet"), "");
         st::panel().show(ui, |ui| {
             ui.set_width(ui.available_width().min(620.0));
             let msg = if app.party_context.as_ref().map(|p| p.is_standard()).unwrap_or(true) && !catalogue_path().is_file() {
-                format!("Le catalogue du 100 % manque : place vanilla_catalogue.json dans {}.", crate::paths::state_dir().display())
-            } else { "Choisis une partie dans Parties : le tracker la suit tout seul dès que le jeu tourne.".into() };
+                trf!("Le catalogue du 100 % manque : place vanilla_catalogue.json dans {}.", "The 100% catalogue is missing: put vanilla_catalogue.json in {}.", crate::paths::state_dir().display())
+            } else { tr!("Choisis une partie dans Parties : le tracker la suit tout seul dès que le jeu tourne.", "Choose a playthrough in Playthroughs: the tracker follows it on its own as soon as the game runs.").into() };
             st::body(ui, &msg);
         });
         return;
     };
     let v = service.snapshot();
     if !v.error.is_empty() {
-        st::head(ui, "Tracker", "Le tracker n'a pas pu démarrer", "");
+        st::head(ui, "Tracker", tr!("Le tracker n'a pas pu démarrer", "The tracker could not start"), "");
         st::panel().show(ui, |ui| st::body(ui, &v.error));
         return;
     }
@@ -704,18 +712,18 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     let ap = app.ext.ap_client.is_some();
     if let Some(m) = &model { super::gamemap::floor_bar(app, ui, &v, m, egui::pos2(win.right() - 426.0, win.top() + 160.0)); }
     if let Some(s) = app.tracker.as_ref().map(|s| s.maps.lock().map(|m| (m.status.clone(), m.error.clone())).unwrap_or_default()) {
-        let msg = if !s.0.is_empty() { s.0 } else if !s.1.is_empty() { format!("Carte du jeu indisponible : {}", s.1) } else { String::new() };
+        let msg = if !s.0.is_empty() { s.0 } else if !s.1.is_empty() { trf!("Carte du jeu indisponible : {}", "Game map unavailable: {}", s.1) } else { String::new() };
         if !msg.is_empty() { ui.painter().text(egui::pos2(win.left() + 56.0, win.bottom() - 126.0), egui::Align2::LEFT_BOTTOM, msg, st::text(12.0), st::MUTED); }
     }
 
     // ---- top left: where Link comes from, where he is
     {
         let p = ui.painter().with_clip_rect(win);
-        let from = if global { "Carte globale".to_string() }
-            else if app.tracker_page.zone_pick.is_some() { "Zone choisie".to_string() }
+        let from = if global { tr!("Carte globale", "World map").to_string() }
+            else if app.tracker_page.zone_pick.is_some() { tr!("Zone choisie", "Chosen zone").to_string() }
             else if let Some(z) = v.prev_zone.as_ref().filter(|p| Some(*p) != here.as_ref()) { labels::zone(z) }
             else if let Some(r) = here.as_deref().and_then(super::map::region_name) { r.to_string() }
-            else if v.game_running { "Jeu lancé".into() } else { "Jeu fermé".into() };
+            else if v.game_running { tr!("Jeu lancé", "Game running").into() } else { tr!("Jeu fermé", "Game closed").into() };
         let y = win.top() + 128.0;
         let g = p.layout_no_wrap(from, st::text(14.0), st::MUTED);
         let mut x = win.left() + 56.0;
@@ -728,7 +736,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             if b > a { p.line_segment([egui::pos2(a, y), egui::pos2(b, y)], egui::Stroke::new(2.0, st::GOLD)); }
             d += 8.0;
         }
-        let name = here.as_ref().map(|z| labels::zone(z)).unwrap_or_else(|| "Tout Hyrule".into());
+        let name = here.as_ref().map(|z| labels::zone(z)).unwrap_or_else(|| tr!("Tout Hyrule", "All of Hyrule").into());
         let size = (38.0f32).min(38.0 * (win.right() - 430.0 - r - 14.0) / p.layout_no_wrap(name.clone(), st::title(38.0), st::TEXT).size().x);
         let g = p.layout_no_wrap(name, st::title(size), st::TEXT);
         let at = egui::pos2(r + 14.0, y - g.size().y / 2.0);
@@ -736,18 +744,19 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
         p.galley(at, g, st::TEXT);
     }
 
-    // ---- the green card that comes back every 9 s: what the last item opened
+    // ---- the green card that comes back every two minutes: what the last item opened
     let in_here = |z: &String| here.as_ref().map(|h| super::gamemap::on_map(h, z)).unwrap_or(false);
     let (title, sub) = match v.unlocked.last() {
-        Some(u) => (format!("{} trouvé : {} débloqué{}", u.item, plural(u.zones.len(), "check", "checks"), if u.zones.len() > 1 { "s" } else { "" }),
-                    if global { "Dans tout Hyrule".into() } else { format!("Dont {} dans cette zone", u.zones.iter().filter(|z| in_here(z)).count()) }),
+        Some(u) => (trf!("{} trouvé : {}", "{} found: {}", u.item, plural(u.zones.len(), tr!("check débloqué", "check unlocked"), tr!("checks débloqués", "checks unlocked"))),
+                    if global { tr!("Dans tout Hyrule", "Across Hyrule").into() } else { trf!("Dont {} dans cette zone", "{} of them in this zone", u.zones.iter().filter(|z| in_here(z)).count()) }),
         None => {
             let open = v.rows.iter().filter(|r| r.state == "available").count();
             let local = v.rows.iter().filter(|r| r.state == "available" && in_here(&r.zone)).count();
-            (format!("{} accessible{}", plural(open, "check", "checks"), if open > 1 { "s" } else { "" }), if global { "Dans tout Hyrule".into() } else { format!("Dont {local} dans cette zone") })
+            (plural(open, tr!("check accessible", "check available"), tr!("checks accessibles", "checks available")), if global { tr!("Dans tout Hyrule", "Across Hyrule").into() } else { trf!("Dont {local} dans cette zone", "{local} of them in this zone") })
         }
     };
-    let (op, dy) = st::loop_card(t);
+    let last = v.unlocked.last().map(|u| (v.unlocked.len(), u.item.clone()));
+    let (op, dy) = app.tracker_page.card.at(ui.input(|i| i.time), last);
     if op > 0.01 {
         egui::Area::new(egui::Id::new("tracker-loop")).order(egui::Order::Middle).fixed_pos(win.min + Vec2::new(56.0, 160.0 + dy)).show(ui.ctx(), |ui| {
             ui.set_opacity(op);
@@ -773,8 +782,8 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     views.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         let live = !global && app.tracker_page.zone_pick.is_none();
-        if st::view_pill(ui, "Suivre Link", live).clicked() { app.tracker_page.follow(); }
-        if st::view_pill(ui, "Tout Hyrule", global).clicked() { app.tracker_page.global = true; app.tracker_page.look_at = None; }
+        if st::view_pill(ui, tr!("Suivre Link", "Follow Link"), live).clicked() { app.tracker_page.follow(); }
+        if st::view_pill(ui, tr!("Tout Hyrule", "All of Hyrule"), global).clicked() { app.tracker_page.global = true; app.tracker_page.look_at = None; }
     });
     let mut bar = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(egui::pos2(win.left() + 56.0, win.bottom() - 72.0), Vec2::new(win.width() - 470.0, 36.0))));
     bar.set_clip_rect(win);
@@ -783,23 +792,23 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.x = 8.0;
         // The legend leaves its place to the buttons in a small window.
         if ui.available_width() > 700.0 {
-            st::bar_pill(ui, "Accessible", st::TEXT, Some(st::GREEN), false);
-            st::bar_pill(ui, "☾ Nuit seulement", st::NIGHT, None, false);
+            st::bar_pill(ui, tr!("Accessible", "Available"), st::TEXT, Some(st::GREEN), false);
+            st::bar_pill(ui, tr!("☾ Nuit seulement", "☾ Night only"), st::NIGHT, None, false);
         }
         st::bar_pill(ui, &format!("{done} / {total}"), st::MUTED, None, false);
-        if let Some(a) = v.age { st::bar_pill(ui, if a == "child" { "Link : enfant" } else { "Link : adulte" }, st::TEXT, None, false); }
+        if let Some(a) = v.age { st::bar_pill(ui, if a == "child" { tr!("Link : enfant", "Link: child") } else { tr!("Link : adulte", "Link: adult") }, st::TEXT, None, false); }
         let sound = app.ext.sound.unwrap_or_else(|| app.pref("pref_sound", true));
-        if st::bar_pill(ui, if sound { "♪ Son activé" } else { "♪ Son coupé" }, if sound { st::TEXT } else { st::MUTED }, None, true).clicked() {
+        if st::bar_pill(ui, if sound { tr!("♪ Son activé", "♪ Sound on") } else { tr!("♪ Son coupé", "♪ Sound off") }, if sound { st::TEXT } else { st::MUTED }, None, true).clicked() {
             app.ext.sound = Some(!sound);
         }
-        if st::bar_pill(ui, if app.ext.map_window { "Rattacher la carte" } else { "Détacher la carte" }, st::TEXT, None, true).clicked() { app.ext.map_window = !app.ext.map_window; }
+        if st::bar_pill(ui, if app.ext.map_window { tr!("Rattacher la carte", "Attach the map") } else { tr!("Détacher la carte", "Detach the map") }, st::TEXT, None, true).clicked() { app.ext.map_window = !app.ext.map_window; }
         if app.ext.artifact.as_ref().map(|d| d.join("spoiler.txt").is_file()).unwrap_or(false) && st::bar_pill(ui, "Spoiler…", st::MUTED, None, true).clicked() { spoiler = true; }
     });
     if spoiler {
         if let Some(path) = app.ext.artifact.as_ref().map(|d| d.join("spoiler.txt")) {
-            app.dialog = Some(super::app::Dialog::Confirm { title: "Ouvrir le spoiler ?".into(),
-                text: "Le spoiler dit ce que contient chaque endroit de la seed. Il gâche la surprise : à n'ouvrir que si tu es bloqué.".into(),
-                ok: "Ouvrir le spoiler".into(), on_ok: Some(Box::new(move |app: &mut App| app.open_path(&path))) });
+            app.dialog = Some(super::app::Dialog::Confirm { title: tr!("Ouvrir le spoiler ?", "Open the spoiler?").into(),
+                text: tr!("Le spoiler dit ce que contient chaque endroit de la seed. Il gâche la surprise : à n'ouvrir que si tu es bloqué.", "The spoiler says what every place in the seed holds. It ruins the surprise: only open it if you are stuck.").into(),
+                ok: tr!("Ouvrir le spoiler", "Open the spoiler").into(), on_ok: Some(Box::new(move |app: &mut App| app.open_path(&path))) });
         }
     }
 
@@ -819,18 +828,18 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
         let d = in_zone.iter().filter(|r| r.state == "done").count();
         let p = ui.painter().clone();
         let base = head.top() + 15.0;
-        let label = p.text(egui::pos2(head.left() + 4.0, base + 3.5), egui::Align2::LEFT_CENTER, if here.is_some() { "Dans cette zone" } else { "Dans tout Hyrule" }, st::text(14.0), st::MUTED);
+        let label = p.text(egui::pos2(head.left() + 4.0, base + 3.5), egui::Align2::LEFT_CENTER, if here.is_some() { tr!("Dans cette zone", "In this zone") } else { tr!("Dans tout Hyrule", "Across Hyrule") }, st::text(14.0), st::MUTED);
         let all = p.text(egui::pos2(head.right() - 4.0, base), egui::Align2::RIGHT_CENTER, format!(" / {}", in_zone.len()), st::title(24.0), st::TEXT);
         p.text(egui::pos2(all.left(), base), egui::Align2::RIGHT_CENTER, d.to_string(), st::title(24.0), st::GOLD);
         if app.tracker_page.zone_pick.is_some() || global {
             let r = egui::Rect::from_min_size(egui::pos2(label.right() + 10.0, label.center().y - 12.0), Vec2::new(88.0, 24.0));
             let resp = ui.interact(r, egui::Id::new("follow-link"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             p.rect(r, 12.0, st::alpha(st::GOLD, if resp.hovered() { 0.18 } else { 0.08 }), egui::Stroke::new(1.0, st::alpha(st::GOLD, 0.4)), egui::StrokeKind::Inside);
-            p.text(r.center(), egui::Align2::CENTER_CENTER, "Suivre Link", st::extra(11.0), st::GOLD);
+            p.text(r.center(), egui::Align2::CENTER_CENTER, tr!("Suivre Link", "Follow Link"), st::extra(11.0), st::GOLD);
             if resp.clicked() { app.tracker_page.follow(); }
         }
     }
-    app.tracker_page.tab = st::segmented(ui, &["Checks", "Inventaire", "Clés"], app.tracker_page.tab, 28.0);
+    app.tracker_page.tab = st::segmented(ui, &["Checks", tr!("Inventaire", "Inventory"), tr!("Clés", "Keys")], app.tracker_page.tab, 28.0);
     match app.tracker_page.tab {
         0 => {
             let night: Vec<&&CheckRow> = in_zone.iter().filter(|r| r.night && r.state != "done").collect();
@@ -840,8 +849,8 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("☾").font(st::text(16.0)).color(st::NIGHT));
-                        ui.add(egui::Label::new(RichText::new(format!("{} d'ici n'apparai{} que la nuit. Attends la nuit, ou joue le Chant du soleil.",
-                            plural(night.len(), "Skulltula", "Skulltulas"), if night.len() > 1 { "ssent" } else { "t" })).font(st::text(12.0))).wrap());
+                        ui.add(egui::Label::new(RichText::new(trf!(("{} d'ici n'apparai{} que la nuit. Attends la nuit, ou joue le Chant du soleil.", plural(night.len(), "Skulltula", "Skulltulas"), if night.len() > 1 { "ssent" } else { "t" }),
+                            ("{} here only at night. Wait for the night, or play the Sun's Song.", plural(night.len(), "Skulltula", "Skulltulas")))).font(st::text(12.0))).wrap());
                     });
                 });
             }
@@ -850,9 +859,9 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             let next = target.as_ref().or(near.as_ref().map(|n| &n.0)).or_else(|| super::map::next_check(&v, v.zone.as_deref().or(here.as_deref())));
             if let Some(next) = next {
                 let far = target.as_ref().and_then(|t| model.as_ref().and_then(|m| super::gamemap::distance_to(m, &t.id))).or(near.as_ref().map(|n| n.1));
-                let place = if let Some(d) = far { format!("à {} m", d.round()) } else if !global && in_here(&next.zone) { "dans cette zone".to_string() } else { format!("à {}", next.zone_fr) };
+                let place = if let Some(d) = far { trf!("à {} m", "{} m away", d.round()) } else if !global && in_here(&next.zone) { tr!("dans cette zone", "in this zone").to_string() } else { trf!("à {}", "in {}", next.zone_fr) };
                 let needs = if target.is_some() { app.tracker.as_ref().and_then(|t| t.needs(&v, next)).filter(|n| !n.is_empty()) } else { None };
-                let needs = needs.map(|n| ui.painter().layout(format!("Il te faut : {}", n.join(" + ")), st::text(12.0), st::GOLD, ui.available_width() - 88.0));
+                let needs = needs.map(|n| ui.painter().layout(trf!("Il te faut : {}", "You need: {}", n.join(" + ")), st::text(12.0), st::GOLD, ui.available_width() - 88.0));
                 let h_needs = needs.as_ref().map(|g| g.size().y + 5.0).unwrap_or(0.0);
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 48.0 + h_needs), egui::Sense::click());
                 let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.15);
@@ -865,7 +874,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - if target.is_some() { 84.0 } else { 58.0 });
                     ui.painter().layout_job(job)
                 };
-                ui.painter().galley(egui::pos2(rect.left() + 48.0, rect.top() + 9.0), one(format!("{} · {place}", if target.is_some() { "Ton objectif" } else { "Prochain check conseillé" }), st::extra(11.0), st::GOLD), st::GOLD);
+                ui.painter().galley(egui::pos2(rect.left() + 48.0, rect.top() + 9.0), one(format!("{} · {place}", if target.is_some() { tr!("Ton objectif", "Your goal") } else { tr!("Prochain check conseillé", "Suggested next check") }), st::extra(11.0), st::GOLD), st::GOLD);
                 ui.painter().galley(egui::pos2(rect.left() + 48.0, rect.top() + 25.0), one(next.name.clone(), st::extra(13.0), st::TEXT), st::TEXT);
                 if let Some(g) = needs { ui.painter().galley(egui::pos2(rect.left() + 48.0, rect.top() + 45.0), g, st::GOLD); }
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { show = Some(next.clone()); }
@@ -873,13 +882,13 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     let x = egui::Rect::from_center_size(egui::pos2(rect.right() - 18.0, rect.top() + 24.0), Vec2::splat(26.0));
                     let resp = ui.interact(x, egui::Id::new("target-off"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                     ui.painter().text(x.center(), egui::Align2::CENTER_CENTER, "✕", st::extra(12.0), if resp.hovered() { st::TEXT } else { st::MUTED });
-                    if resp.on_hover_text("Revenir au check conseillé").clicked() { app.tracker_page.target = None; }
+                    if resp.on_hover_text(tr!("Revenir au check conseillé", "Back to the suggested check")).clicked() { app.tracker_page.target = None; }
                 }
             }
-            st::field_sized(ui, &mut app.tracker_page.query, "Chercher un check…", Vec2::new(ui.available_width(), 30.0), 15.0, 12.0, false);
+            st::field_sized(ui, &mut app.tracker_page.query, tr!("Chercher un check…", "Search a check…"), Vec2::new(ui.available_width(), 30.0), 15.0, 12.0, false);
             let filters: [(&str, fn(&CheckRow) -> bool); 4] = [
-                ("Tous", |_| true), ("Accessibles", |r| r.state == "available" || r.state == "partial"),
-                ("Bloqués", |r| r.state == "blocked" || r.state == "unknown"), ("Faits", |r| r.state == "done")];
+                (tr!("Tous", "All"), |_| true), (tr!("Accessibles", "Available"), |r| r.state == "available" || r.state == "partial"),
+                (tr!("Bloqués", "Blocked"), |r| r.state == "blocked" || r.state == "unknown"), (tr!("Faits", "Done"), |r| r.state == "done")];
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let w = (ui.available_width() - 18.0) / 4.0;
@@ -898,10 +907,10 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                 let all = v.hidden.is_empty();
                 let n = if all { in_zone.iter().filter(|r| !r.mixed).count() } else { hidden_here };
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 20.0), egui::Sense::click());
-                let label = if all { "Tous les lieux sont affichés".to_string() } else if n == 0 { "Checks mélangés seulement".into() } else { format!("Checks mélangés seulement · {}", plural(n, "autre ici", "autres ici")) };
+                let label = if all { tr!("Tous les lieux sont affichés", "All places are shown").to_string() } else if n == 0 { tr!("Checks mélangés seulement", "Shuffled checks only").into() } else { trf!("Checks mélangés seulement · {}", "Shuffled checks only · {}", plural(n, tr!("autre ici", "other here"), tr!("autres ici", "others here"))) };
                 ui.painter().text(rect.left_center() + Vec2::new(4.0, 0.0), egui::Align2::LEFT_CENTER, label, st::text(12.0), st::MUTED);
-                ui.painter().text(rect.right_center() - Vec2::new(4.0, 0.0), egui::Align2::RIGHT_CENTER, if all { "Masquer les autres" } else { "Tout afficher" }, st::extra(12.0), if resp.hovered() { st::GOLD } else { st::TEXT });
-                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Les autres lieux gardent leur objet du jeu normal").clicked() { switch = Some(!all); }
+                ui.painter().text(rect.right_center() - Vec2::new(4.0, 0.0), egui::Align2::RIGHT_CENTER, if all { tr!("Masquer les autres", "Hide the others") } else { tr!("Tout afficher", "Show all") }, st::extra(12.0), if resp.hovered() { st::GOLD } else { st::TEXT });
+                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr!("Les autres lieux gardent leur objet du jeu normal", "The other places keep the item of the normal game")).clicked() { switch = Some(!all); }
             }
             let q = crate::paths::casefold(app.tracker_page.query.trim());
             let f = filters[app.tracker_page.filter].1;
@@ -921,7 +930,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             let list_h = (ui.available_height() - box_h).max(80.0);
             egui::ScrollArea::vertical().id_salt("checks").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
-                if shown.is_empty() { st::small(ui, if in_zone.is_empty() && hidden_here > 0 { "Aucun check mélangé ici." } else { "Aucun check ici avec ce filtre." }); }
+                if shown.is_empty() { st::small(ui, if in_zone.is_empty() && hidden_here > 0 { tr!("Aucun check mélangé ici.", "No shuffled check here.") } else { tr!("Aucun check ici avec ce filtre.", "No check here with this filter.") }); }
                 for r in shown {
                     let row_id = egui::Id::new(("check-row", &r.id));
                     let row_h: f32 = ui.ctx().data(|d| d.get_temp(row_id)).unwrap_or(37.0);
@@ -938,7 +947,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                             let dot = egui::Rect::from_center_size(egui::pos2(slot.center().x, ui.min_rect().top() + row_h / 2.0), Vec2::splat(22.0));
                             let resp = ui.interact(dot, row_id.with("dot"), egui::Sense::click());
                             st::state_dot(ui.painter(), dot.center(), r.state, r.manual);
-                            let tip = if r.manual { "Décocher" } else if r.state == "done" { "Fait (lu dans le jeu)" } else { "Cocher à la main" };
+                            let tip = if r.manual { tr!("Décocher", "Untick") } else if r.state == "done" { tr!("Fait (lu dans le jeu)", "Done (read in the game)") } else { tr!("Cocher à la main", "Tick by hand") };
                             if resp.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                 if r.manual { untick = Some(r.id.clone()); } else if r.state != "done" { tick = Some((**r).clone()); }
                             }
@@ -950,31 +959,31 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                                 let g = ui.painter().layout(r.name.clone(), st::semi(14.0), egui::Color32::PLACEHOLDER, ui.available_width());
                                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), g.size().y), egui::Sense::click());
                                 ui.painter().galley(rect.min, g, if resp.hovered() || chosen { st::GOLD } else { color });
-                                let tip = if r.state == "done" { "Voir sur la carte" } else { "En faire le prochain objectif et le voir sur la carte" };
+                                let tip = if r.state == "done" { tr!("Voir sur la carte", "See on the map") } else { tr!("En faire le prochain objectif et le voir sur la carte", "Make it the next goal and see it on the map") };
                                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() { aim = Some((**r).clone()); }
                                 ui.horizontal_wrapped(|ui| {
                                     ui.spacing_mut().item_spacing.x = 6.0;
-                                    let (txt, c) = if r.manual { ("Coché à la main".to_string(), st::MUTED) }
-                                        else if r.state == "done" { ("Fait".to_string(), st::MUTED) }
-                                        else if let Some(n) = &r.need { (format!("Il te faut : {n}"), st::GOLD) }
+                                    let (txt, c) = if r.manual { (tr!("Coché à la main", "Ticked by hand").to_string(), st::MUTED) }
+                                        else if r.state == "done" { (tr!("Fait", "Done").to_string(), st::MUTED) }
+                                        else if let Some(n) = &r.need { (trf!("Il te faut : {n}", "You need: {n}"), st::GOLD) }
                                         // Several items missing: worked out for the rows on screen only.
                                         else if let Some(n) = if r.state == "blocked" { app.tracker.as_ref().and_then(|t| t.needs(&v, r)) } else { None } {
-                                            if n.is_empty() { ("Pas encore accessible · condition non connue".to_string(), st::MUTED) } else { (format!("Il te faut : {}", n.join(" + ")), st::GOLD) }
+                                            if n.is_empty() { (tr!("Pas encore accessible · condition non connue", "Not available yet · unknown condition").to_string(), st::MUTED) } else { (trf!("Il te faut : {}", "You need: {}", n.join(" + ")), st::GOLD) }
                                         }
-                                        else { (match r.state { "available" => "Accessible", "partial" => "En partie accessible", "blocked" => "Pas encore accessible", _ => "Accès inconnu" }.to_string(),
+                                        else { (match r.state { "available" => tr!("Accessible", "Available"), "partial" => tr!("En partie accessible", "Partly available"), "blocked" => tr!("Pas encore accessible", "Not available yet"), _ => tr!("Accès inconnu", "Access unknown") }.to_string(),
                                             match r.state { "available" | "partial" => st::GREEN, _ => st::MUTED }) };
                                     ui.label(RichText::new(txt).font(if c == st::GREEN { st::semi(12.0) } else { st::text(12.0) }).color(c));
-                                    if r.night { st::tag(ui, "☾ Nuit", st::NIGHT); }
+                                    if r.night { st::tag(ui, tr!("☾ Nuit", "☾ Night"), st::NIGHT); }
                                     if let Some(a) = r.age { st::tag(ui, a, st::MUTED); }
-                                    if r.minigame { st::tag(ui, "Mini-jeu", st::GOLD); }
+                                    if r.minigame { st::tag(ui, tr!("Mini-jeu", "Minigame"), st::GOLD); }
                                 });
                                 if here.is_none() { ui.label(RichText::new(&r.zone_fr).font(st::text(11.0)).color(st::MUTED)); }
                                 if r.state != "done" && v.places.as_ref().map(|p| !p.contains_key(&r.id)).unwrap_or(false) && !model.as_ref().map(|m| m.points.iter().any(|p| p.row.id == r.id)).unwrap_or(false) {
-                                    ui.label(RichText::new("Pas de point précis sur la carte").font(st::text(11.0)).color(st::MUTED));
+                                    ui.label(RichText::new(tr!("Pas de point précis sur la carte", "No exact point on the map")).font(st::text(11.0)).color(st::MUTED));
                                 }
-                                if r.night && r.state != "done" { ui.label(RichText::new("Visible seulement la nuit").font(st::text(11.0)).color(st::NIGHT)); }
+                                if r.night && r.state != "done" { ui.label(RichText::new(tr!("Visible seulement la nuit", "Only visible at night")).font(st::text(11.0)).color(st::NIGHT)); }
                             });
-                            if badge { ui.label(RichText::new("AP").font(st::extra(11.0)).color(st::GOLD)).on_hover_text("Envoyé au serveur Archipelago"); }
+                            if badge { ui.label(RichText::new("AP").font(st::extra(11.0)).color(st::GOLD)).on_hover_text(tr!("Envoyé au serveur Archipelago", "Sent to the Archipelago server")); }
                         });
                     });
                     ui.ctx().data_mut(|d| d.insert_temp(row_id, row.response.rect.height() - 14.0));
@@ -986,18 +995,18 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 8.0;
                     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 18.0), egui::Sense::hover());
-                    ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, "Ce qui te bloque", st::extra(13.0), st::GOLD);
+                    ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, tr!("Ce qui te bloque", "What blocks you"), st::extra(13.0), st::GOLD);
                     for (item, n, _) in blockers {
                         let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 19.0), egui::Sense::hover());
                         ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, item, st::extra(14.0), st::TEXT);
                         ui.painter().text(r.right_center(), egui::Align2::RIGHT_CENTER, n.to_string(), st::extra(14.0), st::GOLD);
-                        ui.painter().text(r.right_center() - Vec2::new(40.0, 0.0), egui::Align2::RIGHT_CENTER, "débloque", st::text(12.0), st::MUTED);
+                        ui.painter().text(r.right_center() - Vec2::new(40.0, 0.0), egui::Align2::RIGHT_CENTER, tr!("débloque", "unlocks"), st::text(12.0), st::MUTED);
                     }
                 });
             }
         }
         1 if v.card.is_some() => {
-            st::small(ui, "Lu dans ta sauvegarde, rien à cocher");
+            st::small(ui, tr!("Lu dans ta sauvegarde, rien à cocher", "Read from your save, nothing to tick"));
             egui::ScrollArea::vertical().id_salt("inv").auto_shrink([false, false]).show(ui, |ui| {
                 let cell = ((ui.available_width() - 32.0) / 9.0).floor();
                 super::savecard::grid(ui, v.card.as_ref(), cell);
@@ -1010,7 +1019,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             });
         }
         1 => {
-            st::small(ui, "Lu dans ta sauvegarde, rien à cocher");
+            st::small(ui, tr!("Lu dans ta sauvegarde, rien à cocher", "Read from your save, nothing to tick"));
             egui::ScrollArea::vertical().id_salt("inv").auto_shrink([false, false]).show(ui, |ui| {
                 let w = (ui.available_width() - 18.0) / 4.0;
                 for chunk in v.inventory.chunks(4) {
@@ -1033,7 +1042,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             });
         }
         _ => {
-            st::small(ui, "Petites clés en main, total trouvé, clé du boss");
+            st::small(ui, tr!("Petites clés en main, total trouvé, clé du boss", "Small keys in hand, total found, boss key"));
             egui::ScrollArea::vertical().id_salt("keys").auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 for (d, k, b) in &v.keys {
@@ -1042,7 +1051,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(d).font(st::semi(13.0)));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                ui.add_sized([62.0, 16.0], egui::Label::new(RichText::new(b).font(st::extra(12.0)).color(if b == "Clé du boss" { st::GREEN } else { st::DONE })));
+                                ui.add_sized([62.0, 16.0], egui::Label::new(RichText::new(b).font(st::extra(12.0)).color(if b == tr!("Clé du boss", "Boss Key") { st::GREEN } else { st::DONE })));
                                 ui.label(RichText::new(k).font(st::text(12.0)).color(st::MUTED));
                             });
                         });
@@ -1079,6 +1088,22 @@ mod tests {
     fn view(rows: Vec<CheckRow>) -> View {
         let mixed: HashSet<String> = rows.iter().filter(|r| r.mixed).map(|r| r.id.clone()).collect();
         View { plain: plain_count(&mixed, rows.len()), completed: rows.iter().filter(|r| r.state == "done").map(|r| r.id.clone()).collect(), rows, ..Default::default() }
+    }
+
+    #[test]
+    fn the_green_card_comes_back_every_two_minutes() {
+        let mut card = st::LoopCard::default();
+        let (bow, hook) = (Some((1, "Arc".to_string())), Some((2, "Grappin".to_string())));
+        let mut shown = |now: f64, last: &Option<(usize, String)>| card.at(now, last.clone()).0 > 0.01;
+        assert!(shown(50.0, &bow) | shown(51.0, &bow));
+        for now in [59.0, 68.0, 100.0, 169.0] { assert!(!shown(now, &bow), "{now}"); }
+        shown(170.5, &bow);
+        assert!(shown(171.5, &bow) && !shown(200.0, &bow));
+        // A new item does not wait for the two minutes, then starts them again.
+        shown(210.0, &hook);
+        assert!(shown(211.0, &hook) && !shown(291.0, &hook));
+        shown(330.0, &hook);
+        assert!(shown(331.0, &hook));
     }
 
     #[test]

@@ -29,17 +29,17 @@ pub fn check_supported_game(nup: &Nup) -> Result<()> {
     let found: BTreeMap<u64, u32> = nup.packages.iter().map(|p| (p.0, p.4)).collect();
     if !found.contains_key(&base) {
         let ids: Vec<String> = found.keys().map(|t| format!("{t:016X}")).collect();
-        bail!("Ce fichier n'est pas Ocarina of Time ({TITLE}). Jeux trouvés : {}.", if ids.is_empty() { "aucun".into() } else { ids.join(", ") });
+        bail!(trf!("Ce fichier n'est pas Ocarina of Time ({TITLE}). Jeux trouvés : {}.", "This file is not Ocarina of Time ({TITLE}). Games found: {}.", if ids.is_empty() { tr!("aucun", "none").into() } else { ids.join(", ") }));
     }
     let merged = !found.contains_key(&update) && found.len() == 1 && found[&base] == UPDATE_VERSION;
     if !found.contains_key(&update) && !merged {
-        bail!("La mise à jour du jeu manque dans le .nup. Refais le dump du jeu avec sa mise à jour v{UPDATE_VERSION}.");
+        bail!(trf!("La mise à jour du jeu manque dans le .nup. Refais le dump du jeu avec sa mise à jour v{UPDATE_VERSION}.", "The game update is missing from the .nup. Dump the game again with its v{UPDATE_VERSION} update."));
     }
     let version = if merged { found[&base] } else { found[&update] };
-    if version != UPDATE_VERSION { bail!("Mise à jour v{version} du jeu non prise en charge : il faut la v{UPDATE_VERSION}."); }
-    let main = nup.read(if merged { "0/exefs/main" } else { "1/exefs/main" }).map_err(|_| anyhow!("Le .nup n'a pas de exefs/main dans la mise à jour."))?;
+    if version != UPDATE_VERSION { bail!(trf!("Mise à jour v{version} du jeu non prise en charge : il faut la v{UPDATE_VERSION}.", "Game update v{version} is not supported: v{UPDATE_VERSION} is needed.")); }
+    let main = nup.read(if merged { "0/exefs/main" } else { "1/exefs/main" }).map_err(|_| anyhow!(trf!("Le .nup n'a pas de exefs/main dans la mise à jour.", "The .nup has no exefs/main in the update.")))?;
     if main.len() < 0x60 || &main[..4] != b"NSO0" || hex::encode(&main[0x40..0x60]) != BUILD {
-        bail!("Version du jeu non prise en charge (build différent). Refais le dump du jeu original et de sa mise à jour, sans mods.");
+        bail!(trf!("Version du jeu non prise en charge (build différent). Refais le dump du jeu original et de sa mise à jour, sans mods.", "Game version not supported (different build). Dump the original game and its update again, without mods."));
     }
     Ok(())
 }
@@ -90,7 +90,7 @@ fn add_tracking_markers(g: &mut Gen, report: &dyn Fn(&str)) -> Result<BTreeMap<S
 
 /// generate_qol_files: (romfs files, manifest).
 pub fn generate_qol_files(nup_path: &Path, intro_skip: bool, fast_chests: bool, tracking_markers: bool, report: &dyn Fn(&str)) -> Result<(BTreeMap<String, Vec<u8>>, Value)> {
-    if !(intro_skip || fast_chests || tracking_markers) { bail!("Choisis au moins une option : l'intro passable, les coffres rapides ou les marqueurs de suivi."); }
+    if !(intro_skip || fast_chests || tracking_markers) { bail!(trf!("Choisis au moins une option : l'intro passable, les coffres rapides ou les marqueurs de suivi.", "Choose at least one option: skippable intro, fast chests or tracking markers.")); }
     report("Vérification du jeu…");
     let game = GameFs::open(nup_path)?;
     check_supported_game(&game.nup)?;
@@ -142,11 +142,11 @@ pub fn install_warnings(title_dir: &Path, manifest: &Value) -> Vec<String> {
     let mut seeds: Vec<String> = std::fs::read_dir(title_dir).map(|r| r.flatten().map(|e| e.path()).filter(|p| is_randomizer_seed(p)).map(|p| crate::fsutil::name_of(&p)).collect()).unwrap_or_default();
     seeds.sort();
     if !seeds.is_empty() {
-        warnings.push(format!("Une seed du randomizer est installée ({}). Elle contient déjà son propre confort de jeu, et l'émulateur désactive {QOL_FOLDER} tant qu'une seed est active.", seeds.join(", ")));
+        warnings.push(trf!("Une seed du randomizer est installée ({}). Elle contient déjà son propre confort de jeu, et l'émulateur désactive {QOL_FOLDER} tant qu'une seed est active.", "A randomizer seed is installed ({}). It already has its own quality of life options, and the emulator turns {QOL_FOLDER} off while a seed is active.", seeds.join(", ")));
     }
     let shared = conflicting_mods(title_dir, manifest, QOL_FOLDER);
     if !shared.is_empty() {
-        warnings.push(format!("D'autres mods changent les mêmes fichiers : {}. Un seul peut s'appliquer : désactive les autres.", shared.join(", ")));
+        warnings.push(trf!("D'autres mods changent les mêmes fichiers : {}. Un seul peut s'appliquer : désactive les autres.", "Other mods change the same files: {}. Only one can apply: turn the others off.", shared.join(", ")));
     }
     warnings
 }
@@ -179,7 +179,7 @@ pub fn install_qol(nup_path: &Path, title_dir: &Path, intro_skip: bool, fast_che
     let title_dir = validate_mod_directory(title_dir)?;
     let destination = title_dir.join(QOL_FOLDER);
     if destination.exists() && !is_qol_install(&destination) {
-        bail!("Un dossier {QOL_FOLDER} existe déjà dans les mods et n'a pas été installé par la Toolbox. Déplace-le ailleurs, puis réessaie.");
+        bail!(trf!("Un dossier {QOL_FOLDER} existe déjà dans les mods et n'a pas été installé par la Toolbox. Déplace-le ailleurs, puis réessaie.", "A {QOL_FOLDER} folder already exists in the mods and was not installed by the Toolbox. Move it elsewhere, then try again."));
     }
     let (files, manifest) = generate_qol_files(nup_path, intro_skip, fast_chests, tracking_markers, report)?;
     let warnings = install_warnings(&title_dir, &manifest);

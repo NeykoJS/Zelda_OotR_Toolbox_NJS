@@ -1,217 +1,221 @@
 # OoT Remake Toolbox
 
-Randomizer, carte interactive et Archipelago pour le remake de *The Legend of Zelda: Ocarina of Time*, joué sur PC avec [Longshot](https://longshot.magicbean.dev/).
+**English** · [Français](README.fr.md)
 
-![Page d'accueil de la Toolbox](docs/captures/accueil.webp)
+Randomizer, interactive map and Archipelago for the remake of *The Legend of Zelda: Ocarina of Time*, played on PC with [Longshot](https://longshot.magicbean.dev/).
 
-- **Randomizer solo** : quatre préréglages, de 168 à 1017 checks.
-- **Archipelago** : création des fichiers pour l'hôte, connexion au serveur, envoi et réception des objets pendant la partie.
-- **Tracker** : la carte suit Link et montre ce qui est accessible, bloqué ou déjà fait. **Tout Hyrule** montre toutes les zones ensemble.
-- **Minimap du jeu** : les checks restants se dessinent directement dessus (F9 pour les masquer).
-- **Notifications en jeu** : les objets trouvés, envoyés et reçus s'affichent par-dessus le jeu.
-- **Parties** : chaque partie garde sa seed et ses sauvegardes.
-- **Confort de jeu** : Turbo A, « Passer avec X » et ocarina automatique, à allumer dans la page **Mods**.
+![The Toolbox home page](docs/captures/en/home.webp)
 
-L'interface est en français. Windows 10 ou 11, 64 bits.
+- **Solo randomizer**: four presets, from 168 to 1017 checks.
+- **Archipelago**: makes the files for the host, connects to the server, sends and receives items while you play.
+- **Tracker**: the map follows Link and shows what is available, blocked or already done. **All of Hyrule** shows every zone at once.
+- **In-game minimap**: the checks left are drawn right on it (F9 hides them).
+- **In-game notifications**: items found, sent and received show up over the game.
+- **Playthroughs**: each one keeps its own seed and saves.
+- **Quality of life**: Turbo A, Skip with X and automatic ocarina, turned on from the **Mods** page.
 
-**Sommaire** : [Installation](#installation) · [Les menus](#les-menus) · [Pendant le jeu](#pendant-le-jeu) · [Mise à jour](#mise-à-jour) · [Bon à savoir](#bon-à-savoir) · [Compiler](#compiler) · [Licence](#licence)
+The interface is in English and French. Windows 10 or 11, 64-bit.
 
-**Les menus** : [Accueil](#accueil) · [Configuration](#configuration) · [Parties](#parties) · [Mods](#mods) · [Tracker](#tracker) · [Nouvelle seed](#nouvelle-seed) · [Archipelago](#archipelago) · [Aide](#aide)
+**Contents**: [Installation](#installation) · [The pages](#the-pages) · [While you play](#while-you-play) · [Updating](#updating) · [Good to know](#good-to-know) · [Building](#building) · [License](#license)
+
+**The pages**: [Home](#home) · [Setup](#setup) · [Playthroughs](#playthroughs) · [Mods](#mods) · [Tracker](#tracker) · [New seed](#new-seed) · [Archipelago](#archipelago) · [Help](#help)
 
 ## Installation
 
-Il faut votre propre copie du jeu : un seul fichier `.nup` qui contient le jeu **et** sa mise à jour v131072. Ce projet ne fournit ni le jeu, ni clé, ni lien pour l'obtenir.
+You need your own copy of the game: a single `.nup` file that holds the game **and** its v131072 update. This project provides neither the game, nor keys, nor a link to get it.
 
-1. Téléchargez **Zelda-portable.zip** dans les [Releases](https://github.com/NeykoJS/Zelda_OotR_Toolbox_NJS/releases) et décompressez-le où vous voulez, hors de « Program Files ».
-2. Mettez votre fichier `.nup` dans le dossier `GAME`.
-3. Ouvrez **OoT Remake Toolbox.exe** et cliquez sur **Préparer Longshot**.
-4. Dans Longshot, créez un profil, choisissez le fichier du dossier `GAME`, puis lancez la construction de la version **4.2.0**. Comptez une dizaine de minutes, une seule fois.
-5. Revenez dans la Toolbox : elle a trouvé Longshot toute seule. Cliquez sur **Lancer le jeu**, ou créez une seed dans **Nouvelle seed**.
+1. Download **Zelda-portable.zip** from the [Releases](https://github.com/NeykoJS/Zelda_OotR_Toolbox_NJS/releases) and extract it wherever you like, outside “Program Files”.
+2. Put your `.nup` file in the `GAME` folder.
+3. Open **OoT Remake Toolbox.exe** and click **Set up Longshot**.
+4. In Longshot, create a profile, choose the file in the `GAME` folder, then start building version **4.2.0**. It takes about ten minutes, only once.
+5. Come back to the Toolbox: it has found Longshot on its own. Click **Launch the game**, or create a seed in **New seed**.
 
 ```
 Zelda portable\
   OoT Remake Toolbox.exe
-  GAME\                 votre fichier .nup
-  Longshot\             le lanceur Longshot, déjà réglé en mode portable
+  GAME\                 your .nup file
+  Longshot\             the Longshot launcher, already in portable mode
 ```
 
-Windows peut afficher un avertissement au premier lancement, car ni la Toolbox ni Longshot ne sont signés. L'empreinte SHA-256 du téléchargement est donnée avec chaque version.
+Windows may show a warning the first time, because neither the Toolbox nor Longshot is signed. The SHA-256 of each download is given with every release.
 
-Le dossier peut être déplacé en entier. Ne le partagez pas après l'avoir utilisé : il contient alors des fichiers tirés de votre jeu.
+You can move the whole folder. Do not share it once you have used it: it then holds files taken from your game.
 
-## Les menus
+## The pages
 
-La barre du haut mène aux huit pages. À droite, un voyant indique si le jeu est prêt.
+The bar at the top leads to the eight pages. On the right, a light tells you whether the game is ready.
 
-Les captures viennent de parties d'exemple. Elles ont été faites sans le fichier du jeu : chez vous, la carte du tracker utilise les images de votre propre jeu, et les objets s'affichent avec leurs icônes au lieu de lettres.
+The Toolbox follows the language of Windows the first time: French if Windows is in French, English otherwise. You can change it at any time in **Setup**. The game and the seeds are the same in both languages.
 
-### Accueil
+The screenshots come from sample playthroughs. They were taken without the game file: on your PC, the tracker map uses the pictures of your own game, and items show their icons instead of letters.
 
-La page de la capture en haut de ce document, pour reprendre où vous en étiez.
+### Home
 
-- La partie active, sa progression et la dernière session.
-- **Lancer le jeu** démarre Longshot avec cette partie, **Ouvrir le tracker** affiche la carte.
-- Le prochain check conseillé : un endroit accessible tout de suite.
-- Vos autres parties, et **+ Nouvelle partie**.
-- Un message quand une nouvelle version de la Toolbox existe.
+The page at the top of this document, to pick up where you left off.
 
-### Configuration
+- The active playthrough, its progress and the last session.
+- **Launch the game** starts Longshot with this playthrough, **Open the tracker** shows the map.
+- The suggested next check: a place you can reach right now.
+- Your other playthroughs, and **+ New playthrough**.
+- A message when a new version of the Toolbox exists.
 
-![Configuration : le dossier de Longshot, les vérifications et les préférences](docs/captures/configuration.webp)
+### Setup
 
-À gauche, le dossier de Longshot et l'état de l'installation : version de Longshot, fichier `.nup`, sauvegardes, client Archipelago et mises à jour. **Parcourir** permet de choisir un autre dossier.
+![Setup: the Longshot folder, the checks of the installation and the preferences](docs/captures/en/setup.webp)
 
-Les préférences :
+On the left, the Longshot folder and the state of the installation: Longshot version, `.nup` file, saves, Archipelago client and updates. **Browse** lets you choose another folder.
 
-| Préférence | Effet |
+At the top of the preferences, **Français** and **English** change the language right away.
+
+| Preference | What it does |
 | --- | --- |
-| Notifications en jeu | Affiche les objets trouvés, envoyés et reçus par-dessus le jeu |
-| Fermer la Toolbox au lancement | Elle se rouvre quand vous quittez le jeu |
-| Son quand un check se débloque | Un son signale un nouvel endroit accessible |
-| Checks sur la minimap | Dessine les checks restants sur la minimap du jeu (F9 pour les masquer) |
-| Carte toujours au premier plan | Garde la carte détachée au-dessus du jeu |
-| Copie de sécurité des sauvegardes | Une copie avant chaque lancement, les 5 dernières sont gardées |
-| Mises à jour au démarrage | Cherche une nouvelle version à l'ouverture |
-| Versions de test | Propose aussi les versions pas encore finales |
+| In-game notifications | Shows items found, sent and received over the game |
+| Minimize the Toolbox at launch | It comes back when you quit the game |
+| Sound when a check unlocks | A small magic chime tells you that a new place can be reached |
+| Checks on the game's minimap | Draws the checks left on the game's minimap (F9 hides them) |
+| Map always on top | Keeps the detached map above the game |
+| Back up the saves | One copy before each launch, the last 5 are kept |
+| Updates at startup | Looks for a new version when the Toolbox opens |
+| Test versions | Also offers versions that are not final yet |
 
-### Parties
+### Playthroughs
 
-![Parties : les colonnes Standard, Randomizer et Archipelago](docs/captures/parties.webp)
+![Playthroughs: the Standard, Randomizer and Archipelago columns](docs/captures/en/playthroughs.webp)
 
-Chaque partie garde sa seed et ses sauvegardes. Elles sont rangées en trois colonnes : **Standard** (le jeu tel quel), **Randomizer** (seeds solo) et **Archipelago** (parties à plusieurs).
+Each playthrough keeps its own seed and saves. They are sorted in three columns: **Standard** (the game as it is), **Randomizer** (solo seeds) and **Archipelago** (games with other players).
 
-- **Choisir** rend une partie active : c'est elle que Longshot lancera.
-- Le menu **⋯** permet de renommer la partie, d'ouvrir son dossier, de la vérifier, de copier ses sauvegardes ou de la supprimer.
-- **+ Nouvelle partie** crée une partie standard, une seed ou une partie Archipelago, ou importe une seed existante.
-- **Corbeille** garde les parties supprimées : vous pouvez les restaurer ou les effacer pour de bon.
-- En bas, le résumé de la sauvegarde active : cœurs, Skulltulas, rubis, objets, pierres, médaillons et chants.
+- **Choose** makes a playthrough active: it is the one Longshot will start.
+- The **⋯** menu renames the playthrough, opens its folder, verifies it, copies its saves or deletes it.
+- **+ New playthrough** creates a standard playthrough, a seed or an Archipelago game, or imports an existing seed.
+- **Trash** keeps deleted playthroughs: you can restore them or erase them for good.
+- At the bottom, a summary of the active save: hearts, Skulltulas, rupees, items, stones, medallions and songs.
 
 ### Mods
 
-![Mods : les mods installés et les options de confort](docs/captures/mods.webp)
+![Mods: the installed mods and the quality of life options](docs/captures/en/mods.webp)
 
-La liste des mods de Longshot et leur état. Il n'y a rien à activer à la main : la Toolbox met en place ceux de la partie choisie et range les autres.
+The list of Longshot's mods and their state. There is nothing to turn on by hand: the Toolbox puts in place those of the chosen playthrough and stores the others.
 
-**Confort de jeu** sert à toutes les parties : ces options restent actives à côté du mod de la seed. Elles sont éteintes au départ, et Longshot demande votre accord une seule fois par mod, au lancement du jeu.
+**Quality of life** works with every playthrough: these options stay on next to the seed's mod. They are off at first, and Longshot asks for your approval once per mod, when the game starts.
 
-- **Turbo A** : garder A enfoncé fait défiler les dialogues. Les scènes doublées gardent le rythme de la voix.
-- **Passer avec X** : garder X enfoncé un peu plus d'une seconde passe une scène. Certaines demandent un deuxième appui.
-- **Ocarina automatique** : ocarina en main, gardez ZL (L2 ou LT) pour ouvrir la liste des chants. Gauche et droite de la croix directionnelle choisissent un chant déjà appris, bas le joue. B arrête. Vos touches réassignées dans Longshot sont suivies, mais « Commandes de l'ocarina » doit rester sur « Switch 2 » et les lignes « Note d'ocarina » doivent rester vides.
+- **Turbo A**: hold A to scroll through dialogue. Voiced scenes keep the pace of the voices.
+- **Skip with X**: hold X for a little over a second to skip a scene. Some ask for a second press.
+- **Automatic ocarina**: with the ocarina out, hold ZL (L2 or LT) to open the song list. Left and right on the D-pad choose a song you have learned, down plays it. B stops. Buttons you remapped in Longshot are followed, but the ocarina controls must stay on “Switch 2” and the ocarina note lines must stay empty.
 
-**Sans randomizer** concerne les parties standard : intro passable (une scène du début, pas la tapisserie) et coffres sans cinématique. Ce mod, OoT_QoL, est mis de côté avec une seed et remis avec une partie standard. Fermez le jeu avant de cliquer sur **Mettre à jour les réglages**. Pour une seed, ces choix se font dans **Nouvelle seed**.
+**Without randomizer** is for standard playthroughs: skippable intro (one early scene, not the tapestry) and chests without cutscene. This mod, OoT_QoL, is set aside with a seed and put back with a standard playthrough. Close the game before clicking **Update the settings**. For a seed, these choices are made in **New seed**.
 
 ### Tracker
 
-![Tracker : la carte du Village Cocorico et la liste des checks](docs/captures/tracker.webp)
+![Tracker: the map of Kakariko Village and the list of checks](docs/captures/en/tracker.webp)
 
-La carte montre les checks de la zone, et la liste explique ce qui manque pour chacun. Le tracker ne montre jamais ce qu'un endroit contient.
+The map shows the checks of the zone, and the list explains what is missing for each one. The tracker never shows what a place contains.
 
-| Sur la carte | Signification |
+| On the map | Meaning |
 | --- | --- |
-| Point vert | Accessible maintenant |
-| Point gris | Bloqué, il manque quelque chose |
-| Anneau | Déjà fait |
-| Lune | Seulement la nuit |
+| Green dot | Available now |
+| Grey dot | Blocked, something is missing |
+| Ring | Already done |
+| Moon | Only at night |
 
-- **Suivre Link** change de zone et d'étage avec lui, **Tout Hyrule** montre toutes les zones ensemble.
-- Les onglets **Checks**, **Inventaire** et **Clés** séparent les endroits, vos objets et les clés de donjon.
-- La recherche et les filtres **Tous**, **Accessibles**, **Bloqués** et **Faits** réduisent la liste.
-- Cliquez sur le nom d'un check pour en faire votre objectif : la Toolbox indique ce qu'il vous faut.
-- **Ce qui te bloque** indique combien de checks chaque objet manquant débloquerait.
-- Les checks se cochent tout seuls pendant la partie. Vous pouvez aussi en cocher un à la main, après confirmation. Dans une partie Archipelago, il est envoyé aussitôt aux autres joueurs, sans retour possible.
-- **Détacher la carte** l'ouvre dans sa propre fenêtre.
-- **Spoiler…** ouvre le fichier qui donne la solution de la seed, seulement après confirmation.
+- **Follow Link** changes zone and floor with him, **All of Hyrule** shows every zone at once.
+- The **Checks**, **Inventory** and **Keys** tabs separate the places, your items and the dungeon keys.
+- The search field and the **All**, **Available**, **Blocked** and **Done** filters shorten the list.
+- Click the name of a check to make it your goal: the Toolbox tells you what you need.
+- **What blocks you** tells how many checks each missing item would unlock.
+- Checks are ticked on their own while you play. You can also tick one by hand, after a confirmation. In an Archipelago game it is sent to the other players at once, and cannot be taken back.
+- **Detach the map** opens it in its own window.
+- **Spoiler…** opens the file that gives the solution of the seed, only after a confirmation.
 
-### Nouvelle seed
+### New seed
 
-![Nouvelle seed en solo : les préréglages et les réglages](docs/captures/nouvelle-seed-solo.webp)
+![New solo seed: the presets and the settings](docs/captures/en/new-seed-solo.webp)
 
-Choisissez **Randomizer solo** ou **Archipelago**, partez d'un préréglage, puis changez ce que vous voulez.
+Choose **Solo randomizer** or **Archipelago**, start from a preset, then change what you want.
 
-| Préréglage | Checks | Solo | Archipelago |
+| Preset | Checks | Solo | Archipelago |
 | --- | --- | --- | --- |
-| Par défaut | 168 | Conseillé | |
-| 100 % | 369 | Oui | |
-| 100 %+ | 429 | Oui | |
-| Archipelago | 369 | | Conseillé |
-| Archipelago+ | 429 | | Oui |
-| Tout mélangé | 1017 | Oui | Oui |
+| Default | 168 | Suggested | |
+| 100% | 369 | Yes | |
+| 100%+ | 429 | Yes | |
+| Archipelago | 369 | | Suggested |
+| Archipelago+ | 429 | | Yes |
+| Everything shuffled | 1017 | Yes | Yes |
 
-Les réglages sont rangés par catégorie : **Logique**, **Monde**, **Objectif**, **Objets**, **Donjons**, **Âmes** et **Confort**. Un clic passe à la valeur suivante, un clic droit revient à la précédente.
+The settings are sorted by category: **Logic**, **World**, **Goal**, **Items**, **Dungeons**, **Souls** and **Quality of life**. A click moves to the next value, a right click goes back to the previous one.
 
-**Copier le code** et **Coller un code** partagent vos réglages avec un ami, **Importer un YAML** reprend un fichier Archipelago, et **Seed au hasard** tire une autre seed avec les mêmes réglages.
+**Copy code** and **Paste code** share your settings with a friend, **Import a YAML** takes an Archipelago file, and **Random seed** draws another seed with the same settings.
 
-![Nouvelle seed en mode Archipelago](docs/captures/nouvelle-seed-archipelago.webp)
+![New seed in Archipelago mode](docs/captures/en/new-seed-archipelago.webp)
 
-En mode Archipelago, une catégorie de plus règle votre nom de joueur et les options communes à tous les jeux. **Créer les fichiers** prépare ce qu'il faut envoyer à l'hôte.
+In Archipelago mode, one more category holds your player name and the options shared by every game. **Create the files** prepares what to send to the host.
 
-![Animation affichée pendant la création d'une seed](docs/captures/creation-seed.webp)
+![Animation shown while a seed is made](docs/captures/en/seed-creation.webp)
 
-En solo, **Créer la seed** lance la fabrication. L'animation suit l'avancement, et **Masquer** la cache sans rien arrêter.
+In solo, **Create the seed** starts the work. The animation follows the progress, and **Hide** hides it without stopping anything.
 
 ### Archipelago
 
-![Archipelago : la connexion, les joueurs et les échanges](docs/captures/archipelago.webp)
+![Archipelago: the connection, the players and the feed](docs/captures/en/archipelago.webp)
 
-Pour jouer à plusieurs, chacun dans son monde, avec des objets mélangés entre tous.
+To play with others, each in their own world, with items shuffled between everyone.
 
-1. Dans **Nouvelle seed**, choisissez **Archipelago**, puis **Créer les fichiers**, et envoyez-les à l'hôte.
-2. Quand l'hôte a généré la partie et l'a mise en ligne, téléchargez votre patch `.aprmk` sur la page de la partie (**Download Patch File**).
-3. Glissez-le dans la page **Archipelago** : l'adresse du serveur et le pseudo se remplissent.
-4. Connectez-vous, lancez le jeu et chargez la sauvegarde de cette partie. Les objets reçus n'arrivent qu'une fois la sauvegarde chargée.
+1. In **New seed**, choose **Archipelago**, then **Create the files**, and send them to the host.
+2. Once the host has generated the game and put it online, download your `.aprmk` patch from the room page (**Download Patch File**).
+3. Drag it into the **Archipelago** page: the server address and the player name fill in.
+4. Connect, launch the game and load the save of this playthrough. Received items only arrive once the save is loaded.
 
-Pour une nouvelle partie, l'hôte et tous les joueurs du remake doivent avoir la Toolbox 1.3.0 ou une version plus récente. Une partie déjà commencée continue sans rien refaire.
+For a new game, the host takes the `oot_remake.apworld` file of the latest version, and everyone who plays the remake has Toolbox 1.3.0 or newer. A game already started goes on without doing anything again.
 
-- **Joueurs** montre la progression et la présence de chacun.
-- **Anti-blocage automatique** renvoie les objets qui ne sont pas arrivés et vérifie que votre jeu correspond à la partie du serveur.
-- **Échanges** liste les objets envoyés et reçus, avec un champ pour le chat et les commandes.
-- **Indices** demande où se trouve un objet, contre des points gagnés en faisant des checks.
+- **Players** shows everyone's progress and who is online.
+- **Anti-softlock** sends again the items that did not arrive and verifies that your game matches the one on the server.
+- **Feed** lists the items sent and received, with a field for chat and commands.
+- **Hints** asks where an item is, for points earned by doing checks.
 
-![Onglet Indices de la page Archipelago](docs/captures/archipelago-indices.webp)
+![Hints tab of the Archipelago page](docs/captures/en/archipelago-hints.webp)
 
-### Aide
+### Help
 
-![Aide : les guides et les questions fréquentes](docs/captures/aide.webp)
+![Help: the guides and the frequent questions](docs/captures/en/help.webp)
 
-Trois guides courts (**Ta première seed**, **Jouer avec des amis**, **Lire la carte**) et les réponses aux questions fréquentes.
+Three short guides (**Your first seed**, **Play with friends**, **Read the map**) and the answers to frequent questions.
 
-## Pendant le jeu
+## While you play
 
-![Notifications : objet envoyé, reçu et trouvé](docs/captures/notifications.webp)
+![Notifications: item sent, received and found](docs/captures/en/notifications.webp)
 
-Les notifications s'affichent par-dessus le jeu quand un objet est trouvé, envoyé ou reçu, avec l'endroit et le nombre de checks débloqués.
+Notifications show up over the game when an item is found, sent or received, with the place and the number of checks unlocked.
 
-Les checks restants se dessinent aussi sur la minimap du jeu. **F9** les masque ou les réaffiche.
+The checks left are also drawn on the game's minimap. **F9** hides them or shows them again.
 
-## Mise à jour
+## Updating
 
-La Toolbox demande à GitHub, au démarrage, s'il existe une nouvelle version, et l'affiche sur la page d'accueil. Vous pouvez aussi cliquer sur **Mises à jour** dans **Configuration**. Pas besoin de refaire le dossier portable :
+When it starts, the Toolbox asks GitHub whether a new version exists, and says so on the home page. You can also click **Updates** in **Setup**. There is no need to rebuild the portable folder:
 
-1. Téléchargez **OoT.Remake.Toolbox.exe** seul dans les [Releases](https://github.com/NeykoJS/Zelda_OotR_Toolbox_NJS/releases).
-2. Fermez la Toolbox et supprimez l'ancien exe.
-3. Mettez le nouveau à la même place. Vous pouvez lui redonner le nom « OoT Remake Toolbox.exe ».
+1. Download **OoT.Remake.Toolbox.exe** alone from the [Releases](https://github.com/NeykoJS/Zelda_OotR_Toolbox_NJS/releases).
+2. Close the Toolbox and delete the old exe.
+3. Put the new one in the same place. You can rename it “OoT Remake Toolbox.exe”.
 
-Longshot, le jeu, les parties, les sauvegardes et les réglages ne changent pas. Gardez les dossiers `data`, `Parties`, `GAME` et `Longshot` à côté de l'exe. Une seed déjà créée reste telle quelle.
+Longshot, the game, the playthroughs, the saves and the settings do not change. Keep the `data`, `Parties` (your playthroughs), `GAME` and `Longshot` folders next to the exe. A seed already made stays as it is.
 
-La vérification n'envoie rien sur vous, votre PC ou votre partie : GitHub voit seulement une connexion, comme pour une page web. Elle se désactive dans **Configuration** (« Mises à jour au démarrage »), et la Toolbox marche sans internet.
+This check sends nothing about you, your PC or your playthrough: GitHub only sees a connection, as for a web page. You can turn it off in **Setup** (“Updates at startup”), and the Toolbox works without internet.
 
-## Bon à savoir
+## Good to know
 
-La Toolbox est prévue pour Longshot 4.2.0.
+The Toolbox is made for Longshot 4.2.0.
 
-Les checks de la minimap demandent à la Toolbox de lire l'image du jeu à l'écran. Pour une zone qu'elle ne reconnaît pas, elle garde une petite image du coin du jeu dans `data\app\minimap`, sur votre PC seulement. Signalez un problème dans les [Issues](https://github.com/NeykoJS/Zelda_OotR_Toolbox_NJS/issues), sans y joindre de fichier du jeu.
+To draw the checks on the minimap, the Toolbox reads the picture of the game on the screen. For a zone it does not recognise, it keeps a small picture of the corner of the game in `data\app\minimap`, on your PC only. Report a problem in the [Issues](https://github.com/NeykoJS/Zelda_OotR_Toolbox_NJS/issues), without attaching any game file.
 
-## Compiler
+## Building
 
 ```
 cargo test
 cargo build --release
 ```
 
-Sous Windows, `build.ps1` utilise llvm-mingw. Depuis Linux : `cargo build --release --target x86_64-pc-windows-gnu`, avec mingw-w64.
+On Windows, `build.ps1` uses llvm-mingw. From Linux: `cargo build --release --target x86_64-pc-windows-gnu`, with mingw-w64.
 
-## Licence
+## License
 
-[MIT](LICENSE), sauf les éléments listés dans [CREDITS.md](CREDITS.md). Ce projet repose sur [OotrR](https://github.com/Mozencaz/OotrR) de Mozencaz. Le code a été écrit avec l'aide d'une IA (Claude).
+[MIT](LICENSE), except for what is listed in [CREDITS.md](CREDITS.md). This project is based on [OotrR](https://github.com/Mozencaz/OotrR) by Mozencaz. The code was written with the help of an AI (Claude).
 
-Projet de fans, sans lien avec Nintendo.
+Fan project, not affiliated with Nintendo.
