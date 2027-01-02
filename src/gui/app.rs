@@ -101,7 +101,7 @@ impl App {
         st::apply(&cc.egui_ctx);
         let mut longshot = crate::longshot4::discover(&crate::paths::app_dir());
         let mut saved_mods = state.get("mods_dir").and_then(|v| v.as_str()).unwrap_or("").to_string();
-        if !saved_mods.is_empty() && !Path::new(&saved_mods).is_dir() { saved_mods.clear(); }
+        if !saved_mods.is_empty() && !(Path::new(&saved_mods).is_dir() && crate::paths::in_trial(Path::new(&saved_mods)).is_ok()) { saved_mods.clear(); }
         let mut nup = state.get("game_file").and_then(|v| v.as_str()).unwrap_or("").to_string();
         if !nup.is_empty() && !Path::new(&nup).is_file() { nup.clear(); }
         if let Some(ls) = &longshot {
@@ -130,6 +130,7 @@ impl App {
         super::tracker::ensure_catalogue();
         app.write_state("game_file", Value::from(app.nup.clone()));
         app.write_state("mods_dir", Value::from(app.mods.clone()));
+        app.follow_profile();
         if app.parties_enabled { app.open_library(); }
         // Developer aid: open on a page (OOT_TOOLBOX_PAGE=tracker…) for screenshots.
         if let Ok(k) = std::env::var("OOT_TOOLBOX_PAGE") { if let Some(p) = Page::ALL.iter().find(|p| p.key() == k) { app.page = *p; } }
@@ -138,7 +139,7 @@ impl App {
         // The name of the next seed: the settings code and this name give the same seed again (trials).
         if let Ok(s) = std::env::var("OOT_TOOLBOX_SEEDNAME") { app.ext.seed_text = s; }
         if let Ok(i) = std::env::var("OOT_TOOLBOX_SEEDMODE") { app.ext.seed_mode = i.parse().unwrap_or(0).min(1); }
-        if let Ok(i) = std::env::var("OOT_TOOLBOX_SEEDCAT") { app.ext.seed_cat = i.parse().unwrap_or(0).min(7); }
+        if let Ok(i) = std::env::var("OOT_TOOLBOX_SEEDCAT") { app.ext.seed_cat = i.parse().unwrap_or(0).min(8); }
         if let Some(s) = std::env::var("OOT_TOOLBOX_FORGE").ok().and_then(|s| s.parse().ok()) { super::forge::rehearse(&mut app, s); }
         if let Ok(s) = std::env::var("OOT_TOOLBOX_SMITH") { super::smith::rehearse(&mut app, &s); }
         if let Ok(d) = std::env::var("OOT_TOOLBOX_SEED") {
@@ -172,13 +173,19 @@ impl App {
         i18n::set_english(english);
         self.notices.clear();
         self.status.clear();
+        self.toast = None;
         super::mods::refresh(self);
     }
 
     pub fn open_library(&mut self) {
         self.library = None;
         self.library_error.clear();
-        match PartyLibrary::open(None) { Ok(l) => self.library = Some(Arc::new(l)), Err(e) => self.library_error = e.to_string() }
+        let opened = PartyLibrary::open(None).and_then(|l| {
+            // A portable folder copied as a whole: its games follow its own Longshot, not the one they were copied from.
+            if let Some(home) = crate::longshot4::portable_home(&crate::paths::app_dir()) { l.follow_copy(&home)?; }
+            Ok(l)
+        });
+        match opened { Ok(l) => self.library = Some(Arc::new(l)), Err(e) => self.library_error = e.to_string() }
     }
 
     pub fn active_library(&self) -> Option<Arc<PartyLibrary>> { if self.parties_enabled { self.library.clone() } else { None } }
@@ -250,6 +257,16 @@ impl App {
             self.mods = value.clone();
             self.write_state("mods_dir", Value::from(value));
         }
+        self.follow_profile();
+    }
+
+    /// Longshot's profile is the one of the open game's mods folder, not the last one played in the launcher.
+    fn follow_profile(&mut self) {
+        let Some(now) = self.longshot.as_ref().map(|l| l.profile_dir.clone()) else { return };
+        let Some(mut ls) = crate::longshot4::install_for_mods(Path::new(&self.mods)) else { return };
+        if crate::paths::same_path(&now, &ls.profile_dir) || crate::paths::in_trial(&ls.profile_dir).is_err() { return; }
+        if ls.nup.is_none() && !self.nup.is_empty() { ls.nup = Some(PathBuf::from(&self.nup)); }
+        self.longshot = Some(ls);
     }
     pub fn set_nup(&mut self, value: String) {
         if value != self.nup { self.nup = value.clone(); self.write_state("game_file", Value::from(value)); }
@@ -267,7 +284,7 @@ impl App {
                 if self.parties_enabled && self.library.is_none() { self.open_library(); }
             }
         } else if self.longshot.as_ref().map(|l| l.version.is_empty()).unwrap_or(false) {
-            if let Some(ls) = crate::longshot4::discover(&base) { if !ls.version.is_empty() { self.longshot = Some(ls); } }
+            if let Some(ls) = crate::longshot4::discover(&base) { if !ls.version.is_empty() { self.longshot = Some(ls); self.follow_profile(); } }
         }
         if self.nup.is_empty() {
             let found = self.longshot.as_ref().and_then(|l| l.nup.clone()).or_else(|| crate::pc_port::beside_paths(&base).0);
@@ -295,6 +312,9 @@ impl App {
     /// game folder up to date with the mods, then runs the game.
     pub fn launch_game(&mut self) {
         self.clear_notices();
+        self.follow_profile();
+        let profile = self.longshot.as_ref().map(|l| l.profile_dir.clone()).unwrap_or_default();
+        for p in [PathBuf::from(&self.mods), profile] { if !p.as_os_str().is_empty() { if let Err(e) = crate::paths::in_trial(&p) { return self.error(e); } } }
         super::prefs::before_launch(self);
         // A seed made before 1.3.1 with the common pictures inside, before 1.3.0 with the Master Sword shuffled, or few Big Poes to bring back, is put right before the game starts.
         if self.ext.launching.is_none() && !self.ext.game_running && !self.mods.is_empty() && !self.nup.is_empty() {

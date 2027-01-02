@@ -268,6 +268,9 @@ pub struct CheckState {
     pub missing_souls: Vec<String>,
 }
 
+/// See `TrackerSession::ground`.
+struct Ground { placements: HashMap<String, Option<String>>, counts: HashMap<String, i64>, exist: HashSet<String> }
+
 /// A session observes one selected save; rollbacks replace its automatic state.
 pub struct TrackerSession {
     pub directory: PathBuf,
@@ -297,6 +300,8 @@ pub struct TrackerSession {
     soul_cache: Option<(String, HashMap<String, Vec<String>>)>,
     /// (item, checks it would open) for the missing items, best first; cached by inventory.
     unlocks: Vec<(String, Vec<String>)>,
+    /// Lines of the original game the remake has nothing for: no item waits there.
+    pub ghosts: HashSet<String>,
     unlock_cache: Option<(String, Vec<(String, Vec<String>)>)>,
     /// Places and items of the last availability, for `requirements`.
     inputs: Option<(HashMap<String, Option<String>>, HashMap<String, i64>)>,
@@ -350,7 +355,7 @@ impl TrackerSession {
             manifest, seed_id, slot: slot.into(), checks, save_path: save_path.into(), manual, metadata, known64,
             automatic: HashSet::new(), access: HashMap::new(), soul_reasons: HashMap::new(),
             inventory: (HashMap::new(), HashSet::new()), keys, fingerprint: None, logic: None, logic_error: String::new(),
-            renewables: HashMap::new(), nodes: HashMap::new(), soul_cache: None, unlocks: vec![], unlock_cache: None, inputs: None, observed: false, goal: false, link: "none", source_path: String::new(),
+            renewables: HashMap::new(), nodes: HashMap::new(), soul_cache: None, unlocks: vec![], ghosts: HashSet::new(), unlock_cache: None, inputs: None, observed: false, goal: false, link: "none", source_path: String::new(),
             good_summary: None,
             summary: Summary { status: "Choose a save to enable automatic tracking.".into(), unknown: n, ..Default::default() },
             loader: Box::new(|p: &Path| load_snapshot(p).map_err(|e| e.to_string())),
@@ -647,6 +652,88 @@ impl TrackerSession {
         out
     }
 
+    /// What « Tu es bloqué » judges from: where the items the seed left in place wait, what Link has, and
+    /// every shuffled item there is. `owned`: each item the Archipelago server gave; the save has no flag for some
+    /// (the bracelets, the Lens of Truth, the tunics…). None in a game alone.
+    fn ground(&self, owned: Option<&HashMap<String, usize>>) -> Option<Ground> {
+        let (placements, counts) = self.inputs.as_ref()?;
+        let (mut placements, mut counts) = (placements.clone(), counts.clone());
+        let label = |n: &str| crate::catalog::souls::item_of_label(n).unwrap_or_else(|| n.to_string());
+        let shuffled: HashSet<&str> = self.checks.iter().filter(|c| c["randomized"].as_bool() == Some(true)).map(|c| s(&c["id"])).collect();
+        let mut exist: HashSet<String> = self.metadata.as_ref().and_then(|m| m["checks"].as_object()).into_iter().flatten()
+            .filter(|(g, _)| shuffled.contains(g.as_str())).map(|(_, r)| label(s(&r["item"]))).collect();
+        exist.extend(self.manifest["settings"]["archipelago"]["remote"].as_array().into_iter().flatten().map(|r| label(s(&r["item"]))));
+        let mut given: HashMap<String, i64> = HashMap::new();
+        for (name, n) in owned.into_iter().flatten() {
+            // A key ring brings every small key of its dungeon at once.
+            let (item, n) = match name.strip_prefix("Small Key Ring (") { Some(d) => (format!("Small Key ({d}"), 10), None => (label(name), *n as i64) };
+            *given.entry(item).or_insert(0) += n;
+        }
+        for c in self.checks.iter().filter(|c| c["randomized"].as_bool() != Some(true) && !self.ghosts.contains(s(&c["id"]))) {
+            let (gid, row) = (s(&c["id"]), self.meta_check(s(&c["id"])));
+            let Some(place) = self.place(gid, s(&c["name"]), &placements) else { continue };
+            let item = row.map(|r| s(&r["item"]).to_string()).filter(|i| !i.is_empty()).or_else(|| WORLD.vanilla_item(&place)).unwrap_or_default();
+            if !WORLD.is_progression(&item) { continue; }
+            // Taken already, or still there to take. Where the save does not tell, both come to the same.
+            if self.automatic.contains(gid) { if owned.is_some() { *given.entry(item.clone()).or_insert(0) += 1; } }
+            else if let Some(p) = placements.get_mut(&place).filter(|p| p.is_none()) { *p = Some(item); }
+        }
+        for (item, n) in given { let e = counts.entry(item).or_insert(0); *e = (*e).max(n); }
+        Some(Ground { placements, counts, exist })
+    }
+
+    /// The logic's place for a check, by its own line or by its name.
+    fn place(&self, gid: &str, name: &str, placements: &HashMap<String, Option<String>>) -> Option<String> {
+        self.node(gid, self.meta_check(gid)).filter(|l| placements.contains_key(l)).or_else(|| full_names(name).into_iter().find(|n| placements.contains_key(n)))
+    }
+
+    /// The checks of `left` that can be done (in part is enough), and whether Ganon can be beaten.
+    fn open_with(&self, left: &[&str], ground: &Ground, counts: HashMap<String, i64>) -> Option<(HashSet<String>, bool)> {
+        let logic = self.logic.as_ref()?;
+        let (state, places, _) = logic.sweep(&ground.placements, Some(logic.new_state(counts)), false);
+        let open = left.iter().filter(|g| self.node(g, self.meta_check(g)).is_some_and(|l| places.contains(&l) || logic.virtual_.contains_key(&l) && partly_reachable(logic, &state, &l))).map(|g| g.to_string()).collect();
+        Some((open, places.contains("Ganon")))
+    }
+
+    /// The checks of `left` that can be done now.
+    pub fn open_now(&self, left: &[&str], owned: Option<&HashMap<String, usize>>) -> HashSet<String> {
+        self.ground(owned).and_then(|g| self.open_with(left, &g, g.counts.clone())).map(|o| o.0).unwrap_or_default()
+    }
+
+    /// Whether none of the checks `left` can be done while Ganon cannot be beaten: then, how many of them the
+    /// logic cannot judge.
+    pub fn dead_end(&self, left: &[&str], owned: Option<&HashMap<String, usize>>) -> Option<usize> {
+        if left.is_empty() || self.goal || !self.logic_error.is_empty() { return None; }
+        let ground = self.ground(owned)?;
+        let (open, winnable) = self.open_with(left, &ground, ground.counts.clone())?;
+        if winnable || !open.is_empty() { return None; }
+        let judged = |g: &str| self.node(g, self.meta_check(g)).is_some_and(|l| ground.placements.contains_key(&l));
+        // Without the server's list, « unknown » may hang on an item the save says nothing of.
+        Some(left.iter().filter(|g| self.access.get(**g).is_none_or(|a| a != "blocked") && (owned.is_none() || !judged(g))).count())
+    }
+
+    /// The one item that would open the most checks of `left`: (item, how many of it Link would then have,
+    /// checks). Unlike `unlocks`, one more of an item he has counts too (the Longshot, a second small
+    /// key). None when no item alone opens anything.
+    pub fn best_missing(&self, left: &[&str], owned: Option<&HashMap<String, usize>>) -> Option<(String, i64, usize)> {
+        let (logic, ground) = (self.logic.as_ref()?, self.ground(owned)?);
+        let kind = |i: &str| WORLD.item_table.get(i).and_then(|e| e.get("type")).and_then(|v| v.as_str()).unwrap_or("");
+        let mut best: Option<(String, i64, usize)> = None;
+        for item in logic.referenced.iter().filter(|i| i.starts_with("Soul (") || WORLD.is_progression(i) && !matches!(kind(i), "Event" | "Shop" | "Drop" | "")) {
+            if matches!(item.as_str(), "Gold Skulltula Token" | "Heart Container") || item.starts_with("Piece of Heart") { continue; }
+            let shown = self.asked_as(item, 1).0;
+            if !ground.exist.contains(&shown) { continue; }
+            let mut with = ground.counts.clone();
+            let had = with.entry(item.clone()).or_insert(0);
+            *had += if shown == *item { 1 } else { 10 };
+            let level = if shown == *item { *had } else { 1 };
+            let n = self.open_with(left, &ground, with)?.0.len();
+            // Same count: the plainest name, as in `unlocks`.
+            if n > 0 && best.as_ref().is_none_or(|b| (std::cmp::Reverse(n), shown.len(), &shown) < (std::cmp::Reverse(b.2), b.0.len(), &b.0)) { best = Some((shown, level, n)); }
+        }
+        best
+    }
+
     /// One way to open a check: the items still missing, as few as possible, with how many of each.
     /// None when the logic does not know the place, or cannot open it with items alone.
     pub fn requirements(&self, gid: &str) -> Option<Vec<(String, i64)>> {
@@ -691,6 +778,24 @@ impl TrackerSession {
         }
         need.reverse();
         Some(need)
+    }
+
+    /// The checks not done that these items would open together, on top of what the save holds.
+    /// None when the logic does not know yet.
+    pub fn opened_by(&self, items: &[String]) -> Option<Vec<String>> {
+        let (placements, counts) = self.inputs.as_ref()?;
+        let logic = self.logic.as_ref()?;
+        let mut with = counts.clone();
+        for item in items {
+            // A key ring brings every small key of its dungeon at once.
+            match item.strip_prefix("Small Key Ring (") { Some(d) => *with.entry(format!("Small Key ({d}")).or_insert(0) += 10, None => *with.entry(item.clone()).or_insert(0) += 1 }
+        }
+        for (buys, held) in STAND_INS {
+            if held.iter().any(|h| with.get(*h).copied().unwrap_or(0) > 0) { for b in buys { let e = with.entry(b.to_string()).or_insert(0); *e = (*e).max(1); } }
+        }
+        let open = logic.sweep(placements, Some(logic.new_state(with)), false).1;
+        let done = self.completed();
+        Some(self.access.iter().filter(|(g, state)| state.as_str() != "available" && !done.contains(*g) && self.node(g, self.meta_check(g)).is_some_and(|l| open.contains(&l))).map(|(g, _)| g.clone()).collect())
     }
 
     /// What a requirement is called in this seed: the small keys of a dungeon with a key ring are that ring.
@@ -1226,6 +1331,35 @@ mod tests {
     }
 
     #[test]
+    fn stuck_and_what_would_help() {
+        let tmp = tempdir::TempDir::new("stuck").unwrap();
+        let mut s = make_session(tmp.path());
+        let (grotto, mido) = ("ap#KF Storms Grotto Chest", "ap#KF Midos Top Left Chest");
+        let logic = Logic::new(&TRACKER_WORLD, None, HashMap::new(), HashMap::new()).unwrap();
+        let events = renewable_placements(&logic);
+        let placements = logic.location_names().into_iter().map(|l| { let i = events.get(&l).cloned().flatten(); (l, i) }).collect();
+        s.checks = json!([{"id": grotto, "name": "KF Storms Grotto Chest", "randomized": true}, {"id": mido, "name": "KF Midos Top Left Chest", "randomized": false}]).as_array().unwrap().clone();
+        s.manifest["settings"]["archipelago"] = json!({"remote": [{"item": "Song of Storms"}]});
+        s.metadata = Some(json!({"checks": {grotto: {"item": "Rupees (5)"}, mido: {"item": "Rupees (5)"}}}));
+        s.access = [(grotto.to_string(), "unknown".to_string())].into();
+        (s.logic, s.inputs, s.logic_error) = (Some(logic), Some((placements, HashMap::new())), String::new());
+        let own = |items: &[&str]| Some(items.iter().map(|i| (i.to_string(), 1usize)).collect::<HashMap<_, _>>());
+        let (left, flute, both) = ([grotto], own(&["Ocarina"]), own(&["Ocarina", "Song of Storms"]));
+        assert_eq!(s.dead_end(&left, flute.as_ref()), Some(0));
+        assert_eq!(s.best_missing(&left, flute.as_ref()), Some(("Song of Storms".into(), 1, 1)));
+        // Two items away: none alone helps.
+        assert_eq!((s.dead_end(&left, own(&[]).as_ref()), s.best_missing(&left, own(&[]).as_ref())), (Some(0), None));
+        // With the song, or with the song waiting where the seed left it: not stuck.
+        assert_eq!(s.dead_end(&left, both.as_ref()), None);
+        s.metadata.as_mut().unwrap()["checks"][mido]["item"] = json!("Song of Storms");
+        assert_eq!(s.dead_end(&left, flute.as_ref()), None);
+        // Nothing left, or the save alone (the check may be open).
+        assert_eq!(s.dead_end(&[], flute.as_ref()), None);
+        s.metadata.as_mut().unwrap()["checks"][mido]["item"] = json!("Rupees (5)");
+        assert_eq!(s.dead_end(&left, None), Some(1));
+    }
+
+    #[test]
     fn pots_and_rupees_have_their_own_place() {
         let (rupee, lobby, well) = ("DeathMountainTrail#free#9972535766636368278", "ForestTemple#pots#9600596241209359414", "BottomOfTheWell#pots#2443543311722520559");
         let checks = json!([{"id": rupee, "name": "DMT Storms Grotto Rupee 1", "randomized": true}, {"id": lobby, "name": "FoT Lobby Pot 1", "randomized": true},
@@ -1306,6 +1440,11 @@ mod tests {
             assert!(opens(&need), "{name}: {need:?}");
             for k in 0..need.len() { let mut less = need.clone(); less.remove(k); assert!(!opens(&less), "{name}: {} is useless", need[k].0); }
         }
+        // Items received together open what they open together, and nothing for a rupee.
+        let gid = id("ZR Frogs Ocarina Game");
+        let all: Vec<String> = s.requirements(&gid).unwrap().into_iter().flat_map(|(i, n)| std::iter::repeat_n(i, n as usize)).collect();
+        assert!(all.len() > 1 && s.opened_by(&all).unwrap().contains(&gid) && !s.opened_by(&all[1..]).unwrap().contains(&gid));
+        assert!(s.opened_by(&["Rupees (20)".into()]).unwrap().is_empty());
         let need = s.requirements(&id("Kak 10 Gold Skulltula Reward")).unwrap();
         assert!(need.contains(&("Gold Skulltula Token".to_string(), 10)), "{need:?}");
         let _ = std::fs::remove_dir_all(&dir);

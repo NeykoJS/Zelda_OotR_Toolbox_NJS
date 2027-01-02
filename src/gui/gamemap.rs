@@ -1,8 +1,9 @@
 //! The Tracker's map: the game's own pause-menu picture of Link's map, the checks at their real
 //! places (atlas_model.py), Link live with his facing, the next advised check and what blocks the
-//! others. Never what a location holds.
+//! others. Never what a location holds, except what an Archipelago hint already told.
 use crate::i18n;
 use super::app::App;
+use super::hints;
 use super::style as st;
 use super::tracker::{CheckRow, View};
 use crate::tracker::map_index as mi;
@@ -130,8 +131,8 @@ pub fn build(app: &App, v: &View, index: &Value, key: &str) -> Model {
             floor = Some(shown);
         }
     }
-    let markers: Vec<Value> = layout.as_ref().and_then(|l| l["markers"].as_array()).map(|a| a.iter()
-        .filter(|m| floors.is_empty() || m["floor"].as_str() == floor.as_deref()).cloned().collect()).unwrap_or_default();
+    let markers: Vec<Value> = layout.as_ref().and_then(|l| l["markers"].as_array()).map(|a| crate::tracker::places::signposts(key, a).into_iter()
+        .filter(|m| floors.is_empty() || m["floor"].as_str() == floor.as_deref()).collect()).unwrap_or_default();
     let frame = layout.as_ref().map(mi::frame);
     // Checks sold or won at a shop of the map, in a ring around its marker.
     let spacing = frame.map(|f| (f[3] - f[1]) * 0.018).unwrap_or(2.5);
@@ -232,9 +233,10 @@ pub fn beyond_text(open: Option<usize>, left: usize) -> String {
     }
 }
 
-/// What the mouse over a check says of it, under its name: state, needs, age, night… never what it holds.
+/// What the mouse over a check says of it, under its name: state, hint received, needs, age, night… never what it holds otherwise.
 pub fn about(app: &App, v: &View, r: &CheckRow) -> Vec<(String, Color32)> {
     let mut out = vec![(state_text(r), state_color(r))];
+    if let Some(h) = hints::text(&hints::all(app), r) { out.push((h, hints::COLOR)); }
     if !matches!(r.state, "done" | "available") {
         match app.tracker.as_ref().and_then(|t| t.needs(v, r)) {
             Some(n) if !n.is_empty() => out.push((trf!("Il te faut : {}", "You need: {}", n.join(" + ")), st::GOLD)),
@@ -372,6 +374,11 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
             if model.picture.is_some() { painter.text(pic_rect.center(), Align2::CENTER_CENTER, tr!("Carte du jeu en préparation…", "Preparing the game map…"), st::semi(14.0), st::alpha(st::MUTED, a)); }
         }
     }
+    // Words step aside for one another, and as far as they can for the dots.
+    let dots: Vec<Rect> = model.points.iter().filter(|p| p.floor == "same").map(|p| Rect::from_center_size(to_screen(p.x, p.z), Vec2::splat(17.0)))
+        .chain(model.markers.iter().map(|m| Rect::from_center_size(to_screen(m["x"].as_f64().unwrap_or(0.0), m["z"].as_f64().unwrap_or(0.0)), Vec2::splat(17.0)))).collect();
+    let view = Rect::from_min_max(full.min, Pos2::new(area_right.max(full.left() + 1.0), full.bottom()));
+    let mut words: Vec<Rect> = vec![];
     // Markers: exits and places of the game's map.
     let mut hovered: Option<(String, Vec<(String, Color32)>, Pos2)> = None;
     let mut go: Option<&'static str> = None;
@@ -382,21 +389,32 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
         let label = super::labels::marker(marker);
         match m["kind"].as_str() {
             Some("exit") | Some("dungeon") => {
-                let rot = (m["rotate"].as_f64().unwrap_or(0.0) as f32).to_radians();
+                // The game turns its arrows to the left.
+                let rot = -(m["rotate"].as_f64().unwrap_or(0.0) as f32).to_radians();
                 let dir = Vec2::angled(rot - std::f32::consts::FRAC_PI_2);
-                let pts = vec![p + dir * 8.0, p + dir.rot90() * 6.0 - dir * 4.0, p - dir.rot90() * 6.0 - dir * 4.0];
+                let pts = vec![p + dir * 10.0, p + dir.rot90() * 6.0 - dir * 4.0, p - dir.rot90() * 6.0 - dir * 4.0];
                 painter.add(Shape::convex_polygon(pts, st::alpha(if m["kind"] == "dungeon" { st::GOLD } else { st::TEXT }, a), Stroke::new(1.5, st::alpha(st::BG, a))));
-                // The words stay whole beside the edges of the map.
-                let room = (area_right - 78.0).max(full.left() + 78.0);
-                let words = Pos2::new(p.x.clamp(full.left() + 78.0, room), p.y);
-                shadow_text(&painter, words + Vec2::new(0.0, 14.0), &label, st::extra(11.0), st::alpha(st::TEXT, a));
+                let behind = beyond(v, marker);
+                let c = if behind.is_some_and(|(_, open, _)| open.is_some_and(|n| n > 0)) { st::GREEN } else { st::MUTED };
+                let mut hit = Rect::from_center_size(p, Vec2::splat(22.0));
+                // A dead end keeps its words for the mouse.
+                if m["quiet"] != true {
+                    let (name, count) = (painter.layout_no_wrap(label.clone(), st::extra(11.0), st::TEXT).size(), behind.map(|(_, open, left)| beyond_text(open, left)));
+                    let wide = count.as_ref().map(|t| painter.layout_no_wrap(t.clone(), st::extra(10.5), c).size().x).unwrap_or(0.0).max(name.x);
+                    let size = Vec2::new(wide + 4.0, if count.is_some() { 27.0 } else { 14.0 });
+                    // The words stay whole beside the edges of the map.
+                    let room = (view.right() - size.x / 2.0 - 4.0).max(view.left() + size.x / 2.0 + 4.0);
+                    let spots: Vec<Rect> = around(p, size, 8.0, true).into_iter().map(|r| Rect::from_center_size(Pos2::new(r.center().x.clamp(view.left() + size.x / 2.0 + 4.0, room), r.center().y), size)).collect();
+                    let r = free_spot(&spots, &words, &dots, view);
+                    words.push(r);
+                    hit = hit.union(r);
+                    shadow_text(&painter, Pos2::new(r.center().x, r.top() + 7.0), &label, st::extra(11.0), st::alpha(st::TEXT, a));
+                    if let Some(t) = count { shadow_text(&painter, Pos2::new(r.center().x, r.top() + 20.0), &t, st::extra(10.5), st::alpha(c, a)); }
+                }
                 // What waits behind it; a click opens that zone's map.
-                if let Some((zone, open, left)) = beyond(v, marker) {
-                    let c = if open.is_some_and(|n| n > 0) { st::GREEN } else { st::MUTED };
-                    shadow_text(&painter, words + Vec2::new(0.0, 27.0), &beyond_text(open, left), st::extra(10.5), st::alpha(c, a));
+                if let Some((zone, open, left)) = behind {
                     if main && area.contains(p) {
-                        let r = Rect::from_center_size(words + Vec2::new(0.0, 12.0), Vec2::new(110.0, 42.0)).intersect(area);
-                        let resp = ui.interact(r, egui::Id::new(("gm-exit", &label, m["x"].as_f64().map(f64::to_bits))), egui::Sense::click());
+                        let resp = ui.interact(hit.intersect(area), egui::Id::new(("gm-exit", &label, m["x"].as_f64().map(f64::to_bits), m["z"].as_f64().map(f64::to_bits))), egui::Sense::click());
                         if resp.hovered() { hovered = Some((label.clone(), vec![(open.map(|n| trf!(("{n} disponible{} · ", if n > 1 { "s" } else { "" }), ("{n} available · "))).unwrap_or_default() + &trf!("{left} à faire", "{left} left"), c), (tr!("Clique pour voir cette carte", "Click to see this map").into(), st::MUTED)], p)); }
                         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { go = Some(zone); }
                         continue;
@@ -437,10 +455,13 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
     // Checks.
     let mut clicked: Option<CheckRow> = None;
     let mut pills: Vec<(Pos2, String)> = vec![];
+    let hinted = hints::all(app);
     let order = |p: &&Point| match p.row.state { "done" => 0, "blocked" | "unknown" => 1, _ => 2 };
     // A dungeon's other floors keep their checks: they would fall beside this one's rooms.
     let mut sorted: Vec<&Point> = model.points.iter().filter(|p| p.floor == "same").collect();
     sorted.sort_by_key(order);
+    // The light of a hint stays under every check, its neighbours included.
+    for p in sorted.iter().filter(|p| hints::shines(&hinted, &p.row)) { hints::glow(&painter, to_screen(p.x, p.z), 8.0, t, a); }
     for (n, p) in sorted.iter().enumerate() {
         let c = to_screen(p.x, p.z);
         if !full.expand(20.0).contains(c) { continue; }
@@ -478,9 +499,17 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
     // What blocks the closest checks: gold pills (at most 6, nearest to Link or the centre first).
     let centre = model.link.map(|l| to_screen(l[0], l[2])).unwrap_or(goal);
     pills.sort_by(|x, y| x.0.distance(centre).total_cmp(&y.0.distance(centre)));
-    for (c, need) in pills.into_iter().take(6) {
+    pills.truncate(6);
+    // Placed from the left to the right of the map, whoever is closest: they do not jump as Link walks.
+    pills.sort_by(|x, y| x.0.x.total_cmp(&y.0.x));
+    for (c, need) in pills {
         let g = painter.layout_no_wrap(need, st::extra(11.0), st::alpha(st::GOLD, a));
-        let pill = Rect::from_min_size(c + Vec2::new(11.0, -10.0), Vec2::new(g.size().x + 16.0, 20.0));
+        let size = Vec2::new(g.size().x + 16.0, 20.0);
+        let pill = free_spot(&around(c, size, 11.0, false), &words, &dots, view);
+        words.push(pill);
+        // Too far from its check to be read as its own: a line ties them.
+        let near = pill.clamp(c);
+        if near.distance(c) > 14.0 { painter.line_segment([c + (near - c).normalized() * 8.0, near], Stroke::new(1.5, st::alpha(st::GOLD, 0.8 * a))); }
         painter.rect(pill, 10.0, st::alpha(st::BG, 0.92 * a), Stroke::new(1.0, st::alpha(st::GOLD, a)), egui::StrokeKind::Inside);
         painter.galley(pill.center() - g.size() / 2.0, g, st::GOLD);
     }
@@ -523,6 +552,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, model: &Mode
 pub fn floor_bar(app: &mut App, ui: &mut egui::Ui, v: &View, model: &Model, at: Pos2) {
     if model.floors.len() < 2 { return; }
     let target = super::tracker::target(app, v).and_then(|t| model.spot(&t.id)).map(|p| p.y);
+    let hinted = hints::all(app);
     let mut x = at.x;
     for (n, f) in model.floors.iter().enumerate().rev() {
         let on = model.floor.as_deref() == Some(f.as_str());
@@ -536,6 +566,7 @@ pub fn floor_bar(app: &mut App, ui: &mut egui::Ui, v: &View, model: &Model, at: 
         if left > 0 { shadow_text(ui.painter(), c, &if open > 0 { open } else { left }.to_string(), st::extra(11.0), if open > 0 { st::GREEN } else { st::MUTED }); }
         let range = model.layout.as_ref().map(|l| mi::floor_range(l, f));
         if target.zip(range).is_some_and(|(y, (low, high))| low <= y && y < high) { ui.painter().circle(Pos2::new(r.right() - 5.0, r.top() + 4.0), 5.0, st::GOLD, Stroke::new(2.0, st::BG)); }
+        if range.is_some_and(|(low, high)| model.points.iter().any(|p| low <= p.y && p.y < high && hints::shines(&hinted, &p.row))) { hints::star(ui.painter(), Pos2::new(r.left() + 5.0, r.top() + 4.0), 8.0, hints::COLOR); }
         let s = |n: usize| if n > 1 { "s" } else { "" };
         let mut words = if left == 0 { tr!("Tout est fait à cet étage", "Everything is done on this floor").to_string() } else { trf!(("{left} check{} à faire, dont {open} accessible{}", s(left), s(open)), ("{left} check{} left, {open} available", i18n::s(left))) };
         if link { words.insert_str(0, tr!("Link est ici. ", "Link is here. ")); }
@@ -552,6 +583,29 @@ pub fn state_text(r: &CheckRow) -> String {
 }
 pub fn state_color(r: &CheckRow) -> Color32 {
     match r.state { "available" => st::GREEN, "partial" => st::AMBER, "done" => st::DONE, _ => st::MUTED }
+}
+
+/// Where words can stand around a point, the best place first: an exit's under its arrow, a check's
+/// at its right. Further rings come after.
+fn around(c: Pos2, size: Vec2, gap: f32, under: bool) -> Vec<Rect> {
+    let (w, h) = (size.x / 2.0, size.y / 2.0);
+    let at = |x: f32, y: f32| Rect::from_center_size(c + Vec2::new(x, y), size);
+    let mut out = vec![];
+    for g in [gap, gap + 14.0, gap + 30.0, gap + 50.0] {
+        let (right, left, below, above) = (at(g + w, 0.0), at(-g - w, 0.0), at(0.0, g + h), at(0.0, -g - h));
+        out.extend(if under { [below, above, right, left] } else { [right, left, below, above] });
+        let (x, y) = (w + g * 0.4, g + h);
+        out.extend([at(x, y), at(x, -y), at(-x, y), at(-x, -y)]);
+    }
+    out
+}
+
+/// The first of `spots` clear of the other words, of the dots and of the edges; else the one that hides least.
+fn free_spot(spots: &[Rect], words: &[Rect], dots: &[Rect], view: Rect) -> Rect {
+    let common = |a: &Rect, b: &Rect| { let i = a.intersect(*b); if i.is_positive() { i.area() } else { 0.0 } };
+    let cost = |n: usize, r: &Rect| words.iter().map(|w| common(&r.expand(2.0), w)).sum::<f32>() * 10.0 + dots.iter().map(|d| common(r, d)).sum::<f32>()
+        + (r.area() - common(r, &view)) * 2.0 + n as f32 * 4.0;
+    spots.iter().enumerate().map(|(n, r)| (cost(n, r), r)).min_by(|a, b| a.0.total_cmp(&b.0)).map(|x| *x.1).unwrap_or(Rect::NOTHING)
 }
 
 fn shadow_text(p: &egui::Painter, at: Pos2, s: &str, font: egui::FontId, c: Color32) {
@@ -588,6 +642,23 @@ mod tests {
     use super::*;
     fn row(zone: &str, state: &'static str) -> CheckRow {
         CheckRow { id: format!("{zone}{state}"), name: String::new(), en: String::new(), zone: zone.into(), zone_fr: String::new(), age: None, state, manual: false, night: false, minigame: false, mixed: true, need: None }
+    }
+    #[test]
+    fn words_step_aside() {
+        let view = Rect::from_min_max(Pos2::ZERO, Pos2::new(1200.0, 700.0));
+        // The plain: two songs wait at one spot, a third stands on the arrow of the village.
+        let (gate, song) = (Pos2::new(1135.0, 68.0), Pos2::new(1052.0, 89.0));
+        let checks = [Pos2::new(752.0, 127.0), Pos2::new(760.0, 127.0), song, Pos2::new(1040.0, 100.0), Pos2::new(1050.0, 75.0)];
+        let dots: Vec<Rect> = checks.iter().chain([&gate]).map(|c| Rect::from_center_size(*c, Vec2::splat(17.0))).collect();
+        let mut words = vec![free_spot(&around(gate, Vec2::new(125.0, 27.0), 8.0, true), &[], &dots, view)];
+        for c in checks { let r = free_spot(&around(c, Vec2::new(115.0, 20.0), 11.0, false), &words, &dots, view); words.push(r); }
+        for (i, a) in words.iter().enumerate() {
+            assert!(view.contains_rect(*a), "{a:?}");
+            assert!(words[..i].iter().all(|b| !a.intersect(*b).is_positive()), "{i} {words:?}");
+        }
+        // Alone, they stay where they always were: under the arrow, at the right of the check.
+        assert_eq!(free_spot(&around(song, Vec2::new(100.0, 20.0), 11.0, false), &[], &[], view).left(), song.x + 11.0);
+        assert_eq!(free_spot(&around(song, Vec2::new(100.0, 27.0), 8.0, true), &[], &[], view).top(), song.y + 8.0);
     }
     #[test]
     fn arrows_count_what_is_behind_them() {

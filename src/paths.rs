@@ -9,10 +9,24 @@ static APP_DIR: OnceLock<PathBuf> = OnceLock::new();
 /// Folder of the executable (or `OOT_TOOLBOX_DIR` for tests).
 pub fn app_dir() -> PathBuf {
     APP_DIR.get_or_init(|| {
-        if let Ok(dir) = std::env::var("OOT_TOOLBOX_DIR") { return PathBuf::from(dir); }
+        if let Ok(dir) = std::env::var("OOT_TOOLBOX_DIR") { return absolute(Path::new(&dir)); }
         std::env::current_exe().ok().and_then(|p| std::fs::canonicalize(p).ok())
             .and_then(|p| p.parent().map(strip_unc)).unwrap_or_else(|| PathBuf::from("."))
     }).clone()
+}
+
+/// A trial copy (`OOT_TOOLBOX_DIR`) may only write in the folder that holds it: its games can still name the
+/// folders of the Toolbox they were copied from. Links are followed first. Err: that path is outside.
+pub fn in_trial(path: &Path) -> anyhow::Result<()> {
+    if std::env::var_os("OOT_TOOLBOX_DIR").is_none() { return Ok(()); }
+    let dir = resolve(&app_dir());
+    within(path, dir.parent().unwrap_or(&dir))
+}
+fn within(path: &Path, root: &Path) -> anyhow::Result<()> {
+    let (path, root) = (resolve(path), resolve(root));
+    let low = |p: &Path| PathBuf::from(if cfg!(windows) { casefold(&p.to_string_lossy()) } else { p.to_string_lossy().to_string() });
+    if low(&path).starts_with(low(&root)) { return Ok(()); }
+    anyhow::bail!(trf!("Copie d'essai : rien n'est écrit en dehors de {}. Ce dossier en sort : {}", "Trial copy: nothing is written outside {}. This folder is outside: {}", root.display(), path.display()))
 }
 
 /// `\\?\C:\x` -> `C:\x` (canonicalize on Windows returns verbatim paths).
@@ -102,6 +116,20 @@ pub fn casefold(s: &str) -> String { s.to_lowercase().replace('ß', "ss") }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_trial_copy_stays_in_its_folder() {
+        use super::within;
+        let t = tempdir::TempDir::new("trial").unwrap();
+        let (trial, real) = (t.path().join("essai"), t.path().join("vrai"));
+        std::fs::create_dir_all(trial.join("Longshot")).unwrap();
+        std::fs::create_dir_all(real.join("mods")).unwrap();
+        assert!(within(&trial.join("Longshot/new"), &trial).is_ok());
+        assert!(within(&real.join("mods"), &trial).is_err());
+        assert!(within(&trial.join("../vrai/mods"), &trial).is_err());
+        assert!(within(&t.path().join("essai-2"), &trial).is_err());
+        #[cfg(unix)]
+        { std::os::unix::fs::symlink(&real, trial.join("lien")).unwrap(); assert!(within(&trial.join("lien/mods"), &trial).is_err()); }
+    }
     #[test]
     fn a_read_only_file_of_ours_is_written_all_the_same() {
         let t = tempdir::TempDir::new("ours").unwrap();

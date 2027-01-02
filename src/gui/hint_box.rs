@@ -26,6 +26,8 @@ pub struct HintBox {
     /// Suggestion under the arrows.
     row: Option<usize>,
     shut: bool,
+    /// The button only completed the name: what it says now, until it was told.
+    pub completed: Option<String>,
 }
 
 const SHOWN: usize = 8;
@@ -160,7 +162,7 @@ impl HintBox {
         }
         ui.data_mut(|d| d.insert_temp(over_id, now_over));
         if again { if let Some((k, _)) = self.row.and_then(|n| found.get(n)).copied() { self.take(k); } }
-        let ask = if (send || enter) && !again { let ask = self.confirm(owned); again = ask.is_none() && !self.text.is_empty(); ask } else { None };
+        let ask = if (send || enter) && !again { let ask = self.confirm(owned); again = ask.is_none() && !self.text.is_empty(); if send && again { self.completed = Some(self.text.clone()); } ask } else { None };
         if again {
             // The name is complete: back in the field, cursor at its end, one more Enter asks.
             r.request_focus();

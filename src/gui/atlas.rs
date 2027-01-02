@@ -1,7 +1,7 @@
 //! « Tout Hyrule »: every map of the game on one board, laid out roughly as the land is, with all
 //! the checks at their places. Drag, zoom with the wheel, click a check to aim at it or a map to open it.
 use super::app::App;
-use super::gamemap;
+use super::{gamemap, hints};
 use super::style as st;
 use super::tracker::{CheckRow, View};
 use crate::tracker::map_index as mi;
@@ -140,6 +140,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, a: f32, area
     let t = ui.input(|i| i.time) as f32;
     let target = super::tracker::target(app, v).map(|r| r.id.clone());
     let pointed = app.tracker_page.pointed.clone();
+    let hinted = hints::all(app);
     let link_zone = v.zone.as_deref().filter(|_| v.game_running).map(picture_zone);
     let radius = (2.4 + 1.5 * zoom).min(8.0);
     let mut nearest: Option<(f32, &Dot, Pos2)> = None;
@@ -169,6 +170,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui, full: Rect, v: &View, a: f32, area
         let base = r.top() - 3.0;
         painter.galley(Pos2::new(r.left() + 1.0, base - name.size().y), name, st::TEXT);
         painter.galley(Pos2::new(r.right() - 1.0 - count.size().x, base - count.size().y), count, st::GREEN);
+        for d in tile.dots.iter().filter(|d| hints::shines(&hinted, &v.rows[d.row])) { hints::glow(&painter, r.min + d.at * r.size(), radius.max(4.0), t, a); }
         for d in &tile.dots {
             let row = &v.rows[d.row];
             let c = r.min + d.at * r.size();

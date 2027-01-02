@@ -41,10 +41,58 @@ pub fn run(args: &[String]) -> i32 {
         Some("genseed") => gen_seed(args),
         Some("comfort") => comfort(args),
         Some("apmock") => ap_mock(),
+        // deathlink <server> <.aprmk>...: each player's client over a made-up game, then each one dies in turn.
+        Some("friend") => friend(&args[1], &args[2], &args[3..]),
+        Some("deathlink") => death_link(&args[1], &args[2..]),
         Some("overlay") => crate::gui::ingame_window::dev(args),
         Some("minimap") => crate::gui::minimap::dev(args),
         Some("sim") => crate::dev_sim::run(args),
         Some("qol") => crate::randomizer::qol_install::install_qol(std::path::Path::new(&args[1]), std::path::Path::new(&args[2]), args[3] == "1", args[4] == "1", args[5] == "1", &|m| eprintln!("{m}")).map(|(d, w)| println!("{} {:?}", d.display(), w)),
+        // stuck <seed folder> <save> [item=count ...]: the whole seed played as in Archipelago: every open check
+        // done, and each time Link is stuck, what « Tu es bloqué » says, then that item given.
+        Some("stuck") => (|| -> anyhow::Result<()> {
+            let mut s = crate::tracker::auto_tracker::TrackerSession::new(Path::new(&args[1]), "stuck", &args[2], None, Some(&std::env::temp_dir().join("trackdump-manual")), None)?;
+            s.ghosts = crate::gui::tracker::ghosts(&s.checks);
+            println!("{}", s.refresh().status);
+            let mut owned: std::collections::HashMap<String, usize> = args[3..].iter().filter_map(|a| a.split_once('=')).map(|(i, n)| (i.to_string(), n.parse().unwrap_or(1))).collect();
+            let all: Vec<String> = s.checks.iter().filter(|c| c["randomized"] == true).filter_map(|c| c["id"].as_str().map(String::from)).collect();
+            let mut left: Vec<&str> = all.iter().map(|g| g.as_str()).collect();
+            loop {
+                let t = std::time::Instant::now();
+                let open = s.open_now(&left, Some(&owned));
+                left.retain(|g| !open.contains(*g));
+                let Some(unsure) = s.dead_end(&left, Some(&owned)) else { println!("{} done, {} left: not stuck", open.len(), left.len()); break };
+                let best = s.best_missing(&left, Some(&owned));
+                println!("{} done, {} left, {unsure} unsure, best {best:?} ({:.2} s)", open.len(), left.len(), t.elapsed().as_secs_f32());
+                let Some((item, level, n)) = best else { break };
+                owned.insert(item, level as usize);
+                anyhow::ensure!(s.open_now(&left, Some(&owned)).len() >= n, "fewer checks open than told");
+            }
+            Ok(())
+        })(),
+        // alone <seed folder> <save>: a seed of Archipelago played without the other players: each check done on the way,
+        // then what Link has (« = ») once nothing is left to do, for a save that shows « Tu es bloqué ».
+        Some("alone") => (|| -> anyhow::Result<()> {
+            let mut s = crate::tracker::auto_tracker::TrackerSession::new(Path::new(&args[1]), "alone", &args[2], None, Some(&std::env::temp_dir().join("trackdump-manual")), None)?;
+            s.ghosts = crate::gui::tracker::ghosts(&s.checks);
+            s.refresh();
+            let mut owned: std::collections::HashMap<String, usize> = Default::default();
+            let all: Vec<String> = s.checks.iter().filter(|c| c["randomized"] == true).filter_map(|c| c["id"].as_str().map(String::from)).collect();
+            let mut left: Vec<&str> = all.iter().map(|g| g.as_str()).collect();
+            loop {
+                let open = s.open_now(&left, Some(&owned));
+                if open.is_empty() { break; }
+                left.retain(|g| !open.contains(*g));
+                for g in &open {
+                    println!("{g}");
+                    let p = &s.manifest["settings"]["archipelago"]["placements"][g];
+                    if p["own"] == true { *owned.entry(p["item"].as_str().unwrap_or("").into()).or_insert(0) += 1; }
+                }
+            }
+            for (i, n) in &owned { println!("{i}={n}"); }
+            eprintln!("{} left, unsure {:?}, best {:?}", left.len(), s.dead_end(&left, Some(&owned)), s.best_missing(&left, Some(&owned)));
+            Ok(())
+        })(),
         Some("unlocks") => (|| -> anyhow::Result<()> {
             use crate::tracker::auto_tracker::*;
             let dir = std::path::Path::new(&args[1]);
@@ -107,7 +155,7 @@ pub fn run(args: &[String]) -> i32 {
             let (tx, rx) = std::sync::mpsc::channel();
             crate::longshot4::play(&ls, move |e| { let _ = tx.send(e); })?;
             let t = std::time::Instant::now();
-            while let Ok(e) = rx.recv() { println!("{:>6.1}s {e:?}", t.elapsed().as_secs_f32()); if matches!(e, crate::longshot4::PlayEvent::Ready | crate::longshot4::PlayEvent::Ended(_) | crate::longshot4::PlayEvent::Failed(_)) { break; } }
+            while let Ok(e) = rx.recv() { println!("{:>6.1}s {e:?}", t.elapsed().as_secs_f32()); if matches!(e, crate::longshot4::PlayEvent::Ready | crate::longshot4::PlayEvent::Ended(..) | crate::longshot4::PlayEvent::Failed(_)) { break; } }
             Ok(())
         })(),
         Some("icons") => (|| -> anyhow::Result<()> {
@@ -139,6 +187,8 @@ pub fn run(args: &[String]) -> i32 {
         Some("placedata") => place_data(args),
         // [seconds]: where the running game says Link is, twice a second, and every position that moved.
         Some("livepos") => live_pos(args),
+        // <seconds> [the seed's folder in mods]: each change of what the DeathLink reads in the running game (life, pauses, game over, seed's mark).
+        Some("deathwatch") => death_watch(args),
         // <game.nup> <flag, by its hash or its name>...: the flag's name, its place in the game's list, and every file and event that uses it.
         Some("flaguse") => flag_use(args),
         // <folder of placedata>: the index made again from it, off the PC.
@@ -631,6 +681,126 @@ fn ap_mock() -> anyhow::Result<()> {
     for l in s.log { println!("log: {l}"); }
     Ok(())
 }
+/// The time of day, to lay two trial logs side by side.
+fn hour() -> String { chrono::Local::now().format("%H:%M:%S%.3f").to_string() }
+/// `--dev friend <server> <his .aprmk> [seconds…]`: another player without a game, for a trial in the real one.
+/// He dies at each of these seconds, and says what he hears for two minutes after the last.
+fn friend(address: &str, patch: &str, at: &[String]) -> anyhow::Result<()> {
+    use crate::archipelago::{client::ArchipelagoClient, deathlink::{LinkLife, Look, REQUEST}};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+    #[derive(Clone)]
+    struct Game(Arc<Mutex<Look>>);
+    impl LinkLife for Game {
+        fn look(&mut self, _: u32) -> Result<Option<Look>, String> { Ok(Some(*self.0.lock().unwrap())) }
+        fn ask(&mut self, value: i32) -> Result<(), String> { self.0.lock().unwrap().request = value; Ok(()) }
+    }
+    let times: Vec<u64> = at.iter().map(|s| s.parse()).collect::<Result<_, _>>()?;
+    let patch = crate::archipelago::bridge::load_patch(Path::new(patch))?;
+    let m = serde_json::json!({"seed_id": patch["seed_key"], "archipelago": {"slot_name": patch["slot_name"], "location_ids": patch["location_ids"]}, "settings": {"archipelago": {"seed_key": patch["seed_key"]}}});
+    let client = ArchipelagoClient::start_alone(&m, address).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let game = Game(Arc::new(Mutex::new(Look { life: 12, game_over: Some(false), busy: Some(false), request: 0, fairy: None })));
+    client.set_death_link(true);
+    client.follow_deaths(&m, Box::new(game.clone()), Arc::new(|| {})).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let set = |life: i32, over: bool| { let mut g = game.0.lock().unwrap(); (g.life, g.game_over) = (life, Some(over)); };
+    let (start, end) = (Instant::now(), times.iter().max().copied().unwrap_or(0) + 120);
+    let (mut next, mut up) = (0, None);
+    while start.elapsed().as_secs() < end {
+        let now = start.elapsed().as_secs_f64();
+        if up.is_some_and(|t| now >= t) { set(12, false); up = None; }
+        if up.is_none() && times.get(next).is_some_and(|t| now >= *t as f64) { println!("{} | {now:.1} s: {} dies", hour(), client.slot_name); set(0, true); next += 1; up = Some(now + 3.0); }
+        if up.is_none() && game.0.lock().unwrap().request >= REQUEST { set(0, true); up = Some(now + 3.0); }
+        for n in client.take_deaths() { println!("{} | {now:.1} s: {n:?}", hour()); }
+        for e in client.take_events() { println!("{} | {now:.1} s: {e:?}", hour()); }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
+}
+fn death_link(address: &str, patches: &[String]) -> anyhow::Result<()> {
+    use crate::archipelago::{bridge, client::ArchipelagoClient, deathlink::{LinkLife, Look, News, REQUEST}};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+    #[derive(Clone)]
+    struct Game(Arc<Mutex<Look>>);
+    impl LinkLife for Game {
+        fn look(&mut self, _: u32) -> Result<Option<Look>, String> { Ok(Some(*self.0.lock().unwrap())) }
+        fn ask(&mut self, value: i32) -> Result<(), String> { self.0.lock().unwrap().request = value; Ok(()) }
+    }
+    let wait = |what: &str, ok: &dyn Fn() -> bool| -> anyhow::Result<()> {
+        let start = Instant::now();
+        while !ok() { if start.elapsed() > Duration::from_secs(15) { anyhow::bail!("never: {what}"); } std::thread::sleep(Duration::from_millis(50)); }
+        Ok(())
+    };
+    let mut all = vec![];
+    for path in patches {
+        let patch = bridge::load_patch(Path::new(path))?;
+        let on = patch["death_link"].as_bool().unwrap_or(false);
+        let m = serde_json::json!({"seed_id": patch["seed_key"], "archipelago": {"slot_name": patch["slot_name"], "location_ids": patch["location_ids"]}, "settings": {"archipelago": {"seed_key": patch["seed_key"]}}});
+        let client = ArchipelagoClient::start_alone(&m, address).map_err(|e| anyhow::anyhow!("{e}"))?;
+        let game = Game(Arc::new(Mutex::new(Look { life: 12, game_over: Some(false), busy: Some(false), request: 250, fairy: None })));
+        client.set_death_link(on);
+        client.follow_deaths(&m, Box::new(game.clone()), Arc::new(|| {})).map_err(|e| anyhow::anyhow!("{e}"))?;
+        println!("{}: DeathLink {}", client.slot_name, if on { "on" } else { "off" });
+        all.push((client, game, on));
+    }
+    wait("everyone connected", &|| all.iter().all(|a| a.0.summary().connected))?;
+    std::thread::sleep(Duration::from_secs(1));
+    for dead in 0..all.len() {
+        let set = |k: usize, life: i32, over: bool| { let mut g = all[k].1.0.lock().unwrap(); (g.life, g.game_over) = (life, Some(over)); };
+        set(dead, 0, true);
+        // The game with our mod: a request makes Link fall, then the game over screen comes.
+        let start = Instant::now();
+        let mut fell = vec![0; all.len()];
+        while start.elapsed() < Duration::from_secs(3) {
+            for k in 0..all.len() {
+                let now = *all[k].1.0.lock().unwrap();
+                if now.request >= REQUEST && now.life > 0 { fell[k] += 1; set(k, 0, true); }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        for k in 0..all.len() {
+            let news = all[k].0.take_deaths();
+            println!("  {} dies; {}: fell {} time(s), {:?}", all[dead].0.slot_name, all[k].0.slot_name, fell[k], news);
+            let expected = k != dead && all[k].2 && all[dead].2;
+            let ok = fell[k] == expected as i32 && news.len() == (expected || (k == dead && all[k].2)) as usize && (!expected || matches!(news[0], News::Followed(_)));
+            if !ok { anyhow::bail!("not what was expected"); }
+            if all[k].1.0.lock().unwrap().request != 250 { anyhow::bail!("the counter kept a request"); }
+            set(k, 12, false);
+        }
+        std::thread::sleep(Duration::from_millis(600));
+    }
+    // The first two players who have it, both dead at once: nobody falls again. Then a fairy saves the
+    // second from the first's death, and the second's own next death still reaches the first.
+    let on: Vec<usize> = (0..all.len()).filter(|k| all[*k].2).collect();
+    if let [a, b, ..] = on[..] {
+        let set = |k: usize, life: i32, over: bool| { let mut g = all[k].1.0.lock().unwrap(); (g.life, g.game_over) = (life, Some(over)); };
+        let asked = |k: usize| all[k].1.0.lock().unwrap().request >= REQUEST;
+        let pause = |s: f64| std::thread::sleep(Duration::from_secs_f64(s));
+        set(a, 0, true); set(b, 0, true);
+        pause(2.0);
+        set(a, 12, false); set(b, 12, false);
+        pause(1.5);
+        let news = [a, b].map(|k| all[k].0.take_deaths());
+        println!("  both at once: {news:?}");
+        if asked(a) || asked(b) || news.iter().any(|n| n.iter().any(|n| matches!(n, News::Followed(_)))) { anyhow::bail!("a second fall"); }
+        set(a, 0, true);
+        wait("the request", &|| asked(b))?;
+        set(b, 0, false);
+        pause(1.0);
+        set(b, 40, false);
+        set(a, 12, false);
+        pause(1.5);
+        let news = [a, b].map(|k| all[k].0.take_deaths());
+        println!("  saved by a fairy: {news:?}");
+        if asked(a) || asked(b) || news[1].contains(&News::Died) { anyhow::bail!("sent back"); }
+        set(b, 0, true);
+        wait("the next own death", &|| asked(a))?;
+        println!("  the next own death: {:?}", all[b].0.take_deaths());
+    }
+    for a in &all { for l in a.0.summary().log.iter().filter(|l| l.contains("DeathLink")) { println!("{}: {l}", a.0.slot_name); } }
+    println!("all as expected");
+    Ok(())
+}
 /// `--dev trackdump <catalogue.json | seed dir> <save file> [state]`: the tracker's verdict for
 /// every check from a save, offline (no live memory), with each check's logic kind.
 fn track_dump(args: &[String]) -> anyhow::Result<()> {
@@ -762,6 +932,21 @@ fn flag_use(args: &[String]) -> anyhow::Result<()> {
 
 /// Follows the running game: its map, each position it keeps of Link, the one the tracker picks, the
 /// floor found from it. At the end, every other Vector3 that changed meanwhile.
+fn death_watch(args: &[String]) -> anyhow::Result<()> {
+    let seconds: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(120);
+    let marker = match args.get(2) {
+        Some(p) => crate::catalog::hashing::murmur3(&crate::randomizer::randomizer_core::save_marker(&crate::randomizer::artifact::manifest_of(Path::new(p)))),
+        None => 0,
+    };
+    let (mut game, start, mut before) = (crate::tracker::live_memory::LiveGameData::new(), std::time::Instant::now(), String::new());
+    while start.elapsed().as_secs() < seconds {
+        let now = game.death_state(marker).unwrap_or_else(|e| format!("illisible : {}", e.0));
+        if now != before { println!("{} | {:7.2} s | {now}", hour(), start.elapsed().as_secs_f32()); before = now; }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    Ok(())
+}
+
 fn live_pos(args: &[String]) -> anyhow::Result<()> {
     use crate::tracker::{live_memory as live, map_index as mi};
     let seconds: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(20);

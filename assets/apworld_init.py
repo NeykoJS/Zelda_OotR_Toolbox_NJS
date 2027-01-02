@@ -27,7 +27,7 @@ if os.path.normcase(os.path.abspath(os.path.dirname(os.path.dirname(_vendored.__
                       + '). Keep a single oot_remake.apworld in custom_worlds.')
 
 from BaseClasses import Item, ItemClassification, Location, LocationProgressType, Region  # noqa: E402
-from Options import (Choice, DefaultOnToggle, OptionError, OptionSet, PerGameCommonOptions,  # noqa: E402
+from Options import (Choice, DeathLink, DefaultOnToggle, OptionError, OptionSet, PerGameCommonOptions,  # noqa: E402
                      StartInventoryPool, Toggle)
 from worlds.AutoWorld import World  # noqa: E402
 
@@ -56,7 +56,7 @@ OPTION_CLASSES = {spec['name']: _option_class(spec) for spec in SPECS}
 for _cls in OPTION_CLASSES.values():
     globals()[_cls.__name__] = _cls
 RemakeOptions = make_dataclass('RemakeOptions', [(name, cls) for name, cls in OPTION_CLASSES.items()]
-                               + [('start_inventory_from_pool', StartInventoryPool)],
+                               + [('start_inventory_from_pool', StartInventoryPool), ('death_link', DeathLink)],
                                bases=(PerGameCommonOptions,))
 RemakeOptions.__module__ = __name__
 
@@ -276,6 +276,8 @@ class OoTRemakeWorld(World):
         precollected = [item.name for item in multiworld.precollected_items[self.player]]
         patch = remake.patch(placements, remote, multiworld.seed_name, self.player_name, self.player,
                              CATALOG['game_build'], precollected)
+        # Nothing of the seed depends on it: only the Toolbox reads it, once connected.
+        patch['death_link'] = bool(self.options.death_link.value)
         path = os.path.join(output_directory, multiworld.get_out_file_name_base(self.player) + bridge.PATCH_SUFFIX)
         # A zip with this manifest is what Archipelago's website recognises as a player's file:
         # the room page then offers it for download, and writes the server's address in it.

@@ -5,7 +5,7 @@ use crate::tracker::icons;
 use egui::Color32;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Shape { Heart, Note, Stone, Medal, Key, Scroll, Soul, Ice, Chest, Leaf }
+pub enum Shape { Heart, Note, Stone, Medal, Key, Scroll, Soul, Ice, Chest, Leaf, Lock }
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Icon {
@@ -66,6 +66,18 @@ pub fn name(item: &str) -> String {
         if let Some((_, fr)) = DUNGEON_ITEMS.iter().find(|(en, _)| *en == base) { return trf!(("{fr} ({})", labels::dungeon(inner)), ("{} ({})", if base == "Small Key Ring" { "Key Ring" } else { base }, labels::dungeon(inner))); }
     }
     labels::item(n)
+}
+
+/// The name of an item at the level Link would then have: a second hookshot is the Longshot.
+pub fn level_name(item: &str, level: i64) -> String {
+    name(match (item, level) {
+        ("Progressive Hookshot", 2) => "Longshot",
+        ("Progressive Strength Upgrade", 2) => "Silver Gauntlets",
+        ("Progressive Strength Upgrade", 3) => "Golden Gauntlets",
+        ("Progressive Scale", 2) => "Golden Scale",
+        ("Ocarina", 2) => "Ocarina of Time",
+        _ => item,
+    })
 }
 
 pub fn icon(item: &str) -> Icon {
@@ -188,6 +200,12 @@ mod tests {
         let checks = labels::check_names();
         for c in &checks { let n = labels::check(c).0; assert!(!french(&n) && !n.is_empty() && !n.contains("PoH") && !n.contains("GS "), "{c}: {n}"); println!("{c} => {n}"); }
         assert!(checks.len() > 300);
+    }
+
+    #[test]
+    fn a_second_one_has_its_own_name() {
+        for (item, level, fr) in [("Progressive Hookshot", 1, "Grappin"), ("Progressive Hookshot", 2, "Super grappin"), ("Progressive Strength Upgrade", 2, "Gantelets d'argent"), ("Progressive Strength Upgrade", 3, "Gantelets d'or"),
+            ("Progressive Scale", 2, "Écaille d'or"), ("Ocarina", 2, "Ocarina du Temps"), ("Bomb Bag", 1, "Sac de bombes")] { assert_eq!(level_name(item, level), fr, "{item} {level}"); }
     }
 
     #[test]

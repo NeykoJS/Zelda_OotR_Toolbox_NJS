@@ -93,17 +93,15 @@ fn percent(done: usize, total: usize) -> usize { if total == 0 { 100 } else { do
 
 
 /// The progress of all the worlds together, once the server has counted every player.
-fn team_line(ui: &mut egui::Ui, players: &[PlayerState]) {
+fn team_line(players: &[PlayerState]) -> String {
     let counts: Option<Vec<(usize, usize)>> = players.iter().map(|p| p.checks).collect();
-    let text = match counts {
+    match counts {
         Some(c) => {
             let (done, total) = c.iter().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
             trf!("Tous ensemble : {} % · {} · {}", "All together: {}% · {} · {}", percent(done, total), plural(done, tr!("check fait", "check done"), tr!("checks faits", "checks done")), plural(total.saturating_sub(done), tr!("restant", "left"), tr!("restants", "left")))
         }
         None => tr!("Le serveur compte les checks de chaque joueur…", "The server is counting everyone's checks…").into(),
-    };
-    st::line(ui, text, st::semi(13.0), st::TEXT);
-    ui.add_space(10.0);
+    }
 }
 
 /// One player: name, game, percentage, bar, checks done and left.
@@ -226,7 +224,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     if s.goal { t += tr!(" · objectif envoyé", " · goal sent"); }
                     t
                 }
-                None => app.ext.ap_error.clone(),
+                None => app.ext.ap_error.to_string(),
             };
             let free = egui::Rect::from_min_max(egui::pos2(r.left(), r.bottom()), egui::pos2(r.right(), bottom - 52.0));
             if !status.is_empty() {
@@ -243,7 +241,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
             }
             let mut b = ui.new_child(egui::UiBuilder::new().id_salt("connect").max_rect(egui::Rect::from_min_max(egui::pos2(r.left(), bottom - 52.0), egui::pos2(r.right(), bottom))));
             if st::wide_button(&mut b, if connected { tr!("Se déconnecter", "Disconnect") } else { tr!("Se connecter", "Connect") }, true).clicked() {
-                if connected { stop(app); app.ext.ap_error = tr!("Déconnecté.", "Disconnected.").into(); }
+                if connected { stop(app); app.ext.ap_error = i18n::Words::of(|| tr!("Déconnecté.", "Disconnected.")); }
                 else if let Some(m) = manifest.clone() { connect(app, &m); }
                 else { app.notify(tr!("Ajoute d'abord ton patch : le fichier .aprmk à télécharger sur la page de la partie.", "Add your patch first: the .aprmk file to download from the room page.")); }
             }
@@ -259,16 +257,30 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let (t, c) = match &summary { Some(s) if s.connected => (trf!("Connecté · {} joueur{}", "Connected · {} player{}", s.players.len(), i18n::s(s.players.len())), st::GREEN), Some(_) => (tr!("Connexion…", "Connecting…").into(), st::GOLD), None => (tr!("Hors ligne", "Offline").into(), st::MUTED) };
                         ui.label(RichText::new(t).font(st::extra(13.0)).color(c));
+                        if manifest.as_ref().is_some_and(death_link_of) {
+                            ui.label(RichText::new(tr!("DeathLink activé", "DeathLink on")).font(st::extra(13.0)).color(st::hex(0xF0565E))).on_hover_text(tr!("Quand un joueur meurt, tous ceux qui l'ont activé meurent aussi", "When a player dies, everyone who turned it on dies too"));
+                        }
                     });
                 });
                 ui.add_space(12.0);
                 let players = summary.as_ref().map(|s| s.players.clone()).unwrap_or_default();
+                // The team's line, with the last absence at its right: that button stays there offline too.
+                if manifest.is_some() || players.len() > 1 {
+                    ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if let Some(m) = &manifest {
+                            let slot = app.ext.ap_client.as_ref().map(|c| c.slot_name.clone()).unwrap_or_else(|| app.ext.ap_slot.trim().to_string());
+                            super::away::button(app, ui, &seen_key(&seed_id(m), &slot));
+                            ui.add_space(4.0);
+                        }
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| if players.len() > 1 { st::cut(ui, team_line(&players), st::semi(13.0), st::TEXT); });
+                    });
+                    ui.add_space(10.0);
+                }
                 if players.is_empty() {
                     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 80.0), egui::Sense::hover());
                     ui.painter().rect_filled(r, 18.0, st::alpha(st::LINE, 0.4));
                     ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, tr!("Les joueurs de la partie apparaissent ici une fois connecté.", "The players of the room show up here once you are connected."), st::text(13.0), st::MUTED);
                 }
-                if players.len() > 1 { team_line(ui, &players); }
                 let columns = ((ui.available_width() + 12.0) / (CARD_MIN + 12.0)).floor().clamp(1.0, 3.0) as usize;
                 let cw = (ui.available_width() - 12.0 * (columns as f32 - 1.0)) / columns as f32;
                 egui::ScrollArea::vertical().id_salt("ap-players").max_height(2.0 * CARD_H + 12.0).show(ui, |ui| {
@@ -331,8 +343,9 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                             let width = 250.0f32.min(ui.available_width() - 12.0).max(80.0);
                             if send && !connected { app.notify(tr!("Connecte-toi d'abord à la partie.", "Connect to the room first.")); }
                             else if let Some(item) = hint.ui(ui, width, send, &owned) {
-                                match &app.ext.ap_client { Some(c) => c.say(&format!("!hint {item}")), None => app.notify(tr!("Connecte-toi d'abord à la partie.", "Connect to the room first.")) }
+                                match &app.ext.ap_client { Some(c) => c.ask_hint(&item), None => app.notify(tr!("Connecte-toi d'abord à la partie.", "Connect to the room first.")) }
                             }
+                            else if let Some(name) = hint.completed.take() { app.notify(trf!("Nom complété : « {name} ». Appuie encore une fois pour demander l'indice.", "Name completed: “{name}”. Press once more to ask for the hint.")); }
                             return;
                         }
                         let r = st::field_sized(ui, &mut app.ext.ap_chat, tr!("Message ou commande (!release…)", "Message or command (!release…)"), Vec2::new(230.0f32.min(ui.available_width() - 12.0).max(80.0), 32.0), 16.0, 13.0, false);
@@ -385,19 +398,51 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
         });
     });
 }
+
+/// Whether the game was made with the DeathLink: an option of its YAML, kept in the patch. Older games have none.
+fn death_link_of(manifest: &serde_json::Value) -> bool { manifest["settings"]["archipelago"]["death_link"].as_bool().unwrap_or(false) }
+pub fn death_link(app: &App) -> bool { ap_manifest(app).is_some_and(|m| death_link_of(&m)) }
+
 fn connect(app: &mut App, manifest: &serde_json::Value) {
     let ctx = app.ctx.clone();
     match ArchipelagoClient::start(manifest, &app.ext.ap_server, &app.ext.ap_password, &app.ext.ap_slot, std::sync::Arc::new(move || ctx.request_repaint())) {
         Ok(client) => {
-            app.ext.ap_error.clear();
+            app.ext.ap_error = Default::default();
             app.ext.ap_address = app.ext.ap_server.trim().to_string();
             if let (Some(lib), Some(p)) = (app.library.clone(), app.party_context.clone()) { let _ = lib.set_address(&p.id(), &app.ext.ap_address); }
             app.ext.ap_seed = seed_id(manifest);
+            let (told, at) = seen_of(&app.state, &seen_key(&app.ext.ap_seed, &client.slot_name));
+            client.resume(told, at);
+            client.set_saves(super::prefs::saves_account(app));
+            client.set_death_link(death_link_of(manifest));
             app.ext.ap_client = Some(client);
             tick(app);
         }
         Err(e) => app.ext.ap_error = e.0,
     }
+}
+
+/// Under which each player of each seed keeps how many received items were told, and when.
+const SEEN: &str = "ap_seen";
+/// Seeds kept there, the latest played.
+const SEEN_KEPT: usize = 30;
+pub fn seen_key(seed: &str, slot: &str) -> String { format!("{seed}|{slot}") }
+
+fn seen_of(state: &serde_json::Map<String, serde_json::Value>, key: &str) -> (usize, Option<u64>) {
+    let kept = state.get(SEEN).and_then(|s| s.get(key));
+    (kept.and_then(|k| k["told"].as_u64()).unwrap_or(0) as usize, kept.and_then(|k| k["at"].as_u64()))
+}
+
+/// The list with this news in it; None when it is worth no writing (the same items, less than a minute later).
+fn seen_with(state: &serde_json::Map<String, serde_json::Value>, key: &str, told: usize, at: u64) -> Option<serde_json::Value> {
+    if matches!(seen_of(state, key), (n, Some(t)) if n == told && at.abs_diff(t) < 60) { return None; }
+    let mut all = state.get(SEEN).and_then(|s| s.as_object()).cloned().unwrap_or_default();
+    all.insert(key.to_string(), serde_json::json!({"told": told, "at": at}));
+    while all.len() > SEEN_KEPT {
+        let oldest = all.iter().min_by_key(|(_, v)| v["at"].as_u64().unwrap_or(0)).map(|(k, _)| k.clone())?;
+        all.remove(&oldest);
+    }
+    Some(all.into())
 }
 
 pub fn stop(app: &mut App) { if let Some(c) = app.ext.ap_client.take() { c.stop(); } }
@@ -414,17 +459,25 @@ pub fn tick(app: &mut App) {
         }
     }
     let Some(client) = &app.ext.ap_client else { return };
-    if app.ext.party_job_paused { stop(app); app.ext.ap_error = tr!("Déconnecté pendant le changement de partie : reconnecte-toi.", "Disconnected while switching playthroughs: connect again.").into(); return; }
-    if app.ext.artifact_manifest.as_ref().map(|m| seed_id(m) != app.ext.ap_seed).unwrap_or(true) { stop(app); app.ext.ap_error = tr!("La partie ouverte a changé : reconnecte-toi.", "The open playthrough has changed: connect again.").into(); return; }
+    if app.ext.party_job_paused { stop(app); app.ext.ap_error = i18n::Words::of(|| tr!("Déconnecté pendant le changement de partie : reconnecte-toi.", "Disconnected while switching playthroughs: connect again.")); return; }
+    if app.ext.artifact_manifest.as_ref().map(|m| seed_id(m) != app.ext.ap_seed).unwrap_or(true) { stop(app); app.ext.ap_error = i18n::Words::of(|| tr!("La partie ouverte a changé : reconnecte-toi.", "The open playthrough has changed: connect again.")); return; }
     if let Some(t) = &app.tracker {
         if let Ok(v) = t.view.lock() { if v.ready { client.update(&v.completed, v.goal); } }
     }
+    let seen = client.seen().and_then(|(told, at)| seen_with(&app.state, &seen_key(&app.ext.ap_seed, &client.slot_name), told, at));
     if let Some(status) = client.fatal() { app.ext.ap_error = status; stop(app); }
+    if let Some(all) = seen { app.write_state(SEEN, all); }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn death_link_is_the_game_s_own() {
+        let game = |patch: serde_json::Value| serde_json::json!({"seed_id": "a", "settings": {"archipelago": patch}});
+        assert_eq!([serde_json::json!({"seed_key": "k"}), serde_json::json!({"death_link": false}), serde_json::json!({"death_link": true})].map(|p| death_link_of(&game(p))), [false, false, true]);
+    }
 
     fn player(slot: i64) -> PlayerState { PlayerState { slot, name: format!("J{slot}"), game: String::new(), checks: None, presence: Presence::Unknown } }
 
@@ -438,6 +491,21 @@ mod tests {
         assert_eq!(player_colors(&players, Some(7)), colors);
         // More players than colours: they come back, nobody is left without one.
         assert_eq!(player_colors(&(1..=45).map(player).collect::<Vec<_>>(), Some(1)).len(), 45);
+    }
+
+    #[test]
+    fn what_was_told_is_kept_for_the_next_start() {
+        let mut state = serde_json::Map::new();
+        let key = seen_key("s1", "Neyko");
+        assert_eq!(seen_of(&state, &key), (0, None));
+        let mut keep = |k: &str, told, at| { let new = seen_with(&state, k, told, at); if let Some(v) = &new { state.insert(SEEN.into(), v.clone()); } (new.is_some(), state.clone()) };
+        assert!(keep(&key, 3, 1000).0);
+        assert!(!keep(&key, 3, 1030).0, "once a minute is enough");
+        assert!(keep(&key, 4, 1031).0, "a new item is kept at once");
+        assert!(keep(&key, 4, 1100).0);
+        for k in 0..40 { keep(&format!("t{k}"), 1, 2000 + k); }
+        let state = keep("t39", 2, 3000).1;
+        assert_eq!((state[SEEN].as_object().unwrap().len(), seen_of(&state, "t39"), seen_of(&state, &key)), (SEEN_KEPT, (2, Some(3000)), (0, None)));
     }
 
     #[test]

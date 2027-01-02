@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 #[cfg(not(test))]
 static ENGLISH: AtomicBool = AtomicBool::new(false);
 #[cfg(not(test))]
-pub fn en() -> bool { ENGLISH.load(Ordering::Relaxed) }
+fn chosen() -> bool { ENGLISH.load(Ordering::Relaxed) }
 #[cfg(not(test))]
 pub fn set_english(on: bool) { ENGLISH.store(on, Ordering::Relaxed); }
 
@@ -16,9 +16,31 @@ pub fn set_english(on: bool) { ENGLISH.store(on, Ordering::Relaxed); }
 #[cfg(test)]
 thread_local! { static ENGLISH: AtomicBool = const { AtomicBool::new(false) }; }
 #[cfg(test)]
-pub fn en() -> bool { ENGLISH.with(|e| e.load(Ordering::Relaxed)) }
+fn chosen() -> bool { ENGLISH.with(|e| e.load(Ordering::Relaxed)) }
 #[cfg(test)]
 pub fn set_english(on: bool) { ENGLISH.with(|e| e.store(on, Ordering::Relaxed)); }
+
+// While `both` writes a text twice: the language of the moment, for this thread alone.
+thread_local! { static WRITING: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) }; }
+pub fn en() -> bool { WRITING.get().unwrap_or_else(chosen) }
+
+/// What `write` gives in French, then in English: for what stays on screen after a change of language.
+pub fn both<T>(write: impl Fn() -> T) -> [T; 2] {
+    let before = WRITING.get();
+    let made = [false, true].map(|english| { WRITING.set(Some(english)); write() });
+    WRITING.set(before);
+    made
+}
+/// The one of the two for the language of the moment.
+pub fn now<T>(both: &[T; 2]) -> &T { &both[en() as usize] }
+
+/// A text kept in both languages; it reads in the one of the moment.
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Words([String; 2]);
+impl Words { pub fn of<S: Into<String>>(write: impl Fn() -> S) -> Self { Words(both(|| write().into())) } }
+impl std::ops::Deref for Words { type Target = str; fn deref(&self) -> &str { now(&self.0) } }
+impl std::fmt::Display for Words { fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str(self) } }
+impl From<String> for Words { fn from(text: String) -> Self { Words([text.clone(), text]) } }
 
 #[macro_export]
 macro_rules! tr {
@@ -80,6 +102,16 @@ mod tests {
         assert_eq!(progress("Lecture du jeu…"), "Reading the game…");
         choose(Some("fr"));
         assert!(!en());
+    }
+
+    #[test]
+    fn a_kept_text_follows_a_later_choice() {
+        let name = "Link";
+        let inner = Words::of(|| tr!("fermé", "closed"));
+        let text = Words::of(|| trf!("Déconnecté de {name} ({inner})", "Disconnected from {name} ({inner})"));
+        assert_eq!(text.to_string(), "Déconnecté de Link (fermé)");
+        set_english(true);
+        assert_eq!(text.to_string(), "Disconnected from Link (closed)");
     }
 
     /// Every text that stays in French in the code is known in English: the tables, and the progress messages.

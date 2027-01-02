@@ -28,7 +28,10 @@ const CARDS: [(&str, &str, Color32); 6] = [
 /// counted with `--dev sim options`).
 const DECK: [&[(usize, usize)]; 2] = [&[(0, 168), (5, 369), (1, 429), (2, 1017)], &[(3, 369), (4, 429), (2, 1017)]];
 
-const TABS: [&str; 8] = ["Logique", "Monde", "Objectif", "Objets", "Donjons", "Âmes", "Confort", "Archipelago"];
+const TABS: [&str; 9] = ["Logique", "Monde", "Objectif", "Objets", "Donjons", "Âmes", "Confort", "Archipelago", "DeathLink"];
+/// The tabs from this one on are for Archipelago only.
+const AP_TABS: usize = 7;
+const DEATH_TAB: usize = 8;
 
 /// Archipelago options common to every game: (YAML key, label, help).
 const AP_LISTS: [(&str, &str, &str); 9] = [
@@ -218,7 +221,7 @@ fn ensure(app: &mut App) {
     if app.ext.seed_values.is_none() || app.ext.seed_extras.is_none() { apply_preset(app, app.ext.seed_preset.min(5)); }
     if app.ext.ap_player.is_empty() { app.ext.ap_player = saved_player(app); }
     if !app.ext.ap_balance_set { app.ext.ap_balance = 50; app.ext.ap_balance_set = true; }
-    if app.ext.seed_mode == 0 && app.ext.seed_cat == 7 { app.ext.seed_cat = 0; }
+    if app.ext.seed_mode == 0 && app.ext.seed_cat >= AP_TABS { app.ext.seed_cat = 0; }
 }
 
 fn values(app: &App) -> &Map<String, Value> { app.ext.seed_values.as_ref().unwrap() }
@@ -228,12 +231,14 @@ pub fn reset_form(app: &mut App) {
     app.party_name.clear();
     app.ext.seed_values = None;
     app.ext.seed_extras = None;
+    app.ext.ap_death_link = false;
 }
 
 /// Opens the page on the Archipelago preset, in Archipelago mode.
 pub fn open_archipelago(app: &mut App) {
     apply_preset(app, 3);
     app.ext.seed_mode = 1;
+    app.ext.ap_death_link = false;
     app.ext.seed_cat = 0;
     app.show_page(Page::NewSeed);
 }
@@ -244,7 +249,7 @@ pub fn open_archipelago(app: &mut App) {
 enum Extra { Forest, SkDay, Skip, Epona, Scarecrow, AutoSkip }
 
 #[derive(Clone, Copy)]
-enum Row { Opt(&'static ro::Opt), Follows(&'static Follows), Extra(Extra), Gossip, GossipMinutes, ApName, ApBalance, ApAcc, ApList(usize) }
+enum Row { Opt(&'static ro::Opt), Follows(&'static Follows), Extra(Extra), Gossip, GossipMinutes, ApName, ApBalance, ApAcc, ApDeath, ApList(usize) }
 
 fn opt(name: &str) -> Option<Row> { ro::by_name(name).map(Row::Opt) }
 
@@ -277,6 +282,7 @@ fn rows(cat: usize, ap: bool, v: &Map<String, Value>, app_gossip: u32) -> Vec<Ro
         6 => vec![o("skip_child_zelda"), o("fast_chests"), Some(X(Extra::Skip)), Some(X(Extra::AutoSkip)), Some(Row::Gossip),
             (app_gossip > 0).then_some(Row::GossipMinutes), Some(X(Extra::Scarecrow)),
             o("big_poe_count"), o("chicken_count")],
+        DEATH_TAB => vec![Some(Row::ApDeath)],
         _ => [Row::ApName, Row::ApBalance, Row::ApAcc].into_iter().chain((0..AP_LISTS.len()).map(Row::ApList)).map(Some).collect(),
     };
     r.retain(|row| match row {
@@ -344,7 +350,7 @@ fn changed_count(app: &App) -> usize {
     let n = ro::options().iter().filter(|o| !hidden(o) && !ro::py_eq(v.get(&o.name).unwrap_or(&Value::Null), dv.get(&o.name).unwrap_or(&Value::Null))).count();
     n + [Extra::Forest, Extra::SkDay, Extra::Skip, Extra::Epona, Extra::Scarecrow, Extra::AutoSkip].iter().filter(|e| extra_get(&x, **e) != extra_get(&dx, **e)).count()
         + (x.gossip != dx.gossip) as usize
-        + if app.ext.seed_mode == 1 { (app.ext.ap_balance != 50) as usize + app.ext.seed_ap_lists.values().filter(|t| !t.trim().is_empty()).count() } else { 0 }
+        + if app.ext.seed_mode == 1 { (app.ext.ap_balance != 50) as usize + app.ext.ap_death_link as usize + app.ext.seed_ap_lists.values().filter(|t| !t.trim().is_empty()).count() } else { 0 }
 }
 
 // ------------------------------------------------------------------ page
@@ -354,7 +360,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     // Header: kicker + title, the mode switch on the right.
     st::head_with(ui, tr!("Nouvelle seed", "New seed"), tr!("Prépare ta prochaine aventure", "Prepare your next adventure"), "", |ui| {
         if let Some(i) = mode_switch(ui, app.ext.seed_mode) {
-            if i == 0 && app.ext.seed_cat == 7 { app.ext.seed_cat = 0; }
+            if i == 0 && app.ext.seed_cat >= AP_TABS { app.ext.seed_cat = 0; }
             // An untouched card follows the mode: the same card there, else the recommended one.
             let now = app.ext.seed_preset;
             let untouched = ro::options().iter().all(|o| ro::py_eq(&values(app)[&o.name], &preset_pick(now).0[&o.name]));
@@ -408,7 +414,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     });
     ui.add_space(18.0);
     let ap = app.ext.seed_mode == 1;
-    if !ap && app.ext.seed_cat == 7 { app.ext.seed_cat = 0; }
+    if !ap && app.ext.seed_cat >= AP_TABS { app.ext.seed_cat = 0; }
     // Category nav | options | summary.
     let h = st::rest(ui).max(380.0);
     // The side columns give way first in a small window.
@@ -454,7 +460,7 @@ fn categories(app: &mut App, ui: &mut egui::Ui, ap: bool) {
     ui.spacing_mut().item_spacing.y = 6.0;
     let v = values(app).clone();
     for (i, name) in TABS.iter().enumerate() {
-        if i == 7 && !ap { continue; }
+        if i >= AP_TABS && !ap { continue; }
         let on = app.ext.seed_cat == i;
         let n = rows(i, ap, &v, app.ext.seed_extras.unwrap_or_default().gossip).len();
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 38.0), Sense::click());
@@ -571,7 +577,7 @@ fn row_ui(ui: &mut egui::Ui, label: &str, sub: &str, exp: bool, control: impl Fn
 
 fn options(app: &mut App, ui: &mut egui::Ui, ap: bool) {
     ui.spacing_mut().item_spacing.y = 0.0;
-    let cat = app.ext.seed_cat.min(7);
+    let cat = app.ext.seed_cat.min(TABS.len() - 1);
     let v = values(app).clone();
     let mut new: Option<(String, Value)> = None;
     for (idx, row) in rows(cat, ap, &v, app.ext.seed_extras.unwrap_or_default().gossip).into_iter().enumerate() {
@@ -624,6 +630,10 @@ fn options(app: &mut App, ui: &mut egui::Ui, ap: bool) {
                     let d = stepper(ui, &b.to_string(), b > 0, b < 99);
                     if d != 0 { let step = if ui.input(|i| i.modifiers.shift) { 10 } else { 1 }; app.ext.ap_balance = (b + d as i64 * step).clamp(0, 99); }
                 });
+            }
+            Row::ApDeath => {
+                let on = app.ext.ap_death_link;
+                row_ui(ui, "DeathLink", tr!("Quand un joueur meurt, tous ceux qui l'ont activé meurent aussi. Ce choix est fixé à la création de la partie", "When a player dies, everyone who turned it on dies too. This choice is set when the game is created"), false, |ui| { if switch48(ui, on, true) { app.ext.ap_death_link = !on; } });
             }
             Row::ApAcc => {
                 let full = v.get("accessibility").and_then(|x| x.as_str()) != Some("minimal");
@@ -840,7 +850,7 @@ fn summary(app: &mut App, ui: &mut egui::Ui, ap: bool, h: f32) {
             ui.label(RichText::new(n.to_string()).font(st::extra(13.0)).color(st::GOLD));
             ui.label(RichText::new(tr!(" réglage(s) modifié(s)", " setting(s) changed")).font(st::text(13.0)).color(st::TEXT));
         });
-        let n_exp = (0..TABS.len()).filter(|c| *c != 7 || ap).flat_map(|c| rows(c, ap, &v, app.ext.seed_extras.unwrap_or_default().gossip)).filter(|r| row_experimental(r, &v) && match r { Row::Extra(e) => extra_get(&app.ext.seed_extras.unwrap_or_default(), *e), _ => true }).count();
+        let n_exp = (0..TABS.len()).filter(|c| *c < AP_TABS || ap).flat_map(|c| rows(c, ap, &v, app.ext.seed_extras.unwrap_or_default().gossip)).filter(|r| row_experimental(r, &v) && match r { Row::Extra(e) => extra_get(&app.ext.seed_extras.unwrap_or_default(), *e), _ => true }).count();
         let exp = if n_exp > 0 { trf!("{n_exp} valeur(s) pas encore testée(s) en jeu par OotrR", "{n_exp} value(s) not tested in game by OotrR yet") } else { tr!("Aucune valeur expérimentale", "No experimental value").into() };
         ui.add(egui::Label::new(RichText::new(exp).font(st::text(12.0)).color(ORANGE)).wrap());
         let warns = warnings(&v);
@@ -976,6 +986,7 @@ fn import_yaml(app: &mut App) {
                 if let Some(n) = doc.get("name").and_then(|n| n.as_str()) { app.ext.ap_player = bridge::clean_player(n); }
                 if let Some(sec) = doc.get(ro::AP_GAME) {
                     if let Some(b) = sec.get("progression_balancing").and_then(|b| b.as_i64()) { app.ext.ap_balance = b.clamp(0, 99); }
+                    app.ext.ap_death_link = sec.get("death_link").is_some_and(|d| d.as_bool() == Some(true) || d.as_str() == Some("true"));
                     app.ext.seed_ap_lists.clear();
                     for (key, _, _) in AP_LISTS {
                         let Some(x) = sec.get(key) else { continue };
@@ -1076,7 +1087,7 @@ fn prepare_archipelago(app: &mut App) {
     if player.is_empty() { return app.error(tr!("Entre ton nom de joueur : lettres, chiffres, _ ou -.", "Enter your player name: letters, digits, _ or -.")); }
     let settings = match current_settings(app, "archipelago") { Ok(s) => s, Err(e) => return app.error(e) };
     let text = match crate::archipelago::bridge::player_yaml(settings.full.as_ref().unwrap(), settings.open_forest, &player) { Ok(t) => t, Err(e) => return app.error(trf!("Ce réglage n'est pas pris en charge par Archipelago : {e}", "This setting is not supported by Archipelago: {e}")) };
-    let text = format!("{text}  progression_balancing: {}\n{}", app.ext.ap_balance, ap_list_lines(app));
+    let text = format!("{text}  progression_balancing: {}\n  death_link: {}\n{}", app.ext.ap_balance, app.ext.ap_death_link, ap_list_lines(app));
     let name = { let n = app.party_name.trim(); if n.is_empty() { format!("Archipelago {player} {}", chrono::Local::now().format("%d-%m %H.%M")) } else { n.to_string() } };
     let safe: String = name.chars().map(|c| if c.is_alphanumeric() || " _-.".contains(c) { c } else { '_' }).collect();
     let folder = crate::paths::app_dir().join("Archipelago games").join(safe);
@@ -1216,7 +1227,7 @@ mod tests {
         }
         // Rows of each category, solo then Archipelago.
         assert_eq!((0..7).map(|c| rows(c, false, &v, 0).len()).collect::<Vec<_>>(), [6, 10, 4, 30, 4, 1, 8]);
-        assert_eq!((0..8).map(|c| rows(c, true, &v, 0).len()).collect::<Vec<_>>(), [2, 10, 3, 28, 4, 1, 8, 12]);
+        assert_eq!((0..TABS.len()).map(|c| rows(c, true, &v, 0).len()).collect::<Vec<_>>(), [2, 10, 3, 28, 4, 1, 8, 12, 1]);
         assert_eq!(parse_blocks("- name: a\n  item_pool: [Bow]").unwrap().len(), 1);
         assert!(parse_blocks("Bow: 1").is_err());
         let data = b"hello world, settings!";

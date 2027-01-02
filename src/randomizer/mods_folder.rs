@@ -28,6 +28,7 @@ pub fn archive_previous_seeds(title_dir: &Path, archive: &Path, keep: Option<&st
 
 pub fn validate_mod_directory(directory: &Path) -> Result<PathBuf> {
     let directory = crate::paths::resolve(directory);
+    crate::paths::in_trial(&directory)?;
     if directory.exists() && !directory.is_dir() { bail!("The selected mods folder is a file."); }
     if name_of(&directory).to_uppercase() == TITLE { return Ok(directory); }
     if name_of(&directory).to_lowercase() == "mods" && directory.parent().map(is_port_folder).unwrap_or(false) { return Ok(directory); }

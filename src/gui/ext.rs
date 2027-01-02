@@ -31,7 +31,8 @@ pub struct Ext {
     pub ap_chat: String,
     pub ap_hint: super::hint_box::HintBox,
     pub ap_client: Option<crate::archipelago::client::ArchipelagoClient>,
-    pub ap_error: String,
+    pub ap_error: i18n::Words,
+    pub away: super::away::Away,
     /// seed_id of the seed the client was started for.
     pub ap_seed: String,
     /// « Détacher la carte »: the map in its own window.
@@ -62,6 +63,8 @@ pub struct Ext {
     pub prefs: super::prefs::Prefs,
     pub ap_balance: i64,
     pub ap_balance_set: bool,
+    /// DeathLink of the next Archipelago game, as written in its YAML.
+    pub ap_death_link: bool,
     /// Archipelago lists of the Nouvelle seed page (YAML key -> one entry per line).
     pub seed_ap_lists: std::collections::BTreeMap<String, String>,
     pub seed_cat: usize,

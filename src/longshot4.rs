@@ -61,7 +61,7 @@ pub fn launcher_beside(base: &Path) -> Option<PathBuf> {
 
 /// The data folder of the portable Longshot beside the Toolbox (`.portable` is the launcher's own marker);
 /// it exists only once the launcher has been opened.
-fn portable_home(base: &Path) -> Option<PathBuf> {
+pub fn portable_home(base: &Path) -> Option<PathBuf> {
     let folder = launcher_beside(base)?.parent()?.join("Longshot");
     folder.join(".portable").is_file().then(|| folder.join("data"))
 }
@@ -71,7 +71,7 @@ pub fn find_homes(base: &Path) -> Vec<PathBuf> {
     // A portable folder only uses its own Longshot, even when another one is installed on the PC.
     if let Some(home) = portable_home(base) { return if home.join("profiles").is_dir() { vec![home] } else { vec![] }; }
     let mut cands: Vec<PathBuf> = vec![];
-    let mut push = |p: PathBuf| { if p.join("profiles").is_dir() && !cands.iter().any(|c| crate::paths::same_path(c, &p)) { cands.push(p); } };
+    let mut push = |p: PathBuf| { if p.join("profiles").is_dir() && crate::paths::in_trial(&p).is_ok() && !cands.iter().any(|c| crate::paths::same_path(c, &p)) { cands.push(p); } };
     for anc in base.ancestors().take(4) {
         push(anc.join("Longshot").join("data"));
         push(anc.join("data"));
@@ -123,20 +123,35 @@ pub fn discover(base: &Path) -> Option<Install> {
         }
         profiles.sort_by(|a, b| a.0.cmp(&b.0));
         let Some((_, dir, doc)) = profiles.pop() else { continue };
-        let library = read_json(&home.join("library.json"));
-        let vid = doc.get("version").and_then(|v| v.as_str()).map(String::from)
-            .or_else(|| library.as_ref().and_then(|l| l.get("default")).and_then(|v| v.as_str()).map(String::from)).unwrap_or_default();
-        let settings = read_json(&home.join("launcher-settings.json"));
-        let nup = doc.get("game").and_then(|v| v.as_str()).map(strip_verbatim)
-            .or_else(|| settings.as_ref().and_then(|s| s.get("nup")).and_then(|v| v.as_str()).map(strip_verbatim))
-            .filter(|p| p.is_file());
-        return Some(Install {
-            launcher_exe: launcher_of(&home), version: version_of(&home, &vid),
-            profile_name: doc.get("name").and_then(|v| v.as_str()).unwrap_or("Default").to_string(),
-            profile_dir: dir, nup, version_id: vid.clone(), home,
-        });
+        return Some(install_of(home, dir, &doc));
     }
     None
+}
+
+/// What one profile of a home plays: its Longshot version and its game file.
+fn install_of(home: PathBuf, profile_dir: PathBuf, doc: &Value) -> Install {
+    let library = read_json(&home.join("library.json"));
+    let vid = doc.get("version").and_then(|v| v.as_str()).map(String::from)
+        .or_else(|| library.as_ref().and_then(|l| l.get("default")).and_then(|v| v.as_str()).map(String::from)).unwrap_or_default();
+    let settings = read_json(&home.join("launcher-settings.json"));
+    let nup = doc.get("game").and_then(|v| v.as_str()).map(strip_verbatim)
+        .or_else(|| settings.as_ref().and_then(|s| s.get("nup")).and_then(|v| v.as_str()).map(strip_verbatim))
+        .filter(|p| p.is_file());
+    Install {
+        launcher_exe: launcher_of(&home), version: version_of(&home, &vid),
+        profile_name: doc.get("name").and_then(|v| v.as_str()).unwrap_or("Default").to_string(),
+        profile_dir, nup, version_id: vid, home,
+    }
+}
+
+/// The install whose profile holds `mods`. With several profiles, the last one played in the launcher
+/// is not always the one of the open game: started there, the game would run without its seed nor mods.
+pub fn install_for_mods(mods: &Path) -> Option<Install> {
+    let profile = profile_dir_for_mods(mods)?;
+    let profiles = profile.parent().filter(|p| crate::fsutil::name_of(p).eq_ignore_ascii_case("profiles"))?;
+    let home = profiles.parent()?.to_path_buf();
+    let doc = read_json(&profile.join("profile.json"))?;
+    Some(install_of(home, profile, &doc))
 }
 
 /// The profile a mods folder belongs to (`<profile>/mods`), when it is a Longshot 4 profile.
@@ -228,6 +243,7 @@ pub fn read_profile(profile: &Path) -> Result<Map<String, Value>> {
 }
 
 pub fn update_profile(profile: &Path, change: impl FnOnce(&mut Map<String, Value>) -> Result<()>) -> Result<()> {
+    crate::paths::in_trial(profile)?;
     let _lock = edit_lock(profile)?;
     let mut doc = read_profile(profile)?;
     doc.entry("v").or_insert(Value::from(1));
@@ -296,7 +312,8 @@ pub fn sync_profile(mods: &Path, nup: Option<&Path>) -> Result<bool> {
     // forget rows of Toolbox folders that are gone (seeds and QoL only)
     update_profile(&profile, |doc| {
         // The whole folder was moved: the game file the profile names is gone, the one found now replaces it.
-        let gone = doc.get("game").and_then(|g| g.as_str()).map(|g| !g.is_empty() && !strip_verbatim(g).is_file()).unwrap_or(false);
+        // Or it names none yet (a profile just made): Longshot refuses to start without it.
+        let gone = doc.get("game").and_then(|g| g.as_str()).map(|g| g.is_empty() || !strip_verbatim(g).is_file()).unwrap_or(true);
         if let Some(n) = nup.filter(|n| gone && n.is_file()) { doc.insert("game".into(), Value::from(crate::paths::resolve(n).to_string_lossy().to_string())); }
         if let Some(Value::Array(rows)) = doc.get_mut("mods") {
             rows.retain(|r| {
@@ -337,22 +354,30 @@ pub fn builder_exe(install: &Install) -> Option<PathBuf> {
 
 /// What the builder tells while it starts the game.
 #[derive(Debug, Clone)]
-pub enum PlayEvent { Status(String), Started, Ready, Failed(String), Ended(Option<i32>) }
+pub enum PlayEvent { Status(String), Started, Ready, Failed(String), /** Its exit code, and what it said last when it did not start the game. */ Ended(Option<i32>, String) }
+
+/// Longshot runs from its own folder: a path written from ours would be looked for there, and the profile taken
+/// for one that is not set up (exit code 120).
+fn play_command(exe: &Path, profile: &Path) -> std::process::Command {
+    let exe = crate::paths::absolute(exe);
+    let mut cmd = std::process::Command::new(&exe);
+    cmd.arg("play").arg("--profile").arg(crate::paths::absolute(profile)).arg("--output").arg("json").current_dir(exe.parent().unwrap_or(Path::new(".")));
+    cmd
+}
 
 /// Start the game directly, as the launcher's Play button does: the builder brings the profile's
 /// game folder up to date when it must, then starts it. Its JSON events go to `on_event`.
 pub fn play(install: &Install, on_event: impl Fn(PlayEvent) + Send + 'static) -> Result<()> {
     use std::io::BufRead;
     let exe = builder_exe(install).context(tr!("Longshot 4 n'est pas installé dans ce dossier (aucune version trouvée) : ouvre une fois le lanceur Longshot pour l'installer.", "Longshot 4 is not installed in this folder (no version found): open the Longshot launcher once to install it."))?;
-    let mut cmd = std::process::Command::new(&exe);
-    cmd.arg("play").arg("--profile").arg(&install.profile_dir).arg("--output").arg("json")
-        .current_dir(exe.parent().unwrap_or(Path::new(".")))
-        .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).stdin(std::process::Stdio::null());
+    let mut cmd = play_command(&exe, &install.profile_dir);
+    cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).stdin(std::process::Stdio::null());
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; cmd.creation_flags(0x0800_0000); }
     let mut child = cmd.spawn().context(tr!("Impossible de démarrer Longshot", "Could not start Longshot"))?;
     let out = child.stdout.take();
     std::thread::spawn(move || {
+        let mut notice = String::new();
         if let Some(out) = out {
             for line in std::io::BufReader::new(out).lines().map_while(|l| l.ok()) {
                 let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
@@ -361,6 +386,7 @@ pub fn play(install: &Install, on_event: impl Fn(PlayEvent) + Send + 'static) ->
                     "game_starting" => on_event(PlayEvent::Status(tr!("Démarrage du jeu…", "Starting the game…").into())),
                     "game_started" => on_event(PlayEvent::Started),
                     "game_ready" => on_event(PlayEvent::Ready),
+                    "warning" if v.get("code").and_then(|c| c.as_str()) == Some("play_notice") => notice = text,
                     "error" | "failed" | "build_failed" => on_event(PlayEvent::Failed(if text.is_empty() { line.clone() } else { text })),
                     "progress" | "build_progress" | "step" => if !text.is_empty() { on_event(PlayEvent::Status(trf!("Préparation du jeu : {text}", "Preparing the game: {text}"))) },
                     "play_plan" => if v.get("rebuild").map(|r| !r.is_null()).unwrap_or(false) { on_event(PlayEvent::Status(tr!("Préparation du jeu avec tes mods…", "Preparing the game with your mods…").into())) },
@@ -368,7 +394,7 @@ pub fn play(install: &Install, on_event: impl Fn(PlayEvent) + Send + 'static) ->
                 }
             }
         }
-        on_event(PlayEvent::Ended(child.wait().ok().and_then(|s| s.code())));
+        on_event(PlayEvent::Ended(child.wait().ok().and_then(|s| s.code()), notice));
     });
     Ok(())
 }
@@ -414,6 +440,29 @@ mod tests {
         assert!(found.launcher_exe.is_some() && found.nup.is_none());
         sync_profile(&found.mods_dir(), Some(&game)).unwrap();
         assert_eq!(discover(base).unwrap().nup, Some(crate::paths::resolve(&game)));
+    }
+    #[test]
+    fn the_profile_of_the_open_game_is_started() {
+        let t = tempdir::TempDir::new("ls4s").unwrap();
+        let home = t.path().join("Longshot").join("data");
+        let profile = |n: &str, doc: &str| { let p = home.join("profiles").join(n); std::fs::create_dir_all(p.join("mods")).unwrap(); std::fs::write(p.join("profile.json"), doc).unwrap(); p };
+        let mine = profile("default", r#"{"v":1,"name":"Default","version":"aa","last_played":"2026-12-22T01:46:41Z"}"#);
+        let other = profile("zz", r#"{"v":1,"name":"Autre","version":"bb","last_played":"2026-12-22T01:46:41Z"}"#);
+        assert_eq!(discover(t.path()).unwrap().profile_dir, other);
+        let found = install_for_mods(&mine.join("mods")).unwrap();
+        assert_eq!((found.profile_dir, found.version_id.as_str(), found.home), (mine.clone(), "aa", home));
+        assert!(install_for_mods(&t.path().join("mods")).is_none());
+        // A profile that names no game file gets the one the Toolbox knows, even without any mod.
+        let game = t.path().join("jeu.nup");
+        std::fs::write(&game, "x").unwrap();
+        sync_profile(&mine.join("mods"), Some(&game)).unwrap();
+        assert_eq!(install_for_mods(&mine.join("mods")).unwrap().nup, Some(crate::paths::resolve(&game)));
+    }
+    #[test]
+    fn longshot_gets_whole_paths() {
+        let cmd = play_command(Path::new("Longshot/data/versions/x/Longshot.exe"), Path::new("Longshot/data/profiles/default"));
+        assert!(Path::new(cmd.get_program()).is_absolute() && cmd.get_current_dir().unwrap().is_absolute());
+        assert!(Path::new(cmd.get_args().nth(2).unwrap()).is_absolute());
     }
     #[test]
     fn register_in_profile() {

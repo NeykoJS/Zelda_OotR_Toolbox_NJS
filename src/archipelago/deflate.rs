@@ -48,6 +48,8 @@ impl<S> Inflating<S> {
         Inflating { inner, stage: Stage::Handshake, raw: vec![], out: vec![], served: 0, inflater: Decompress::new(false), message: None, max }
     }
 
+    pub fn inner(&self) -> &S { &self.inner }
+
     /// Turn what was read into something to serve; false when more bytes are needed.
     fn advance(&mut self) -> Result<bool> {
         match self.stage {

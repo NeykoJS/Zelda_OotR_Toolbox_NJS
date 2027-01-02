@@ -1,5 +1,6 @@
 //! Tracker: a background thread follows the running game (memory, every second) and the
-//! newest save, the page shows the checks in French. Never what a location holds.
+//! newest save, the page shows the checks in French. Never what a location holds, except what an
+//! Archipelago hint already told.
 use crate::i18n::plural;
 use crate::logic::rules::Watched;
 use super::app::App;
@@ -36,6 +37,18 @@ pub struct CheckRow {
 /// A found item that opened checks: (French item, checks opened, their zones).
 #[derive(Clone, Default)]
 pub struct Unlocked { pub item: String, pub zones: Vec<String> }
+
+/// No shuffled check can be done any more, and Ganon cannot be beaten yet.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Stuck {
+    /// The item that would open the most checks (shown name) and how many; None when it takes several.
+    pub item: Option<(String, usize)>,
+    /// Checks the tracker cannot judge.
+    pub unsure: usize,
+}
+
+/// Past this many checks it cannot judge, the tracker does not say that Link is stuck.
+const TOO_UNSURE: usize = 10;
 
 #[derive(Clone, Default)]
 pub struct View {
@@ -74,6 +87,7 @@ pub struct View {
     pub places: Option<Arc<crate::tracker::places::Places>>,
     /// What the asked blocked checks still need (French); empty when items alone do not open them.
     pub needs: Arc<HashMap<String, Vec<String>>>,
+    pub stuck: Option<Stuck>,
     /// Counts the tracker's turns: what is worked out from the checks is kept until it changes.
     pub turn: u64,
 }
@@ -120,6 +134,11 @@ fn is_ghost(check: &Value, chests: bool) -> bool {
         && ((chests && check["category"] == "vanilla_chest") || check["name"].as_str().is_some_and(|n| GHOSTS.contains(&n)))
 }
 
+pub fn ghosts(checks: &[Value]) -> HashSet<String> {
+    let chests = checks.iter().any(|c| c["category"] == "full_chests");
+    checks.iter().filter(|c| is_ghost(c, chests)).filter_map(|c| c["id"].as_str().map(String::from)).collect()
+}
+
 /// Places that are not shuffled, or 0 when nothing is (a standard game).
 fn plain_count(mixed: &HashSet<String>, total: usize) -> usize { if mixed.is_empty() { 0 } else { total - mixed.len() } }
 
@@ -137,12 +156,23 @@ fn blockers_of(unlocks: &[(String, Vec<String>)], zone_of: &HashMap<String, Stri
     out
 }
 
-enum Cmd { Tick(String, bool), Needs(String), Stop }
+/// The shuffled checks left, when the tracker shows none of them as open.
+fn none_open(rows: &[CheckRow]) -> Vec<&str> {
+    let left: Vec<&CheckRow> = rows.iter().filter(|r| r.mixed && r.state != "done").collect();
+    if left.iter().any(|r| matches!(r.state, "available" | "partial")) { vec![] } else { left.iter().map(|r| r.id.as_str()).collect() }
+}
+
+/// Every item the Archipelago server gave; None while that list is not sure.
+type Owned = Arc<Mutex<Option<HashMap<String, usize>>>>;
+
+enum Cmd { Tick(String, bool), Needs(String), Opens(Vec<String>, Sender<usize>), Stop }
 
 pub struct Service { pub key: String, pub view: Arc<Mutex<Watched<View>>>, shown: Mutex<Option<Shown>>, tx: Sender<Cmd>, pub maps: Arc<Mutex<MapShared>>, map_tx: Sender<(String, Option<String>)>,
     pub live: Arc<Mutex<LivePos>>, live_stop: Arc<std::sync::atomic::AtomicBool>,
     /// Show the places the seed did not shuffle too.
     pub show_all: Arc<std::sync::atomic::AtomicBool>,
+    /// What the Archipelago server gave.
+    owned: Owned,
     /// Checks whose needs were asked, and when.
     needs_asked: Mutex<HashMap<String, Instant>> }
 
@@ -253,8 +283,10 @@ impl Service {
         let m3 = maps.clone();
         let show_all = Arc::new(std::sync::atomic::AtomicBool::new(show_all));
         let a2 = show_all.clone();
-        std::thread::spawn(move || run(source, slot, mods, v2, rx, c2, l3, m3, a2));
-        Service { key, view, shown: Default::default(), tx, maps, map_tx, live, live_stop, show_all, needs_asked: Default::default() }
+        let owned = Owned::default();
+        let o2 = owned.clone();
+        std::thread::spawn(move || run(source, slot, mods, v2, rx, c2, l3, m3, a2, o2));
+        Service { key, view, shown: Default::default(), tx, maps, map_tx, live, live_stop, show_all, owned, needs_asked: Default::default() }
     }
     /// The decoded picture of a map, or None while it is being made (asked once).
     pub fn picture(&self, member: &str, back: Option<&str>) -> Option<PathBuf> {
@@ -279,7 +311,15 @@ impl Service {
         }
         None
     }
+    /// How many checks these items would open together; the tracker's thread answers.
+    pub fn opens(&self, items: Vec<String>) -> Receiver<usize> {
+        let (tx, rx) = channel();
+        let _ = self.tx.send(Cmd::Opens(items, tx));
+        rx
+    }
     pub fn index(&self) -> Option<Arc<Value>> { self.maps.lock().ok().and_then(|m| m.index.clone()) }
+    /// What the Archipelago server gave so far (None: not connected, or items still on their way to the game).
+    pub fn set_owned(&self, items: Option<HashMap<String, usize>>) { if let Ok(mut o) = self.owned.lock() { *o = items; } }
     pub fn tick(&self, id: &str, value: bool) { let _ = self.tx.send(Cmd::Tick(id.to_string(), value)); }
     /// The tracker's view with Link's latest position (read far more often than the rest).
     pub fn snapshot(&self) -> Arc<View> {
@@ -342,7 +382,7 @@ fn newest_slot_save(mods: &str) -> Option<PathBuf> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<Watched<View>>>, rx: Receiver<Cmd>, ctx: egui::Context, livepos: Arc<Mutex<LivePos>>, maps: Arc<Mutex<MapShared>>, show_all: Arc<std::sync::atomic::AtomicBool>) {
+fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<Watched<View>>>, rx: Receiver<Cmd>, ctx: egui::Context, livepos: Arc<Mutex<LivePos>>, maps: Arc<Mutex<MapShared>>, show_all: Arc<std::sync::atomic::AtomicBool>, owned: Owned) {
     let set_error = |e: String| { if let Ok(mut v) = view.lock() { v.error = e; v.ready = false; } ctx.request_repaint(); };
     let (dir, vanilla) = match &source {
         Source::Seed(d) => (d.clone(), None),
@@ -356,8 +396,8 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<Watched<View>
         Ok(s) => s,
         Err(e) => return set_error(trf!("Tracker indisponible : {e}", "Tracker unavailable: {e}")),
     };
-    let chests = session.checks.iter().any(|c| c["category"] == "full_chests");
-    let names: Vec<(String, String, String)> = session.checks.iter().filter(|c| !is_ghost(c, chests)).map(|c| (
+    session.ghosts = ghosts(&session.checks);
+    let names: Vec<(String, String, String)> = session.checks.iter().filter(|c| !session.ghosts.contains(c["id"].as_str().unwrap_or(""))).map(|c| (
         c["id"].as_str().unwrap_or("").to_string(), c["name"].as_str().unwrap_or("").to_string(),
         crate::tracker::places::zone_of(c["name"].as_str().unwrap_or(""), c["zone"].as_str().unwrap_or("")))).collect();
     let mixed: HashSet<String> = session.checks.iter().filter(|c| c["randomized"].as_bool() == Some(true)).filter_map(|c| c["id"].as_str().map(String::from)).collect();
@@ -380,7 +420,11 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<Watched<View>
     let mut night_hashes: Option<HashSet<String>> = None;
     let mut needs: HashMap<String, Vec<String>> = HashMap::new();
     let mut needs_for: Option<(HashMap<String, i64>, usize)> = None;
+    let mut stuck: Option<Stuck> = None;
+    let mut stuck_for = None;
+    let ap = !session.manifest["settings"]["archipelago"].is_null();
     let mut wanted: Vec<String> = vec![];
+    let mut opens: Vec<(Vec<String>, Sender<usize>)> = vec![];
     let mut turn = 0u64;
     loop {
         let mut stop = false;
@@ -389,6 +433,7 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<Watched<View>
                 Cmd::Stop => stop = true,
                 Cmd::Tick(id, value) => { let _ = session.set_completed(&id, value); session_force(&mut session); }
                 Cmd::Needs(id) => wanted.push(id),
+                Cmd::Opens(items, answer) => opens.push((items, answer)),
             }
         }
         if stop { return; }
@@ -421,6 +466,8 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<Watched<View>
         // What is told on every page follows the list: shuffled checks, or every place.
         let all = plain == 0 || show_all.load(std::sync::atomic::Ordering::Relaxed);
         let told = |id: &str| all || mixed.contains(id);
+        let count = |session: &TrackerSession, items: &[String]| session.opened_by(items).map(|o| o.iter().filter(|g| zone_of.contains_key(*g) && told(g)).count()).unwrap_or(0);
+        for (items, answer) in std::mem::take(&mut opens) { let _ = answer.send(count(&session, &items)); }
         let auto: HashSet<String> = names.iter().filter(|(id, _, _)| session.check_state(id).source == "save").map(|(id, _, _)| id.clone()).collect();
         let unlocks = session.unlocks();
         let mut need: HashMap<&str, &str> = HashMap::new();
@@ -438,7 +485,18 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<Watched<View>
         let (counts, _, _) = session.inventory();
         // What a check needs is worked out again once an item or a check has changed.
         let now = (counts.clone(), rows.iter().filter(|r| r.state == "available" || r.state == "done").count());
-        if needs_for.as_ref() != Some(&now) { needs.clear(); needs_for = Some(now); }
+        if needs_for.as_ref() != Some(&now) { needs.clear(); needs_for = Some(now.clone()); }
+        // In Archipelago only the server knows everything Link has: nothing is said without it.
+        let have = owned.lock().ok().and_then(|o| o.clone());
+        let left = if ap && have.is_none() { vec![] } else { none_open(&rows) };
+        let key = (now, left.len(), have);
+        if stuck_for.as_ref() != Some(&key) {
+            let have = &key.2;
+            let server = have.as_ref().filter(|_| ap);
+            stuck = session.dead_end(&left, server).filter(|unsure| *unsure <= TOO_UNSURE)
+                .map(|unsure| Stuck { item: session.best_missing(&left, server).map(|(i, level, n)| (super::item_names::level_name(&i, level), n)), unsure });
+            stuck_for = Some(key);
+        }
         for id in std::mem::take(&mut wanted) { if !needs.contains_key(&id) { let n = needs_of(&session, &id); needs.insert(id, n); } }
         turn += 1;
         // An item found that opened checks: remembered for the tracker's message.
@@ -470,7 +528,7 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<Watched<View>
                 ready: true, error: String::new(), status: status_text(&summary.status), live: summary.status.starts_with("Real time"),
                 game_running: running, rows, zone, age, inventory, keys, updated: summary.updated_at.clone(), newly_done,
                 completed: session.completed(), goal: session.goal_reached(), blockers, blockers_mixed, plain, hidden: vec![], unlocked: unlocked.clone(), prev_zone: prev_zone.clone(), banc, pos, heading, card: session.card.clone().or_else(fake_card), places: places.clone(),
-                needs: Arc::new(needs.clone()), turn,
+                needs: Arc::new(needs.clone()), stuck: stuck.clone(), turn,
             };
         }
         ctx.request_repaint();
@@ -480,6 +538,7 @@ fn run(source: Source, slot: String, mods: String, view: Arc<Mutex<Watched<View>
             match cmd {
                 Cmd::Stop => return,
                 Cmd::Tick(id, value) => { let _ = session.set_completed(&id, value); session_force(&mut session); break; }
+                Cmd::Opens(items, answer) => { let _ = answer.send(count(&session, &items)); }
                 Cmd::Needs(id) => if !needs.contains_key(&id) {
                     let n = needs_of(&session, &id);
                     needs.insert(id, n);
@@ -710,6 +769,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
     let here = if global { None } else { model.as_ref().map(|m| app.tracker_page.zone_pick.clone().unwrap_or_else(|| crate::tracker::map_index::split_banc(&m.key).0))
         .or_else(|| super::map::focus_zone(app, &v)) };
     let ap = app.ext.ap_client.is_some();
+    let hinted = super::hints::all(app);
     if let Some(m) = &model { super::gamemap::floor_bar(app, ui, &v, m, egui::pos2(win.right() - 426.0, win.top() + 160.0)); }
     if let Some(s) = app.tracker.as_ref().map(|s| s.maps.lock().map(|m| (m.status.clone(), m.error.clone())).unwrap_or_default()) {
         let msg = if !s.0.is_empty() { s.0 } else if !s.1.is_empty() { trf!("Carte du jeu indisponible : {}", "Game map unavailable: {}", s.1) } else { String::new() };
@@ -784,6 +844,9 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
         let live = !global && app.tracker_page.zone_pick.is_none();
         if st::view_pill(ui, tr!("Suivre Link", "Follow Link"), live).clicked() { app.tracker_page.follow(); }
         if st::view_pill(ui, tr!("Tout Hyrule", "All of Hyrule"), global).clicked() { app.tracker_page.global = true; app.tracker_page.look_at = None; }
+        let n = super::hints::count(&hinted, &v);
+        if n > 0 { st::bar_pill(ui, &format!("✦ {}", plural(n, tr!("indice", "hint"), tr!("indices", "hints"))), super::hints::COLOR, None, false)
+            .on_hover_text(tr!("Ces checks brillent sur la carte : un indice Archipelago dit ce qu'ils contiennent", "These checks shine on the map: an Archipelago hint says what they hold")); }
     });
     let mut bar = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(egui::pos2(win.left() + 56.0, win.bottom() - 72.0), Vec2::new(win.width() - 470.0, 36.0))));
     bar.set_clip_rect(win);
@@ -977,6 +1040,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                                     if let Some(a) = r.age { st::tag(ui, a, st::MUTED); }
                                     if r.minigame { st::tag(ui, tr!("Mini-jeu", "Minigame"), st::GOLD); }
                                 });
+                                if let Some(h) = super::hints::text(&hinted, r) { ui.label(RichText::new(h).font(st::semi(12.0)).color(super::hints::COLOR)); }
                                 if here.is_none() { ui.label(RichText::new(&r.zone_fr).font(st::text(11.0)).color(st::MUTED)); }
                                 if r.state != "done" && v.places.as_ref().map(|p| !p.contains_key(&r.id)).unwrap_or(false) && !model.as_ref().map(|m| m.points.iter().any(|p| p.row.id == r.id)).unwrap_or(false) {
                                     ui.label(RichText::new(tr!("Pas de point précis sur la carte", "No exact point on the map")).font(st::text(11.0)).color(st::MUTED));
@@ -1139,6 +1203,16 @@ mod tests {
         assert_eq!((v.done(), v.hidden.len()), (1, 2));
         // The Archipelago client still gets every completed check.
         assert_eq!(v.completed.len(), 2);
+    }
+
+    #[test]
+    fn stuck_when_every_shuffled_check_is_closed() {
+        let closed = |rows: &[(&str, bool, &'static str)]| none_open(&rows.iter().map(|(i, m, s)| row(i, *m, s)).collect::<Vec<_>>()).len();
+        assert_eq!(closed(&[("a", true, "done"), ("b", false, "available"), ("c", true, "blocked"), ("d", true, "unknown")]), 2);
+        for open in ["available", "partial"] { assert_eq!(closed(&[("a", true, "blocked"), ("b", true, open)]), 0, "{open}"); }
+        // Everything done, or a standard game.
+        assert_eq!(closed(&[("a", true, "done")]), 0);
+        assert_eq!(closed(&[("a", false, "blocked")]), 0);
     }
 
     #[test]

@@ -7,7 +7,8 @@
 //! - GameDataMgr+24: Bool entries, 24 bytes each, value byte at +22; their count u32 at +16;
 //! - GameDataMgr+0xC58: Bool64bitKey count u32, records pointer at +0xC60 (16-byte records:
 //!   u64 key, u32 reset type, u8 value at +12).
-//! Reads only, except `set_bool` (one value byte, used by the Archipelago mailbox).
+//! Reads only, except `set_bool` (one value byte, used by the Archipelago mailbox) and the request of the DeathLink (one counter).
+use crate::archipelago::deathlink::{LinkLife, Look, REQUEST_FLAG};
 use crate::tracker::auto_tracker::{LiveSnapshot, LiveSource};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -330,6 +331,102 @@ impl LiveGameData {
     }
 }
 
+/// The Bool and Int types in the manager: where their header is, the size of one entry, the value in it
+/// (Longshot's own layout, game/crates/game-core/src/layout/flags.rs, the same in 4.2 and 4.3).
+const BOOL_TYPE: (u64, u64, u64) = (0x008, 0x18, 0x16);
+const INT_TYPE: (u64, u64, u64) = (0x0C8, 0x28, 0x1C);
+/// Its Enum type: the value is the murmur3 of its name.
+const ENUM_TYPE: (u64, u64, u64) = (0x248, 0x38, 0x1C);
+/// The five bottles of the pouch, and everything the game can put in one.
+const BOTTLES: [char; 5] = ['A', 'B', 'C', 'D', 'E'];
+const CONTENTS: [&str; 13] = ["Empty", "RedPotion", "GreenPotion", "BluePotion", "BlueFire", "Fish", "Letter", "BigPoe", "Poe", "Bug", "Fairy", "MaxMilk", "HalfMilk"];
+/// The game's pause manager: entry count u32 at +0, entries pointer at +8 (32 bytes each: type hash u32 at +8,
+/// number of requests at +0x1C, low 31 bits).
+const PAUSEMGR_SLOT: u64 = 0x84EB_7E38;
+/// Its types that take Link from the player: scenes and dialogues, menus, loads, the game over screen.
+const PAUSES: [&str; 20] = ["ClickPause", "DebugPause", "EventBancChangePause", "EventDisableController", "EventDisableController_Camera", "EventPlayMovie", "EventSetupOrRestore",
+    "GameOverPause", "GamePause", "LoadingPause", "PostGamePause", "PreGamePause", "ResetGimmick", "ResetGimmickFromScript", "SceneBeginning", "SceneTransition",
+    "SystemPauseWhileLoading", "UpdateBancResource", "UpdateResourcePause", "WarpPause"];
+/// murmur3('PlayerStatus.Life').
+const LIFE: u32 = 0x31AB_5580;
+
+impl LiveGameData {
+    fn value_at(&self, manager: u64, (entry, stride, value): (u64, u64, u64), hash: u32) -> Result<Option<u64>, LiveUnavailable> {
+        Ok(self.field_object(manager, entry, stride, hash)?.map(|o| o + value))
+    }
+    fn int(&self, manager: u64, hash: u32) -> Result<Option<i32>, LiveUnavailable> {
+        match self.value_at(manager, INT_TYPE, hash)? { Some(at) => Ok(Some(self.u32(at)? as i32)), None => Ok(None) }
+    }
+    /// What each bottle holds; None for a bottle that does not read as one of the contents above.
+    fn bottles(&self, manager: u64) -> [Option<&'static str>; 5] {
+        BOTTLES.map(|b| {
+            let at = self.value_at(manager, ENUM_TYPE, crate::catalog::hashing::murmur3(&format!("PlayerStatus.AssignableItem.BottleInfo.Bottle{b}.BottleItem"))).ok()??;
+            content(self.u32(at).ok()?)
+        })
+    }
+    /// The names of PAUSES that are requested now (none while Link is the player's to move); None when the pause manager
+    /// does not read as one.
+    fn pauses(&self) -> Option<Vec<&'static str>> {
+        let manager = self.u64(PAUSEMGR_SLOT).ok().filter(|m| *m != 0)?;
+        let count = self.u32(manager).ok().filter(|n| (1..=4096).contains(n))?;
+        let raw = self.memory.read(self.u64(manager + 8).ok()?, count as usize * 32).ok()?;
+        let on = PAUSES.map(|p| (p, paused_by(&raw, crate::catalog::hashing::murmur3(p))));
+        on.iter().any(|(_, r)| r.is_some()).then(|| on.iter().filter(|(_, r)| *r == Some(true)).map(|(p, _)| *p).collect())
+    }
+    /// Developer aid: everything that could tell a death, in one line.
+    pub fn death_state(&mut self, marker: u32) -> Result<String, LiveUnavailable> {
+        use crate::catalog::hashing::murmur3;
+        let r = (|| {
+            let manager = self.manager()?;
+            let flag = |h: u32| -> Result<String, LiveUnavailable> { Ok(match self.value_at(manager, BOOL_TYPE, h)? { Some(at) => (self.memory.read(at, 1)?[0] & 1).to_string(), None => "-".into() }) };
+            let (life, asked) = (self.int(manager, LIFE)?, self.int(manager, murmur3(REQUEST_FLAG))?);
+            let (seed, over, title) = (flag(marker)?, flag(murmur3("IsGameOverTrig"))?, flag(murmur3("Sequence_ToTitleFromGameOver"))?);
+            let pauses = self.pauses().map(|p| p.join("+"));
+            Ok(format!("seed {seed} | vie {life:?} | demande {asked:?} | IsGameOverTrig {over} | ToTitle {title} | bouteilles {} | pauses {pauses:?}",
+                self.bottles(manager).map(|b| b.unwrap_or("?")).join(" ")))
+        })();
+        if r.is_err() { self.memory.close(); }
+        r
+    }
+    fn death_look(&mut self, marker: u32) -> Result<Option<Look>, LiveUnavailable> {
+        let manager = self.manager()?;
+        let loaded = match self.value_at(manager, BOOL_TYPE, marker)? { Some(at) => self.memory.read(at, 1)?[0] & 1 == 1, None => false };
+        if !loaded { return Ok(None); }
+        let (Some(life), Some(request)) = (self.int(manager, LIFE)?, self.int(manager, crate::catalog::hashing::murmur3(REQUEST_FLAG))?) else { return Ok(None) };
+        let pauses = self.pauses();
+        let (game_over, busy) = (pauses.as_ref().map(|p| p.contains(&"GameOverPause")), pauses.as_ref().map(|p| !p.is_empty()));
+        Ok(Some(Look { life, game_over, busy, request, fairy: fairy_in(&self.bottles(manager)) }))
+    }
+}
+
+fn content(hash: u32) -> Option<&'static str> { CONTENTS.into_iter().find(|c| crate::catalog::hashing::murmur3(c) == hash) }
+/// Whether one of the bottles holds a fairy; None when a bottle is not known and none of the others has one (pure).
+fn fairy_in(bottles: &[Option<&str>]) -> Option<bool> {
+    if bottles.contains(&Some("Fairy")) { return Some(true); }
+    bottles.iter().all(|b| b.is_some()).then_some(false)
+}
+
+/// Whether pause type `hash` is requested, from the raw entries (pure).
+fn paused_by(entries: &[u8], hash: u32) -> Option<bool> {
+    let word = |e: &[u8], at: usize| u32::from_le_bytes(e[at..at + 4].try_into().unwrap());
+    entries.chunks_exact(32).find(|e| word(e, 8) == hash).map(|e| word(e, 0x1C) & 0x7FFF_FFFF != 0)
+}
+
+impl LinkLife for LiveGameData {
+    fn look(&mut self, seed_marker: u32) -> Result<Option<Look>, String> {
+        let r = self.death_look(seed_marker);
+        if r.is_err() { self.memory.close(); }
+        r.map_err(|e| e.0)
+    }
+    fn ask(&mut self, value: i32) -> Result<(), String> {
+        let manager = self.manager().map_err(|e| e.0)?;
+        match self.value_at(manager, INT_TYPE, crate::catalog::hashing::murmur3(REQUEST_FLAG)).map_err(|e| e.0)? {
+            Some(at) => self.memory.write(at, &value.to_le_bytes()).map_err(|e| e.0),
+            None => Err(tr!("structure inconnue", "unknown structure").into()),
+        }
+    }
+}
+
 /// murmur3('Sequence_CurrentBanc').
 pub const CURRENT_BANC: u32 = 0x1D61_89DA;
 /// The GameData's Vector3 type in the manager, and the size of one entry.
@@ -385,11 +482,24 @@ impl LiveSource for LiveGameData {
 mod tests {
     use super::*;
     #[test]
+    fn a_bottle_that_does_not_read_hides_no_fairy() {
+        assert_eq!([0xBB1E_0DC8u32, 0].map(content), [None, None]);
+        let read = CONTENTS.map(|c| content(crate::catalog::hashing::murmur3(c)));
+        assert_eq!(read, CONTENTS.map(Some));
+        let (e, f) = (Some("Empty"), Some("Fairy"));
+        assert_eq!(fairy_in(&[e, e, Some("BigPoe"), e, e]), Some(false));
+        assert_eq!(fairy_in(&[e, e, e, e, f]), Some(true));
+        assert_eq!(fairy_in(&[None, f, e, e, e]), Some(true));
+        assert_eq!(fairy_in(&[e, e, None, e, e]), None);
+        assert_eq!(fairy_in(&[None; 5]), None);
+    }
+    #[test]
     fn hashes_and_bancs() {
         use crate::catalog::hashing::murmur3;
         assert_eq!(murmur3("Sequence_CurrentBanc"), CURRENT_BANC);
         assert_eq!(["Player_Pos_For_Map", "PlayerStatus.CurrentPos", "World_PlayerPos"].map(murmur3), POSITIONS);
         assert_eq!(murmur3("Sequence_IsChildhood"), SEQUENCE_IS_CHILDHOOD);
+        assert_eq!(murmur3("PlayerStatus.Life"), LIFE);
         assert_eq!(split_banc("KakarikoVillage_Adult_Alternative"), ("KakarikoVillage".into(), Some("adult")));
         assert_eq!(split_banc("ForestTemple"), ("ForestTemple".into(), None));
     }
@@ -414,6 +524,15 @@ mod tests {
         // And out again.
         assert_eq!(w.update(at(9500), [p(3.5), p(3.5), zero]), p(3.5));
         assert_eq!(Whereabouts::default().update(at(0), [None, zero, zero]), None);
+    }
+    #[test]
+    fn pause_types() {
+        let mut raw = vec![0u8; 64];
+        raw[8..12].copy_from_slice(&5u32.to_le_bytes());
+        raw[28..32].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+        raw[40..44].copy_from_slice(&9u32.to_le_bytes());
+        raw[60..64].copy_from_slice(&1u32.to_le_bytes());
+        assert_eq!([5, 9, 7].map(|h| paused_by(&raw, h)), [Some(false), Some(true), None]);
     }
     #[test]
     fn bools_and_slots() {

@@ -253,6 +253,73 @@ pub fn zone_inside(index: &Value, banc: &str, pos: Option<[f32; 3]>) -> Option<(
     None
 }
 
+/// A way the game's map shows without saying where it leads, or does not show at all: what waits
+/// behind it would look missing.
+struct Way { from: &'static str, age: Option<&'static str>, to: &'static str, at: [f64; 2], rotate: f64, kind: Kind }
+#[derive(PartialEq)]
+enum Kind {
+    Exit,
+    Dungeon,
+    /// The way out of a dungeon the game has no map of, on its ground floor.
+    Out,
+    /// A dead end of the Lost Woods, which leads back to the forest: an arrow without words.
+    DeadEnd,
+}
+const fn way(from: &'static str, age: Option<&'static str>, to: &'static str, at: [f64; 2], rotate: f64, kind: Kind) -> Way { Way { from, age, to, at, rotate, kind } }
+const CHILD: Option<&str> = Some("child");
+const ADULT: Option<&str> = Some("adult");
+
+/// Places and destinations come from the game's own doors (FieldAndDungeonEntranceEventRequestActor)
+/// and from the map's nameless arrows; `rotate` is that of the game, in degrees to the left from the top.
+const WAYS: &[Way] = &[
+    // The ranch lies inside the plain: no door, hence no arrow in the game.
+    way("HyruleField", None, "LonLonRanch", [-60.2, 180.5], 170.0, Kind::Exit),
+    way("GerudoFortress", None, "GerudoTrainingGround", [5.21, 3.21], 180.0, Kind::Dungeon),
+    way("GerudoTrainingGround", None, "GerudoFortress", [-1.8, 6.9], 180.0, Kind::Out),
+    way("InsideGanonCastle", None, "GanonCastle", [0.0, 97.1], 180.0, Kind::Out),
+    way("ZoraFountain", CHILD, "InsideJabuJabuBelly", [18.08, -24.48], 270.0, Kind::Dungeon),
+    way("ZoraFountain", ADULT, "IceCavern", [46.97, -66.04], 0.0, Kind::Dungeon),
+    way("HountedWasteland", None, "DesertColossus", [-107.21, -55.8], 90.0, Kind::Exit),
+    way("HountedWasteland", ADULT, "GerudoFortress", [122.94, 57.77], 270.0, Kind::Exit),
+    way("LostWood", None, "KokiriForest", [0.0, 7.0], 180.0, Kind::Exit),
+    way("LostWood", None, "SacredForestMeadow", [24.0, -83.7], 0.0, Kind::Exit),
+    way("LostWood", None, "GoronCity", [24.0, -35.66], 0.0, Kind::Exit),
+    way("LostWood", None, "ZoraRiver", [68.5, -25.6], 270.0, Kind::Exit),
+    way("LostWood", None, "KokiriForest", [0.0, -9.5], 0.0, Kind::DeadEnd),
+    way("LostWood", None, "KokiriForest", [24.0, 9.5], 180.0, Kind::DeadEnd),
+    way("LostWood", None, "KokiriForest", [14.5, -24.0], 90.0, Kind::DeadEnd),
+    way("LostWood", None, "KokiriForest", [47.9, -14.5], 180.0, Kind::DeadEnd),
+    way("LostWood", None, "KokiriForest", [57.5, -48.1], 270.0, Kind::DeadEnd),
+    way("LostWood", None, "KokiriForest", [57.5, -72.0], 270.0, Kind::DeadEnd),
+    way("LostWood", None, "KokiriForest", [47.9, -81.5], 0.0, Kind::DeadEnd),
+    way("LostWood", None, "KokiriForest", [14.5, -72.0], 90.0, Kind::DeadEnd),
+    way("LostWood", None, "KokiriForest", [24.0, -62.5], 180.0, Kind::DeadEnd),
+    // Shortcuts the game's map keeps to itself.
+    way("ZoraRiver", None, "LostWood", [122.6, -11.8], 180.0, Kind::Exit),
+    way("ZoraDomain", CHILD, "LakeHylia", [-1.8, -2.1], 180.0, Kind::Exit),
+    way("LakeHylia", CHILD, "ZoraDomain", [-137.4, 445.2], 0.0, Kind::Exit),
+    way("GerudoValley", None, "LakeHylia", [10.0, 65.8], 180.0, Kind::Exit),
+];
+
+/// The markers of a map, with the ways the game leaves out or leaves without a name.
+pub fn signposts(key: &str, markers: &[Value]) -> Vec<Value> {
+    let (base, age, _) = mi::split_banc(key);
+    let mut out = markers.to_vec();
+    for w in WAYS.iter().filter(|w| w.from == base && (w.age.is_none() || w.age == age)) {
+        let label = format!("Vers {}", crate::gui::labels::zone_fr(w.to));
+        // A later game file may name it itself.
+        if markers.iter().any(|m| m["label"] == label.as_str()) { continue; }
+        // The game's nameless arrow, or its plain icon of the place, gives way to the named one.
+        let same = |m: &Value| (m["label"] == "Sortie" || m["label"] == crate::gui::labels::zone_fr(w.to).as_str())
+            && (m["x"].as_f64().unwrap_or(f64::INFINITY) - w.at[0]).hypot(m["z"].as_f64().unwrap_or(f64::INFINITY) - w.at[1]) < 3.0;
+        let dungeon = w.kind == Kind::Dungeon;
+        out.retain(|m| !same(m));
+        out.push(serde_json::json!({"kind": if dungeon { "dungeon" } else { "exit" }, "label": label, "x": w.at[0], "y": 0.0, "z": w.at[1], "floor": (w.kind == Kind::Out).then_some("1F"),
+            "icon": i64::from(dungeon), "shop": null, "rotate": w.rotate, "quiet": w.kind == Kind::DeadEnd}));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -307,6 +374,31 @@ mod tests {
         assert!(goods.iter().all(|g| maps(g) == ["Market_Child"] && g.iter().all(|p| (p.x + 10.0).hypot(p.z - 20.0) < 3.0)));
         assert_ne!((goods[0][0].x, goods[0][0].z), (goods[1][0].x, goods[1][0].z));
         assert!(at("ap#Market Bazaar Item 1", "Market Bazaar Item 1", "KakarikoVillage", "").is_empty());
+    }
+    /// Every nameless arrow of the game's maps says where it leads, and each map that lies behind
+    /// no arrow of the game has its own.
+    #[test]
+    fn every_way_says_where_it_leads() {
+        let m = |kind: &str, label: &str, x: f64, z: f64| json!({"kind": kind, "label": label, "x": x, "y": 0.0, "z": z, "floor": null, "icon": 0, "shop": null, "rotate": 0.0});
+        let said = |v: &[Value]| { let mut l: Vec<String> = v.iter().filter(|m| m["quiet"] != true).map(|m| m["label"].as_str().unwrap().to_string()).collect(); l.sort(); l };
+        for key in ["HyruleField_Child", "HyruleField_Adult"] {
+            assert_eq!(said(&signposts(key, &[m("exit", "Vers Lac Hylia", -93.0, 398.0)])), ["Vers Lac Hylia", "Vers Ranch Lon Lon"]);
+        }
+        // The game's two arrows at one spot become one; the dead ends have no words.
+        let woods: Vec<Value> = [(68.5, -25.6), (24.0, -35.66), (24.0, -35.66), (24.0, -83.7), (0.0, 7.0), (0.0, -9.5), (24.0, 9.5), (14.5, -24.0), (47.9, -14.5), (57.5, -48.1), (57.5, -72.0), (47.9, -81.5), (14.5, -72.0), (24.0, -62.5)]
+            .iter().map(|p| m("exit", "Sortie", p.0, p.1)).collect();
+        let v = signposts("LostWood_Child", &woods);
+        assert_eq!((v.len(), said(&v)), (13, ["Vers Bosquet Sacré", "Vers Forêt Kokiri", "Vers Rivière Zora", "Vers Village Goron"].map(String::from).to_vec()));
+        assert!(v.iter().all(|m| m["label"] != "Sortie"));
+        // Jabu-Jabu for the child, the cavern for the adult, each in the place of the nameless arrow.
+        assert_eq!(said(&signposts("ZoraFountain_Child", &[m("dungeon", "Sortie", 18.08, -24.48)])), ["Vers Ventre de Jabu-Jabu"]);
+        assert_eq!(said(&signposts("ZoraFountain_Adult", &[m("dungeon", "Sortie", 46.97, -66.04)])), ["Vers Caverne de Glace"]);
+        assert_eq!(said(&signposts("GerudoFortress_Adult", &[m("facility", "Gymnase Gerudo", 5.21, 3.21), m("facility", "Charpentier", 33.0, -67.0)])), ["Charpentier", "Vers Gymnase Gerudo"]);
+        assert_eq!(said(&signposts("HountedWasteland_Child", &[m("exit", "Sortie", -107.21, -55.8)])), ["Vers Colosse du Désert"]);
+        // What the game names itself stays as it is.
+        let named = [m("exit", "Vers Ranch Lon Lon", 1.0, 2.0)];
+        assert_eq!(signposts("HyruleField_Child", &named), named);
+        for w in WAYS { assert!(crate::gui::labels::zone_of_arrow(&format!("Vers {}", crate::gui::labels::zone_fr(w.to))).is_some(), "{}", w.to); }
     }
     #[test]
     fn lake_checks_show_on_the_lake() {

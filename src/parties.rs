@@ -7,7 +7,7 @@ use crate::pyjson;
 use crate::randomizer::artifact::{is_qol_install, is_randomizer_seed, read_artifact, QOL_FOLDER};
 use crate::randomizer::mods_folder::{conflicting_mods, validate_mod_directory};
 use crate::randomizer::save_patch::ensure_closed;
-use anyhow::{anyhow, bail, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use parking_lot::ReentrantMutex;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -117,6 +117,7 @@ pub fn validate_save_root(path: &Path) -> Result<PathBuf> {
     let path = absolute(path);
     plain_tree(&path)?;
     let path = resolve(&path);
+    crate::paths::in_trial(&path)?;
     if path.exists() {
         if !path.is_dir() { bail!(trf!("Choisis le dossier du compte de sauvegarde, pas un fichier.", "Choose the save account folder, not a file.")); }
         if children(&path).iter().any(|p| p.is_dir() && !name_of(p).starts_with("slot_")) {
@@ -176,6 +177,7 @@ impl PartyLibrary {
         if handle.try_lock_exclusive().is_err() { bail!(trf!("Une autre Toolbox modifie déjà les parties. Attends qu'elle ait fini.", "Another Toolbox is already changing the playthroughs. Wait until it is done.")); }
         guard.set(1);
         let r = (|| {
+            for p in self.list()? { for dir in [p.mods(), p.saves()] { crate::paths::in_trial(Path::new(&dir)).with_context(|| p.name())?; } }
             if !recovering && self.journal.exists() { self.recover()?; }
             f()
         })();
@@ -547,6 +549,40 @@ impl PartyLibrary {
         })
     }
 
+    /// A whole portable folder was copied, and both copies exist: the games of the copy still name the Longshot of the
+    /// first one, and switching games here would empty it. They now name `home`, the Longshot beside this Toolbox.
+    /// Left alone when the game being played is not in `home`: it is really played in the other Longshot.
+    /// Returns how many games changed.
+    pub fn follow_copy(&self, home: &Path) -> Result<usize> {
+        let profiles = home.join("profiles");
+        // « …/profiles/<id>/<rest> » of another Longshot -> the same place here, when that profile is here too.
+        let here = |path: &str| -> Option<PathBuf> {
+            let path = Path::new(path);
+            let old = path.ancestors().find(|a| name_of(a).eq_ignore_ascii_case("profiles"))?;
+            if same_path(old, &profiles) || resolve(old) == resolve(&profiles) { return None; }
+            let rest = path.strip_prefix(old).ok()?;
+            let profile = profiles.join(rest.components().next()?);
+            profile.join("profile.json").is_file().then(|| profiles.join(rest))
+        };
+        let parties = self.list()?;
+        if !parties.iter().any(|p| here(&p.mods()).is_some()) { return Ok(0); }
+        if let Some(active) = self.get_active() {
+            if let (Some(mods), Some(saves)) = (here(&active.mods()), here(&active.saves())) {
+                if !(if active.is_standard() { dir_nonempty(&saves) } else { mods.join(active.mod_name()).is_dir() }) { return Ok(0); }
+            }
+        }
+        self.op(false, || {
+            let mut n = 0;
+            for p in self.list()? {
+                let (Some(mods), Some(saves)) = (here(&p.mods()), here(&p.saves())) else { continue };
+                let moved = p.with("mods", mods.to_string_lossy().to_string()).with("saves", saves.to_string_lossy().to_string());
+                write_json(&self.folder(&p.id())?.join("party.json"), &Value::Object(moved.0))?;
+                n += 1;
+            }
+            Ok(n)
+        })
+    }
+
     pub fn delete(&self, ident: &str) -> Result<()> {
         self.op(false, || {
             if self.active_id()?.as_deref() == Some(ident) { bail!(trf!("Active une autre partie avant de supprimer celle-ci.", "Activate another playthrough before deleting this one.")); }
@@ -876,6 +912,40 @@ mod tests {
         std::fs::write(user.join("save-work/0123456789abcdef0123456789abcdef/slot_00/progress.sav"), b"game A").unwrap();
         let lib = t.path().join("Parties");
         (t, mods, saves, lib)
+    }
+    #[test]
+    fn a_copied_folder_leaves_the_first_one_alone() {
+        let t = tempdir::TempDir::new("copied").unwrap();
+        let account = "profiles/default/saves/save/0123456789abcdef0123456789abcdef";
+        let make = |root: &Path, text: &[u8]| {
+            let home = root.join("Longshot/Longshot/data");
+            std::fs::create_dir_all(home.join("profiles/default/mods")).unwrap();
+            std::fs::create_dir_all(home.join("profiles/default/settings")).unwrap();
+            std::fs::write(home.join("profiles/default/settings/settings.toml"), "").unwrap();
+            std::fs::write(home.join("profiles/default/profile.json"), r#"{"v":1}"#).unwrap();
+            std::fs::create_dir_all(home.join(account).join("slot_00")).unwrap();
+            std::fs::write(home.join(account).join("slot_00/progress.sav"), text).unwrap();
+            home
+        };
+        let (a, b) = (t.path().join("a"), t.path().join("b"));
+        let first = make(&a, b"real");
+        let lib = PartyLibrary::open(Some(&a.join("Parties"))).unwrap();
+        lib.create_standard("Solo", &first.join("profiles/default/mods"), &first.join(account), true).unwrap();
+        let other = lib.create_standard("Autre", &first.join("profiles/default/mods"), &first.join(account), false).unwrap();
+        // The folder it was made for: nothing to follow.
+        assert_eq!(lib.follow_copy(&first).unwrap(), 0);
+        copy_verified(&a, &b).unwrap();
+        let second = b.join("Longshot/Longshot/data");
+        let copy = PartyLibrary::open(Some(&b.join("Parties"))).unwrap();
+        assert_eq!(copy.follow_copy(&second).unwrap(), 2);
+        assert_eq!(copy.follow_copy(&second).unwrap(), 0);
+        copy.activate(&other.id(), None).unwrap();
+        assert_eq!(std::fs::read(first.join(account).join("slot_00/progress.sav")).unwrap(), b"real");
+        assert!(!second.join(account).join("slot_00").exists());
+        // A game really played in another Longshot, with an empty one beside the Toolbox: nothing changes.
+        let third = make(&t.path().join("c"), b"");
+        std::fs::remove_dir_all(third.join(account).join("slot_00")).unwrap();
+        assert_eq!(lib.follow_copy(&third).unwrap(), 0);
     }
     #[test]
     fn standard_switch() {

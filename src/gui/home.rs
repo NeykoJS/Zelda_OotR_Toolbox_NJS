@@ -44,9 +44,9 @@ fn toast(app: &App, view: Option<&super::tracker::View>) -> (String, String, Str
 fn news(app: &App, view: Option<&super::tracker::View>) -> Option<(usize, String)> {
     if let Some(c) = &app.ext.ap_client {
         let s = c.summary();
-        let (back, line) = s.log.iter().rev().enumerate().find(|(_, l)| crate::i18n::strip(l, "Reçu ", "Received ").is_some())?;
-        // Its number in the whole log: the log drops its oldest lines.
-        return Some((s.log_count - back, line.text.clone()));
+        let (back, _) = s.log.iter().rev().enumerate().find(|(_, l)| crate::i18n::strip(l, "Reçu ", "Received ").is_some())?;
+        // Its number in the whole log: the log drops its oldest lines, and its words follow the language.
+        return Some((s.log_count - back, String::new()));
     }
     let v = view.filter(|v| v.ready)?;
     v.unlocked.last().map(|u| (v.unlocked.len(), u.item.clone()))
