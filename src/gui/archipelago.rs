@@ -260,7 +260,7 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                         let (t, c) = match &summary { Some(s) if s.connected => (trf!("Connecté · {} joueur{}", "Connected · {} player{}", s.players.len(), i18n::s(s.players.len())), st::GREEN), Some(_) => (tr!("Connexion…", "Connecting…").into(), st::GOLD), None => (tr!("Hors ligne", "Offline").into(), st::MUTED) };
                         ui.label(RichText::new(t).font(st::extra(13.0)).color(c));
                         if manifest.as_ref().is_some_and(death_link_of) {
-                            ui.label(RichText::new("DeathLink").font(st::extra(13.0)).color(st::hex(0xF0565E))).on_hover_text(tr!("Quand un joueur meurt, tous ceux qui l'ont activé meurent aussi", "When a player dies, everyone who turned it on dies too"));
+                            ui.label(RichText::new(tr!("DeathLink activé", "DeathLink on")).font(st::extra(13.0)).color(st::hex(0xF0565E))).on_hover_text(tr!("Quand un joueur meurt, tous ceux qui l'ont activé meurent aussi", "When a player dies, everyone who turned it on dies too"));
                         }
                     });
                 });
