@@ -71,6 +71,9 @@ pub fn mods_overview(mods: &str, library: Option<&PartyLibrary>) -> Vec<ModRow> 
             } else if name == crate::comfort_mod::OCARINA_FOLDER {
                 let on = crate::comfort_mod::ocarina_on(Path::new(mods));
                 rows.push(row(tr!("Ocarina automatique", "Automatic ocarina"), "Quality of life", if on { "Active" } else { "Set aside" }, if on { tr!("Joue les chants appris", "Plays the songs you have learned") } else { tr!("Éteint", "Off") }.into()));
+            } else if name == crate::comfort_mod::DEATHLINK_FOLDER {
+                let on = crate::comfort_mod::death_link_on(Path::new(mods));
+                rows.push(row("DeathLink", "Archipelago", if on { "Active" } else { "Set aside" }, if on { tr!("Link meurt quand un autre joueur meurt", "Link dies when another player dies") } else { tr!("Éteint", "Off") }.into()));
             } else {
                 rows.push(row(&name, "Other mod", "Active", tr!("Autre mod, jamais déplacé", "Another mod, never moved").into()));
             }

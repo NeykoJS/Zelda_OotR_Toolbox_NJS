@@ -8,7 +8,7 @@ use egui::{epaint::Primitive, pos2, vec2, Align2, Color32, Mesh, Pos2, Rect, Str
 use std::collections::{HashMap, VecDeque};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Kind { Sent, Received, Found, Unlocked }
+pub enum Kind { Sent, Received, Found, Unlocked, Fallen }
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Notice {
@@ -38,9 +38,10 @@ impl Notice {
             Kind::Found if self.item.is_empty() => tr!("Check fait", "Check done").into(),
             Kind::Found => tr!("Trouvé", "Found").into(),
             Kind::Unlocked => tr!("Nouveaux checks", "New checks").into(),
+            Kind::Fallen => "DeathLink".into(),
         }
     }
-    fn color(&self) -> Color32 { match self.kind { Kind::Sent => st::GOLD, Kind::Received => st::GREEN, Kind::Found => st::GOLD_LIGHT, Kind::Unlocked => st::NIGHT } }
+    fn color(&self) -> Color32 { match self.kind { Kind::Sent => st::GOLD, Kind::Received => st::GREEN, Kind::Found => st::GOLD_LIGHT, Kind::Unlocked => st::NIGHT, Kind::Fallen => st::hex(0xF0565E) } }
 }
 
 // ------------------------------------------------------------------ picture
@@ -254,6 +255,7 @@ fn badge(p: &egui::Painter, kind: Kind, c: Pos2, color: Color32) {
         Kind::Received => { line(&[(0.0, -4.8), (0.0, 4.0)]); line(&[(-4.0, 0.6), (0.0, 4.6), (4.0, 0.6)]); }
         Kind::Found => st::check(p, c, 14.0, 2.0, st::GOLD_INK),
         Kind::Unlocked => { line(&[(-4.4, 0.0), (4.4, 0.0)]); line(&[(0.0, -4.4), (0.0, 4.4)]); }
+        Kind::Fallen => { line(&[(-3.4, -3.4), (3.4, 3.4)]); line(&[(-3.4, 3.4), (3.4, -3.4)]); }
     }
 }
 
@@ -366,7 +368,8 @@ impl Stack {
 
     /// One card per direction instead of a long queue.
     fn gather(&mut self) {
-        let all: Vec<Notice> = self.waiting.drain(..).collect();
+        let (deaths, all): (Vec<Notice>, Vec<Notice>) = self.waiting.drain(..).partition(|n| n.kind == Kind::Fallen);
+        self.waiting.extend(deaths);
         for kind in [Kind::Received, Kind::Sent, Kind::Found, Kind::Unlocked] {
             let same: Vec<&Notice> = all.iter().filter(|n| n.kind == kind).collect();
             // A gathered card already counts for several.
@@ -449,6 +452,7 @@ pub fn samples() -> Vec<Notice> {
         n(Kind::Received, "Small Key Ring (Gerudo Training Ground)", "Neyko", "FiT Boss Key Chest", "", 0),
         n(Kind::Found, "Piece of Heart", "", "Kak Windmill Freestanding PoH", "9 / 379", 0),
         n(Kind::Received, "Forest Medallion", "Link", "ZR Frogs in the Rain", "", 0),
+        super::prefs::death_notice(crate::archipelago::deathlink::News::Followed(crate::archipelago::deathlink::Death { source: "Ami".into(), cause: String::new() })).unwrap(),
     ]
 }
 

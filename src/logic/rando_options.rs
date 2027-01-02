@@ -369,6 +369,8 @@ pub fn from_ap_yaml(text: &str) -> Result<(Map<String, Value>, Vec<String>)> {
             if !section_is_remake { ignored.push("open_forest: set by \"Open the way\" in the setup".into()); }
             continue;
         }
+        // No part of the seed: the page reads it beside the other options of Archipelago.
+        if key == "death_link" && section_is_remake { continue; }
         if raw == "randomized" { if let Some(o) = by_name(&key) { if o.is_allowed(&Value::from("random")) { raw = Value::from("random"); } } }
         if key == "start_inventory" { key = "start_inventory_from_pool".into(); }
         let Some(option) = by_name(&key) else { ignored.push(format!("{key}: option not carried over in this version")); continue };

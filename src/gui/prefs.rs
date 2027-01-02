@@ -5,6 +5,7 @@ use super::ingame::{Kind, Msg, Notice};
 use super::item_names::{self, Icon};
 use super::style as st;
 use crate::archipelago::client::{ItemEvent, Way};
+use crate::archipelago::deathlink::News;
 use std::time::Duration;
 
 #[derive(Default)]
@@ -121,6 +122,24 @@ fn item_notice(e: ItemEvent, rows: &[super::tracker::CheckRow], count: &str) -> 
         count: if kind == Kind::Received { String::new() } else { count.into() }, opened: 0 }
 }
 
+/// The card of a death shared by the DeathLink. None: nothing happened to Link.
+pub(super) fn death_notice(n: News) -> Option<Notice> {
+    let (d, here) = match n {
+        News::Died => (None, tr!("Les autres joueurs meurent aussi", "The other players die too")),
+        News::Followed(d) => (Some(d), tr!("Link meurt aussi", "Link dies too")),
+        News::Down(d) => (Some(d), tr!("Link était déjà à terre", "Link was already down")),
+        News::Dropped(_) => return None,
+    };
+    let item = match &d {
+        None => tr!("Link est mort", "Link died").to_string(),
+        Some(d) if d.source.is_empty() => tr!("Un joueur est mort", "A player died").into(),
+        Some(d) => trf!("{} est mort", "{} died", d.source),
+    };
+    // What another game tells of it (« fell into a pit ») says more than our own words.
+    let place = d.map(|d| d.told().to_string()).filter(|c| !c.is_empty()).unwrap_or_else(|| here.to_string());
+    Some(Notice { kind: Kind::Fallen, item, icon: Icon::Drawn(item_names::Shape::Heart, st::hex(0xF0565E)), player: String::new(), place, count: String::new(), opened: 0 })
+}
+
 /// Send the news of this turn over the game: checks done, items sent and received.
 fn notify_game(app: &mut App, view: Option<&super::tracker::View>) {
     let on = app.ext.game_running && app.pref("pref_notifications", true);
@@ -147,6 +166,7 @@ fn notify_game(app: &mut App, view: Option<&super::tracker::View>) {
     }
     if let Some(c) = &app.ext.ap_client {
         news.extend(c.take_events().into_iter().map(|e| Msg::Show(item_notice(e, view.map(|v| v.rows.as_slice()).unwrap_or(&[]), &count))));
+        news.extend(c.take_deaths().into_iter().filter_map(death_notice).map(Msg::Show));
     }
     if let Some((item, checks)) = app.ext.prefs.opened.take() { news.push(Msg::Unlocked { icon: item_names::icon_of_name(&item), item, checks }); }
     if on { for m in news { app.ext.prefs.overlay.send(m); } }

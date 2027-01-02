@@ -1,0 +1,15 @@
+#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
+id = "local/toolbox_deathlink"
+name = "Toolbox : DeathLink"
+version = "1.0.0"
+description = "Archipelago : quand un autre joueur meurt, Link meurt aussi. N'agit que si la Toolbox est connectée, dans une partie créée avec DeathLink. Installé par la Toolbox."
+license = "MIT"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.read", "state.write"]
+multiplayer = "all"
+requires = ["game.flags.get", "player.state.life", "player.kill"]
+
+[game]
+builds = ["*"]

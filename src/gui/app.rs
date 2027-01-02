@@ -138,7 +138,7 @@ impl App {
         // The name of the next seed: the settings code and this name give the same seed again (trials).
         if let Ok(s) = std::env::var("OOT_TOOLBOX_SEEDNAME") { app.ext.seed_text = s; }
         if let Ok(i) = std::env::var("OOT_TOOLBOX_SEEDMODE") { app.ext.seed_mode = i.parse().unwrap_or(0).min(1); }
-        if let Ok(i) = std::env::var("OOT_TOOLBOX_SEEDCAT") { app.ext.seed_cat = i.parse().unwrap_or(0).min(7); }
+        if let Ok(i) = std::env::var("OOT_TOOLBOX_SEEDCAT") { app.ext.seed_cat = i.parse().unwrap_or(0).min(8); }
         if let Some(s) = std::env::var("OOT_TOOLBOX_FORGE").ok().and_then(|s| s.parse().ok()) { super::forge::rehearse(&mut app, s); }
         if let Ok(s) = std::env::var("OOT_TOOLBOX_SMITH") { super::smith::rehearse(&mut app, &s); }
         if let Ok(d) = std::env::var("OOT_TOOLBOX_SEED") {

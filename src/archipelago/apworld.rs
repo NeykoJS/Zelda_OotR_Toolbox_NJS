@@ -19,7 +19,7 @@ static VENDOR: &[u8] = include_bytes!("../../assets/apworld_vendor.zip");
 static WORLD_INIT: &str = include_str!("../../assets/apworld_init.py");
 
 fn manifest() -> Value {
-    json!({"game": "OoT Remake", "world_version": "0.3.0", "minimum_ap_version": "0.6.2",
+    json!({"game": "OoT Remake", "world_version": "0.4.0", "minimum_ap_version": "0.6.2",
         "authors": ["OoT Randomizer"], "version": 7, "compatible_version": 7})
 }
 
@@ -165,6 +165,7 @@ mod tests {
         assert!(read("oot_remake/vendor/oot_rando/archipelago/bridge.py").contains("careful"));
         assert!(read("oot_remake/catalog.json").contains("careful"));
         assert!(read("oot_remake/__init__.py").contains("archipelago.json"));
+        assert!(read("oot_remake/__init__.py").contains("patch['death_link']"));
         std::fs::remove_file(&path).unwrap();
     }
 }

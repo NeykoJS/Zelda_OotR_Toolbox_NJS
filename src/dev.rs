@@ -41,6 +41,8 @@ pub fn run(args: &[String]) -> i32 {
         Some("genseed") => gen_seed(args),
         Some("comfort") => comfort(args),
         Some("apmock") => ap_mock(),
+        // deathlink <server> <.aprmk>...: each player's client over a made-up game, then each one dies in turn.
+        Some("deathlink") => death_link(&args[1], &args[2..]),
         Some("overlay") => crate::gui::ingame_window::dev(args),
         Some("minimap") => crate::gui::minimap::dev(args),
         Some("sim") => crate::dev_sim::run(args),
@@ -629,6 +631,91 @@ fn ap_mock() -> anyhow::Result<()> {
     let s = client.summary();
     println!("status: {} | checks {}/{} | received {} (other worlds {}) | goal {}", s.status, s.checks, s.total, s.received, s.from_other_worlds, s.goal);
     for l in s.log { println!("log: {l}"); }
+    Ok(())
+}
+fn death_link(address: &str, patches: &[String]) -> anyhow::Result<()> {
+    use crate::archipelago::{bridge, client::ArchipelagoClient, deathlink::{LinkLife, Look, News, REQUEST}};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+    #[derive(Clone)]
+    struct Game(Arc<Mutex<Look>>);
+    impl LinkLife for Game {
+        fn look(&mut self, _: u32) -> Result<Option<Look>, String> { Ok(Some(*self.0.lock().unwrap())) }
+        fn ask(&mut self, value: i32) -> Result<(), String> { self.0.lock().unwrap().request = value; Ok(()) }
+    }
+    let wait = |what: &str, ok: &dyn Fn() -> bool| -> anyhow::Result<()> {
+        let start = Instant::now();
+        while !ok() { if start.elapsed() > Duration::from_secs(15) { anyhow::bail!("never: {what}"); } std::thread::sleep(Duration::from_millis(50)); }
+        Ok(())
+    };
+    let mut all = vec![];
+    for path in patches {
+        let patch = bridge::load_patch(Path::new(path))?;
+        let on = patch["death_link"].as_bool().unwrap_or(false);
+        let m = serde_json::json!({"seed_id": patch["seed_key"], "archipelago": {"slot_name": patch["slot_name"], "location_ids": patch["location_ids"]}, "settings": {"archipelago": {"seed_key": patch["seed_key"]}}});
+        let client = ArchipelagoClient::start(&m, address, "", "", Arc::new(|| {})).map_err(|e| anyhow::anyhow!("{e}"))?;
+        let game = Game(Arc::new(Mutex::new(Look { life: 12, game_over: Some(false), request: 250 })));
+        client.set_death_link(on);
+        client.follow_deaths(&m, Box::new(game.clone()), Arc::new(|| {})).map_err(|e| anyhow::anyhow!("{e}"))?;
+        println!("{}: DeathLink {}", client.slot_name, if on { "on" } else { "off" });
+        all.push((client, game, on));
+    }
+    wait("everyone connected", &|| all.iter().all(|a| a.0.summary().connected))?;
+    std::thread::sleep(Duration::from_secs(1));
+    for dead in 0..all.len() {
+        let set = |k: usize, life: i32, over: bool| { let mut g = all[k].1.0.lock().unwrap(); (g.life, g.game_over) = (life, Some(over)); };
+        set(dead, 0, true);
+        // The game with our mod: a request makes Link fall, then the game over screen comes.
+        let start = Instant::now();
+        let mut fell = vec![0; all.len()];
+        while start.elapsed() < Duration::from_secs(3) {
+            for k in 0..all.len() {
+                let now = *all[k].1.0.lock().unwrap();
+                if now.request >= REQUEST && now.life > 0 { fell[k] += 1; set(k, 0, true); }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        for k in 0..all.len() {
+            let news = all[k].0.take_deaths();
+            println!("  {} dies; {}: fell {} time(s), {:?}", all[dead].0.slot_name, all[k].0.slot_name, fell[k], news);
+            let expected = k != dead && all[k].2 && all[dead].2;
+            let ok = fell[k] == expected as i32 && news.len() == (expected || (k == dead && all[k].2)) as usize && (!expected || matches!(news[0], News::Followed(_)));
+            if !ok { anyhow::bail!("not what was expected"); }
+            if all[k].1.0.lock().unwrap().request != 250 { anyhow::bail!("the counter kept a request"); }
+            set(k, 12, false);
+        }
+        std::thread::sleep(Duration::from_millis(600));
+    }
+    // The first two players who have it, both dead at once: nobody falls again. Then a fairy saves the
+    // second from the first's death, and the second's own next death still reaches the first.
+    let on: Vec<usize> = (0..all.len()).filter(|k| all[*k].2).collect();
+    if let [a, b, ..] = on[..] {
+        let set = |k: usize, life: i32, over: bool| { let mut g = all[k].1.0.lock().unwrap(); (g.life, g.game_over) = (life, Some(over)); };
+        let asked = |k: usize| all[k].1.0.lock().unwrap().request >= REQUEST;
+        let pause = |s: f64| std::thread::sleep(Duration::from_secs_f64(s));
+        set(a, 0, true); set(b, 0, true);
+        pause(2.0);
+        set(a, 12, false); set(b, 12, false);
+        pause(1.5);
+        let news = [a, b].map(|k| all[k].0.take_deaths());
+        println!("  both at once: {news:?}");
+        if asked(a) || asked(b) || news.iter().any(|n| n.iter().any(|n| matches!(n, News::Followed(_)))) { anyhow::bail!("a second fall"); }
+        set(a, 0, true);
+        wait("the request", &|| asked(b))?;
+        set(b, 0, false);
+        pause(1.0);
+        set(b, 40, false);
+        set(a, 12, false);
+        pause(1.5);
+        let news = [a, b].map(|k| all[k].0.take_deaths());
+        println!("  saved by a fairy: {news:?}");
+        if asked(a) || asked(b) || news[1].contains(&News::Died) { anyhow::bail!("sent back"); }
+        set(b, 0, true);
+        wait("the next own death", &|| asked(a))?;
+        println!("  the next own death: {:?}", all[b].0.take_deaths());
+    }
+    for a in &all { for l in a.0.summary().log.iter().filter(|l| l.contains("DeathLink")) { println!("{}: {l}", a.0.slot_name); } }
+    println!("all as expected");
     Ok(())
 }
 /// `--dev trackdump <catalogue.json | seed dir> <save file> [state]`: the tracker's verdict for

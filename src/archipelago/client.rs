@@ -6,6 +6,7 @@
 //! item get the mod prepared (patching/ap_mailbox). The connection runs in one thread,
 //! the hand-over in another; `update` and `say` only queue work for them.
 use super::bridge::GAME;
+use super::deathlink::{self, Death, DeathLink, LinkLife, News};
 use super::deflate::Inflating;
 use crate::catalog::hashing::murmur3;
 use crate::patching::ap_mailbox::record_key;
@@ -269,6 +270,13 @@ struct State {
     status_waited: bool,
     hint_points: i64,
     hint_percent: i64,
+    /// DeathLink: what the game was made with, what the server knows, the deaths to pass to the game and to tell.
+    death_link: bool,
+    death_tag: bool,
+    deaths: VecDeque<Death>,
+    /// Times of the deaths we sent: the server gives them back to us too.
+    deaths_sent: VecDeque<f64>,
+    death_news: VecDeque<News>,
 }
 
 /// Checks (done, total) on a line of the server's `!status`: « Neyko has 1 connection. (3/439) ».
@@ -278,6 +286,40 @@ fn status_counts(line: &str) -> Option<(usize, usize)> {
 }
 
 impl State {
+    /// The line of a death, with its player marked when they are one of ours.
+    fn death_line(&self, d: &Death, after: &str) -> LogLine {
+        let slot = self.slot_named(&d.source);
+        let slot = if slot > 0 { slot } else { self.players.iter().find(|(_, n)| **n == d.source).map(|(s, _)| *s).unwrap_or(0) };
+        let who = if d.source.is_empty() { tr!("Un joueur", "A player") } else { &d.source };
+        LogLine::from("DeathLink : ").player(who, slot).with(tr!(" est mort", " died")).with(after).with(&if d.told().is_empty() { String::new() } else { format!(" ({})", d.told()) })
+    }
+    /// A death passed on by the server: kept for the game, unless it is our own coming back.
+    fn hear_death(&mut self, data: &Value) {
+        let time = data["time"].as_f64().unwrap_or(0.0);
+        if !self.death_link || self.deaths_sent.iter().any(|t| (t - time).abs() < 0.001) { return; }
+        let text = |k: &str| data[k].as_str().unwrap_or("").trim().chars().take(200).collect::<String>();
+        let death = Death { source: text("source"), cause: text("cause") };
+        self.deaths.push_back(death);
+        if self.deaths.len() > 20 { self.deaths.pop_front(); }
+    }
+    /// Link's story of this turn: to the server, to the messages and to the notifications.
+    fn tell_death(&mut self, news: News, slot_name: &str) {
+        match &news {
+            News::Died => {
+                if !(self.connected && self.death_tag) { return; }
+                let time = deathlink::clock();
+                self.deaths_sent.push_back(time);
+                if self.deaths_sent.len() > 20 { self.deaths_sent.pop_front(); }
+                self.outbox.push_back(json!({"cmd": "Bounce", "tags": [deathlink::TAG], "data": {"time": time, "source": slot_name, "cause": Death::cause_of(slot_name)}}));
+                self.log(tr!("DeathLink : Link est mort, les autres joueurs qui l'ont activé meurent aussi.", "DeathLink: Link died, the other players who turned it on die too."));
+            }
+            News::Followed(d) => { let line = self.death_line(d, tr!(", Link aussi", ", and so did Link")); self.log(line); }
+            News::Down(d) => { let line = self.death_line(d, tr!(", Link était déjà à terre", ", Link was already down")); self.log(line); }
+            News::Dropped(d) => { let line = self.death_line(d, tr!(", sans effet sur Link : il n'était pas en jeu, ou le mod « Toolbox : DeathLink » n'est pas autorisé dans Longshot", ", with no effect on Link: he was not in play, or the “Toolbox: DeathLink” mod is not allowed in Longshot")); self.log(line); }
+        }
+        self.death_news.push_back(news);
+        if self.death_news.len() > 20 { self.death_news.pop_front(); }
+    }
     fn is_group(&self, slot: i64) -> bool { self.slot_info.get(&slot).and_then(|i| i["type"].as_i64()) == Some(SLOT_GROUP) }
     fn read_status(&mut self, text: &str) {
         for line in text.lines() {
@@ -428,6 +470,7 @@ impl ArchipelagoClient {
         let net = Network { state: state.clone(), stop: stop.clone(), on_change: on_change.clone(), urls, password: password.to_string(),
             slot_name: slot_name.clone(), seed_key, uuid: uuid::Uuid::new_v4().simple().to_string() };
         std::thread::Builder::new().name("archipelago".into()).spawn(move || net.run()).map_err(|e| ClientError(e.to_string()))?;
+        let notify_deaths = on_change.clone();
         if cfg!(windows) {
             let (st, sp, notify) = (state.clone(), stop.clone(), on_change);
             let mut delivery = LiveDelivery::new(manifest, Box::new(crate::tracker::live_memory::LiveGameData::default()));
@@ -457,8 +500,47 @@ impl ArchipelagoClient {
                 }
             }).map_err(|e| ClientError(e.to_string()))?;
         }
-        Ok(ArchipelagoClient { state, stop, slot_name })
+        let client = ArchipelagoClient { state, stop, slot_name };
+        if cfg!(windows) { client.follow_deaths(manifest, Box::new(crate::tracker::live_memory::LiveGameData::default()), notify_deaths)?; }
+        Ok(client)
     }
+
+    /// The thread between the game and the DeathLink; it leaves the game alone while that is off.
+    pub fn follow_deaths(&self, manifest: &Value, mut game: Box<dyn LinkLife>, on_change: Notify) -> Result<(), ClientError> {
+        let marker = murmur3(&crate::randomizer::randomizer_core::save_marker(manifest));
+        let (state, stop, slot_name) = (self.state.clone(), self.stop.clone(), self.slot_name.clone());
+        std::thread::Builder::new().name("archipelago-deaths".into()).spawn(move || {
+            let (mut link, start) = (DeathLink::default(), Instant::now());
+            let mut was_on = false;
+            loop {
+                let over = stop.load(Ordering::Relaxed);
+                let (on, heard) = { let mut s = state.lock().unwrap(); (s.death_link && s.connected && !over, std::mem::take(&mut s.deaths)) };
+                // Turned off: one last turn without any request, which cleans the counter.
+                if !on && was_on { link.forget(); }
+                if on || was_on {
+                    let now = start.elapsed().as_secs_f64();
+                    if on { for d in heard { link.hear(d, now); } }
+                    let (ask, news) = link.step(game.look(marker).unwrap_or(None), now);
+                    if let Some(value) = ask { let _ = game.ask(value); }
+                    if on && !news.is_empty() {
+                        let mut s = state.lock().unwrap();
+                        for n in news { s.tell_death(n, &slot_name); }
+                        drop(s);
+                        on_change();
+                    }
+                }
+                was_on = on;
+                if over { return; }
+                std::thread::sleep(Duration::from_secs_f64(deathlink::LOOK));
+            }
+        }).map(|_| ()).map_err(|e| ClientError(e.to_string()))
+    }
+
+    /// Whether this game was made with the DeathLink; the server learns it at the next network turn.
+    pub fn set_death_link(&self, on: bool) { self.state.lock().unwrap().death_link = on; }
+
+    /// Deaths shared since the last call.
+    pub fn take_deaths(&self) -> Vec<News> { self.state.lock().unwrap().death_news.drain(..).collect() }
 
     /// Items sent, received or found since the last call.
     pub fn take_events(&self) -> Vec<ItemEvent> { self.state.lock().unwrap().events.drain(..).collect() }
@@ -642,6 +724,10 @@ impl Network {
             let mut s = self.state.lock().unwrap();
             while let Some(p) = s.outbox.pop_front() { packets.push(p); }
             if s.connected {
+                if s.death_link != s.death_tag {
+                    s.death_tag = s.death_link;
+                    packets.insert(0, json!({"cmd": "ConnectUpdate", "tags": if s.death_tag { vec![deathlink::TAG] } else { vec![] }}));
+                }
                 let pending = s.reporter.pending(&s.completed);
                 if !pending.is_empty() {
                     packets.push(json!({"cmd": "LocationChecks", "locations": pending}));
@@ -671,9 +757,10 @@ impl Network {
                 let mut games: BTreeSet<String> = packet["games"].as_array().map(|a| a.iter().filter_map(|g| g.as_str().map(String::from)).collect()).unwrap_or_default();
                 games.insert(GAME.into());
                 let password = if self.password.is_empty() { Value::Null } else { json!(self.password) };
+                let tags: Vec<&str> = { let mut s = self.state.lock().unwrap(); s.death_tag = s.death_link; if s.death_tag { vec![deathlink::TAG] } else { vec![] } };
                 self.send(socket, vec![json!({"cmd": "GetDataPackage", "games": games}),
                     json!({"cmd": "Connect", "password": password, "game": GAME, "name": self.slot_name, "uuid": self.uuid,
-                        "version": {"major": 0, "minor": 6, "build": 6, "class": "Version"}, "items_handling": ITEMS_HANDLING, "tags": [], "slot_data": true})])?;
+                        "version": {"major": 0, "minor": 6, "build": 6, "class": "Version"}, "items_handling": ITEMS_HANDLING, "tags": tags, "slot_data": true})])?;
                 self.set_status(&trf!("Salle trouvée, connexion en tant que {}…", "Room found, connecting as {}…", self.slot_name), None, None);
             }
             "ConnectionRefused" => {
@@ -750,6 +837,9 @@ impl Network {
             "SetReply" => {
                 self.state.lock().unwrap().read_presence(packet["key"].as_str().unwrap_or(""), &packet["value"]);
                 (self.on_change)();
+            }
+            "Bounced" => {
+                if packet["tags"].as_array().is_some_and(|t| t.iter().any(|x| x == deathlink::TAG)) { self.state.lock().unwrap().hear_death(&packet["data"]); }
             }
             "RoomUpdate" => {
                 let mut s = self.state.lock().unwrap();
@@ -838,6 +928,32 @@ mod event_tests {
         let (a, b) = (s.events[0].clone(), s.events[1].clone());
         assert_eq!((a.item.as_str(), a.player.as_str(), a.ours, a.gid.as_deref(), a.location.as_str()), ("Gold Skulltula Token", "Link", true, Some("K#1"), "KF Kokiri Sword Chest"));
         assert_eq!((b.item.as_str(), b.player.as_str(), b.ours), ("Clef", "Ami", false));
+    }
+
+    #[test]
+    fn deaths_go_and_come() {
+        let mut s = state();
+        // Off: nothing is heard.
+        s.hear_death(&json!({"time": 1.5, "source": "Ami"}));
+        assert!(s.deaths.is_empty());
+        (s.death_link, s.death_tag, s.connected) = (true, true, true);
+        s.tell_death(News::Died, "Neyko");
+        let sent = s.outbox[0].clone();
+        assert_eq!((&sent["cmd"], &sent["tags"], &sent["data"]["source"]), (&json!("Bounce"), &json!(["DeathLink"]), &json!("Neyko")));
+        // Ours comes back: not a death of another.
+        s.hear_death(&sent["data"]);
+        assert!(s.deaths.is_empty());
+        s.hear_death(&json!({"time": 1767.25, "source": "Ami", "cause": "Ami fell."}));
+        s.hear_death(&json!({"time": 1768}));
+        assert_eq!(s.deaths, [Death { source: "Ami".into(), cause: "Ami fell.".into() }, Death { source: String::new(), cause: String::new() }]);
+        let d = s.deaths[0].clone();
+        s.tell_death(News::Followed(d), "Neyko");
+        let line = s.log.back().unwrap();
+        assert_eq!(line.names.iter().map(|(r, p)| (&line.text[r.clone()], *p)).collect::<Vec<_>>(), [("Ami", 3)]);
+        // A cut: the death of that moment is not kept for later.
+        s.connected = false;
+        s.tell_death(News::Died, "Neyko");
+        assert_eq!(s.outbox.len(), 1);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! Turbo A and « Passer avec X » (assets/comfort_mod), « Ocarina automatique » (assets/ocarina_mod): two small Longshot
 //! mods of ours, the same for every party. Their switches live in the Toolbox; the first one's `src/options.ts` is
-//! written from them. Two mods, so that the ocarina's own permissions do not ask again for the first.
+//! written from them. Two mods, so that the ocarina's own permissions do not ask again for the first. And « DeathLink »
+//! (assets/deathlink_mod), on with the Archipelago games made with that option.
 use anyhow::{bail, Result};
 use serde_json::Value;
 use std::path::Path;
@@ -20,9 +21,16 @@ const OCARINA_FILES: [(&str, &str); 4] = [
     ("src/player.ts", include_str!("../assets/ocarina_mod/src/player.ts")),
     ("src/songs.ts", include_str!("../assets/ocarina_mod/src/songs.ts")),
 ];
+pub const DEATHLINK_FOLDER: &str = "Toolbox_DeathLink";
+const DEATHLINK_ID: &str = "local/toolbox_deathlink";
+const DEATHLINK_FILES: [(&str, &str); 3] = [
+    ("mod.toml", include_str!("../assets/deathlink_mod/mod.toml")),
+    ("src/main.ts", include_str!("../assets/deathlink_mod/src/main.ts")),
+    ("src/request.ts", include_str!("../assets/deathlink_mod/src/request.ts")),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Options { pub turbo_a: bool, pub skip_x: bool, pub ocarina: bool }
+pub struct Options { pub turbo_a: bool, pub skip_x: bool, pub ocarina: bool, pub death_link: bool }
 
 impl Options {
     /// Whether the mod of Turbo A and « Passer avec X » is on.
@@ -35,7 +43,7 @@ impl Options {
 /// The switches of the mod as it is in this mods folder.
 pub fn installed(mods: &Path) -> Option<Options> {
     let text = std::fs::read_to_string(mods.join(FOLDER).join("src/options.ts")).ok()?;
-    Some(Options { turbo_a: text.contains("TURBO_A = true"), skip_x: text.contains("SKIP_WITH_X = true"), ocarina: false })
+    Some(Options { turbo_a: text.contains("TURBO_A = true"), skip_x: text.contains("SKIP_WITH_X = true"), ..Default::default() })
 }
 
 fn write_if_changed(path: &Path, text: &str) -> Result<()> {
@@ -45,10 +53,12 @@ fn write_if_changed(path: &Path, text: &str) -> Result<()> {
     Ok(())
 }
 
-/// The texts of both mods that the player reads, in English (French in the files).
-const IN_ENGLISH: [(&str, &str); 23] = [
+/// The texts of the mods that the player reads, in English (French in the files).
+const IN_ENGLISH: [(&str, &str); 25] = [
     ("Toolbox : Turbo A et Passer avec X", "Toolbox: Turbo A and Skip with X"),
     ("A appuyé : les dialogues défilent. X : la cinématique est passée. Installé et réglé par la Toolbox, page Mods, Confort de jeu.", "Hold A: dialogue scrolls. X: the cutscene is skipped. Installed and set by the Toolbox, Mods page, Quality of life."),
+    ("Toolbox : DeathLink", "Toolbox: DeathLink"),
+    ("Archipelago : quand un autre joueur meurt, Link meurt aussi. N'agit que si la Toolbox est connectée, dans une partie créée avec DeathLink. Installé par la Toolbox.", "Archipelago: when another player dies, Link dies too. Only acts while the Toolbox is connected, in a game created with DeathLink. Installed by the Toolbox."),
     ("Toolbox : Ocarina automatique", "Toolbox: Automatic ocarina"),
     ("Ocarina en main, garde ZL (la liste des chants) : gauche et droite de la croix choisissent un chant appris, bas le joue. Installé et réglé par la Toolbox, page Mods, Confort de jeu.", "Ocarina in hand, hold ZL (the list of songs): left and right on the D-pad choose a learned song, down plays it. Installed and set by the Toolbox, Mods page, Quality of life."),
     ("Le jeu n'a pas reconnu le chant. Dans Longshot (touche Inser, Commandes), mets « Commandes de l'ocarina » sur « Switch 2 »,", "The game did not recognise the song. In Longshot (Insert key, Controls), set “Ocarina controls” to “Switch 2”,"),
@@ -74,13 +84,17 @@ pub fn apply(mods: &Path, options: Options) -> Result<()> {
     let switches = format!("// Written by the Toolbox (page Mods, « Confort de jeu »).\nexport const TURBO_A = {};\nexport const SKIP_WITH_X = {};\n", options.turbo_a, options.skip_x);
     let files: Vec<(&str, &str)> = FILES.into_iter().chain([("src/options.ts", switches.as_str())]).collect();
     install(mods, FOLDER, ID, &files, options.any())?;
-    install(mods, OCARINA_FOLDER, OCARINA_ID, &OCARINA_FILES, options.ocarina)
+    install(mods, OCARINA_FOLDER, OCARINA_ID, &OCARINA_FILES, options.ocarina)?;
+    install(mods, DEATHLINK_FOLDER, DEATHLINK_ID, &DEATHLINK_FILES, options.death_link)
 }
 
-/// Whether the ocarina's mod is on in the profile of this mods folder.
-pub fn ocarina_on(mods: &Path) -> bool {
-    crate::longshot4::profile_dir_for_mods(mods).is_some_and(|p| crate::longshot4::profile_mods(&p).iter().any(|(name, on)| name == OCARINA_FOLDER && *on))
+fn is_on(mods: &Path, folder: &str) -> bool {
+    crate::longshot4::profile_dir_for_mods(mods).is_some_and(|p| crate::longshot4::profile_mods(&p).iter().any(|(name, on)| name == folder && *on))
 }
+/// Whether the ocarina's mod is on in the profile of this mods folder.
+pub fn ocarina_on(mods: &Path) -> bool { is_on(mods, OCARINA_FOLDER) }
+/// The same for the DeathLink's.
+pub fn death_link_on(mods: &Path) -> bool { is_on(mods, DEATHLINK_FOLDER) }
 
 /// One mod of ours. Off: it stays there, switched off, so that Longshot keeps the permission the player gave it.
 fn install(mods: &Path, name: &str, id: &str, files: &[(&str, &str)], enabled: bool) -> Result<()> {
@@ -112,7 +126,7 @@ mod tests {
     use super::*;
     #[test]
     fn english_mods() {
-        let all: String = FILES.iter().chain(&OCARINA_FILES).map(|(_, t)| *t).collect();
+        let all: String = FILES.iter().chain(&OCARINA_FILES).chain(&DEATHLINK_FILES).map(|(_, t)| *t).collect();
         for (fr, _) in IN_ENGLISH { assert!(all.contains(fr), "{fr}"); }
         assert!(in_language(&all).contains("Berceuse de Zelda"));
         crate::i18n::set_english(true);
@@ -138,19 +152,25 @@ mod tests {
         crate::longshot4::sync_profile(&mods, None).unwrap();
         assert_eq!(crate::longshot4::profile_mods(&profile), vec![(FOLDER.into(), true), ("Other".into(), true), ("OoT_Randomizer_abc".into(), true)]);
         apply(&mods, Options::default()).unwrap();
-        apply(&mods, Options { turbo_a: true, skip_x: true, ocarina: false }).unwrap();
+        apply(&mods, Options { turbo_a: true, skip_x: true, ocarina: false, ..Default::default() }).unwrap();
         let doc = crate::longshot4::read_profile(&profile).unwrap();
         assert_eq!(doc["mods"][0], serde_json::json!({"id": ID, "path": "mods/Toolbox_Confort", "on": true, "granted": ["input.write"]}));
         assert_eq!(doc["mods"].as_array().unwrap().len(), 3);
         // The ocarina is a mod of its own: the first one keeps its yes, and both stay with the seed.
-        apply(&mods, Options { turbo_a: true, skip_x: true, ocarina: true }).unwrap();
+        apply(&mods, Options { turbo_a: true, skip_x: true, ocarina: true, ..Default::default() }).unwrap();
         crate::longshot4::sync_profile(&mods, None).unwrap();
         assert!(ocarina_on(&mods) && mods.join(OCARINA_FOLDER).join("src/main.tsx").is_file());
         let doc = crate::longshot4::read_profile(&profile).unwrap();
         let row = |name: &str| doc["mods"].as_array().unwrap().iter().find(|r| r["path"] == format!("mods/{name}")).unwrap().clone();
         assert_eq!(row(FOLDER)["granted"], serde_json::json!(["input.write"]));
         assert_eq!(row("OoT_Randomizer_abc")["on"], true);
-        apply(&mods, Options { turbo_a: true, skip_x: true, ocarina: false }).unwrap();
+        apply(&mods, Options { turbo_a: true, skip_x: true, ocarina: false, ..Default::default() }).unwrap();
         assert!(!ocarina_on(&mods) && mods.join(OCARINA_FOLDER).is_dir());
+        // The DeathLink's, on for one party then off.
+        assert!(!mods.join(DEATHLINK_FOLDER).exists());
+        apply(&mods, Options { death_link: true, ..Default::default() }).unwrap();
+        assert!(death_link_on(&mods) && mods.join(DEATHLINK_FOLDER).join("src/request.ts").is_file());
+        apply(&mods, Options::default()).unwrap();
+        assert!(!death_link_on(&mods));
     }
 }

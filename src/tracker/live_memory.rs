@@ -7,7 +7,8 @@
 //! - GameDataMgr+24: Bool entries, 24 bytes each, value byte at +22; their count u32 at +16;
 //! - GameDataMgr+0xC58: Bool64bitKey count u32, records pointer at +0xC60 (16-byte records:
 //!   u64 key, u32 reset type, u8 value at +12).
-//! Reads only, except `set_bool` (one value byte, used by the Archipelago mailbox).
+//! Reads only, except `set_bool` (one value byte, used by the Archipelago mailbox) and the request of the DeathLink (one counter).
+use crate::archipelago::deathlink::{LinkLife, Look, REQUEST_FLAG};
 use crate::tracker::auto_tracker::{LiveSnapshot, LiveSource};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -330,6 +331,60 @@ impl LiveGameData {
     }
 }
 
+/// The Bool and Int types in the manager: where their header is, the size of one entry, the value in it
+/// (Longshot's own layout, game/crates/game-core/src/layout/flags.rs, the same in 4.2 and 4.3).
+const BOOL_TYPE: (u64, u64, u64) = (0x008, 0x18, 0x16);
+const INT_TYPE: (u64, u64, u64) = (0x0C8, 0x28, 0x1C);
+/// The game's pause manager: entry count u32 at +0, entries pointer at +8 (32 bytes each: type hash u32 at +8,
+/// number of requests at +0x1C, low 31 bits).
+const PAUSEMGR_SLOT: u64 = 0x84EB_7E38;
+/// murmur3('PlayerStatus.Life').
+const LIFE: u32 = 0x31AB_5580;
+
+impl LiveGameData {
+    fn value_at(&self, manager: u64, (entry, stride, value): (u64, u64, u64), hash: u32) -> Result<Option<u64>, LiveUnavailable> {
+        Ok(self.field_object(manager, entry, stride, hash)?.map(|o| o + value))
+    }
+    fn int(&self, manager: u64, hash: u32) -> Result<Option<i32>, LiveUnavailable> {
+        match self.value_at(manager, INT_TYPE, hash)? { Some(at) => Ok(Some(self.u32(at)? as i32)), None => Ok(None) }
+    }
+    /// Whether the game over screen is up; None when the pause manager does not read as one.
+    fn game_over(&self) -> Option<bool> {
+        let manager = self.u64(PAUSEMGR_SLOT).ok().filter(|m| *m != 0)?;
+        let count = self.u32(manager).ok().filter(|n| (1..=4096).contains(n))?;
+        let raw = self.memory.read(self.u64(manager + 8).ok()?, count as usize * 32).ok()?;
+        paused_by(&raw, crate::catalog::hashing::murmur3("GameOverPause"))
+    }
+    fn death_look(&mut self, marker: u32) -> Result<Option<Look>, LiveUnavailable> {
+        let manager = self.manager()?;
+        let loaded = match self.value_at(manager, BOOL_TYPE, marker)? { Some(at) => self.memory.read(at, 1)?[0] & 1 == 1, None => false };
+        if !loaded { return Ok(None); }
+        let (Some(life), Some(request)) = (self.int(manager, LIFE)?, self.int(manager, crate::catalog::hashing::murmur3(REQUEST_FLAG))?) else { return Ok(None) };
+        Ok(Some(Look { life, game_over: self.game_over(), request }))
+    }
+}
+
+/// Whether pause type `hash` is requested, from the raw entries (pure).
+fn paused_by(entries: &[u8], hash: u32) -> Option<bool> {
+    let word = |e: &[u8], at: usize| u32::from_le_bytes(e[at..at + 4].try_into().unwrap());
+    entries.chunks_exact(32).find(|e| word(e, 8) == hash).map(|e| word(e, 0x1C) & 0x7FFF_FFFF != 0)
+}
+
+impl LinkLife for LiveGameData {
+    fn look(&mut self, seed_marker: u32) -> Result<Option<Look>, String> {
+        let r = self.death_look(seed_marker);
+        if r.is_err() { self.memory.close(); }
+        r.map_err(|e| e.0)
+    }
+    fn ask(&mut self, value: i32) -> Result<(), String> {
+        let manager = self.manager().map_err(|e| e.0)?;
+        match self.value_at(manager, INT_TYPE, crate::catalog::hashing::murmur3(REQUEST_FLAG)).map_err(|e| e.0)? {
+            Some(at) => self.memory.write(at, &value.to_le_bytes()).map_err(|e| e.0),
+            None => Err(tr!("structure inconnue", "unknown structure").into()),
+        }
+    }
+}
+
 /// murmur3('Sequence_CurrentBanc').
 pub const CURRENT_BANC: u32 = 0x1D61_89DA;
 /// The GameData's Vector3 type in the manager, and the size of one entry.
@@ -390,6 +445,7 @@ mod tests {
         assert_eq!(murmur3("Sequence_CurrentBanc"), CURRENT_BANC);
         assert_eq!(["Player_Pos_For_Map", "PlayerStatus.CurrentPos", "World_PlayerPos"].map(murmur3), POSITIONS);
         assert_eq!(murmur3("Sequence_IsChildhood"), SEQUENCE_IS_CHILDHOOD);
+        assert_eq!(murmur3("PlayerStatus.Life"), LIFE);
         assert_eq!(split_banc("KakarikoVillage_Adult_Alternative"), ("KakarikoVillage".into(), Some("adult")));
         assert_eq!(split_banc("ForestTemple"), ("ForestTemple".into(), None));
     }
@@ -414,6 +470,15 @@ mod tests {
         // And out again.
         assert_eq!(w.update(at(9500), [p(3.5), p(3.5), zero]), p(3.5));
         assert_eq!(Whereabouts::default().update(at(0), [None, zero, zero]), None);
+    }
+    #[test]
+    fn pause_types() {
+        let mut raw = vec![0u8; 64];
+        raw[8..12].copy_from_slice(&5u32.to_le_bytes());
+        raw[28..32].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+        raw[40..44].copy_from_slice(&9u32.to_le_bytes());
+        raw[60..64].copy_from_slice(&1u32.to_le_bytes());
+        assert_eq!([5, 9, 7].map(|h| paused_by(&raw, h)), [Some(false), Some(true), None]);
     }
     #[test]
     fn bools_and_slots() {

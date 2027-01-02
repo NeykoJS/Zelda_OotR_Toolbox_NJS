@@ -259,6 +259,9 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let (t, c) = match &summary { Some(s) if s.connected => (trf!("Connecté · {} joueur{}", "Connected · {} player{}", s.players.len(), i18n::s(s.players.len())), st::GREEN), Some(_) => (tr!("Connexion…", "Connecting…").into(), st::GOLD), None => (tr!("Hors ligne", "Offline").into(), st::MUTED) };
                         ui.label(RichText::new(t).font(st::extra(13.0)).color(c));
+                        if manifest.as_ref().is_some_and(death_link_of) {
+                            ui.label(RichText::new("DeathLink").font(st::extra(13.0)).color(st::hex(0xF0565E))).on_hover_text(tr!("Quand un joueur meurt, tous ceux qui l'ont activé meurent aussi", "When a player dies, everyone who turned it on dies too"));
+                        }
                     });
                 });
                 ui.add_space(12.0);
@@ -385,6 +388,11 @@ pub fn ui(app: &mut App, ui: &mut egui::Ui) {
         });
     });
 }
+
+/// Whether the game was made with the DeathLink: an option of its YAML, kept in the patch. Older games have none.
+fn death_link_of(manifest: &serde_json::Value) -> bool { manifest["settings"]["archipelago"]["death_link"].as_bool().unwrap_or(false) }
+pub fn death_link(app: &App) -> bool { ap_manifest(app).is_some_and(|m| death_link_of(&m)) }
+
 fn connect(app: &mut App, manifest: &serde_json::Value) {
     let ctx = app.ctx.clone();
     match ArchipelagoClient::start(manifest, &app.ext.ap_server, &app.ext.ap_password, &app.ext.ap_slot, std::sync::Arc::new(move || ctx.request_repaint())) {
@@ -393,6 +401,7 @@ fn connect(app: &mut App, manifest: &serde_json::Value) {
             app.ext.ap_address = app.ext.ap_server.trim().to_string();
             if let (Some(lib), Some(p)) = (app.library.clone(), app.party_context.clone()) { let _ = lib.set_address(&p.id(), &app.ext.ap_address); }
             app.ext.ap_seed = seed_id(manifest);
+            client.set_death_link(death_link_of(manifest));
             app.ext.ap_client = Some(client);
             tick(app);
         }
@@ -425,6 +434,12 @@ pub fn tick(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn death_link_is_the_game_s_own() {
+        let game = |patch: serde_json::Value| serde_json::json!({"seed_id": "a", "settings": {"archipelago": patch}});
+        assert_eq!([serde_json::json!({"seed_key": "k"}), serde_json::json!({"death_link": false}), serde_json::json!({"death_link": true})].map(|p| death_link_of(&game(p))), [false, false, true]);
+    }
 
     fn player(slot: i64) -> PlayerState { PlayerState { slot, name: format!("J{slot}"), game: String::new(), checks: None, presence: Presence::Unknown } }
 

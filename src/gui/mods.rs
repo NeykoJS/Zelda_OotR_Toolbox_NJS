@@ -145,7 +145,7 @@ fn comfort() -> [(&'static str, &'static str, &'static str); 3] {
 }
 
 pub fn comfort_options(app: &App) -> crate::comfort_mod::Options {
-    crate::comfort_mod::Options { turbo_a: app.pref("turbo_a", false), skip_x: app.pref("pref_skip_x", false), ocarina: app.pref("pref_auto_ocarina", false) }
+    crate::comfort_mod::Options { turbo_a: app.pref("turbo_a", false), skip_x: app.pref("pref_skip_x", false), ocarina: app.pref("pref_auto_ocarina", false), death_link: super::archipelago::death_link(app) }
 }
 
 fn set_comfort(app: &mut App, key: &str, on: bool) {
