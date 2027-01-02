@@ -8,9 +8,10 @@ Randomizer, carte interactive et Archipelago pour le remake de *The Legend of Ze
 
 - **Randomizer solo** : quatre préréglages, de 168 à 1017 checks.
 - **Archipelago** : création des fichiers pour l'hôte, connexion au serveur, envoi et réception des objets pendant la partie.
+- **DeathLink** : si vous le choisissez pour une partie Archipelago, la mort d'un joueur est partagée avec tous ceux qui l'ont activé.
 - **Tracker** : la carte suit Link et montre ce qui est accessible, bloqué ou déjà fait. **Tout Hyrule** montre toutes les zones ensemble.
 - **Minimap du jeu** : les checks restants se dessinent directement dessus (F9 pour les masquer).
-- **Notifications en jeu** : les objets trouvés, envoyés et reçus s'affichent par-dessus le jeu.
+- **Notifications en jeu** : les objets trouvés, envoyés et reçus s'affichent par-dessus le jeu, avec un résumé de ce qui est arrivé pendant votre absence.
 - **Parties** : chaque partie garde sa seed et ses sauvegardes.
 - **Confort de jeu** : Turbo A, « Passer avec X » et ocarina automatique, à allumer dans la page **Mods**.
 
@@ -69,7 +70,7 @@ En haut des préférences, **Français** et **English** changent la langue tout 
 
 | Préférence | Effet |
 | --- | --- |
-| Notifications en jeu | Affiche les objets trouvés, envoyés et reçus par-dessus le jeu |
+| Notifications en jeu | Affiche les objets trouvés, envoyés et reçus par-dessus le jeu, et prévient quand vous êtes bloqué |
 | Fermer la Toolbox au lancement | Elle se rouvre quand vous quittez le jeu |
 | Son quand un check se débloque | Un petit carillon magique signale un nouvel endroit accessible |
 | Checks sur la minimap | Dessine les checks restants sur la minimap du jeu (F9 pour les masquer) |
@@ -108,7 +109,7 @@ La liste des mods de Longshot et leur état. Il n'y a rien à activer à la main
 
 ![Tracker : la carte du Village Cocorico et la liste des checks](docs/captures/tracker.webp)
 
-La carte montre les checks de la zone, et la liste explique ce qui manque pour chacun. Le tracker ne montre jamais ce qu'un endroit contient.
+La carte montre les checks de la zone, et la liste explique ce qui manque pour chacun. Le tracker ne montre jamais ce qu'un endroit contient, sauf si un indice Archipelago vous l'a déjà dit.
 
 | Sur la carte | Signification |
 | --- | --- |
@@ -116,8 +117,10 @@ La carte montre les checks de la zone, et la liste explique ce qui manque pour c
 | Point gris | Bloqué, il manque quelque chose |
 | Anneau | Déjà fait |
 | Lune | Seulement la nuit |
+| Étoile rose | Un indice Archipelago parle de cet endroit |
 
 - **Suivre Link** change de zone et d'étage avec lui, **Tout Hyrule** montre toutes les zones ensemble.
+- Des panneaux nomment les sorties d'une zone et le nombre de checks disponibles derrière, même là où la carte du jeu ne dit rien, comme le Ranch Lon Lon au milieu de la Plaine d'Hyrule.
 - Les onglets **Checks**, **Inventaire** et **Clés** séparent les endroits, vos objets et les clés de donjon.
 - La recherche et les filtres **Tous**, **Accessibles**, **Bloqués** et **Faits** réduisent la liste.
 - Cliquez sur le nom d'un check pour en faire votre objectif : la Toolbox indique ce qu'il vous faut.
@@ -125,6 +128,8 @@ La carte montre les checks de la zone, et la liste explique ce qui manque pour c
 - Les checks se cochent tout seuls pendant la partie. Vous pouvez aussi en cocher un à la main, après confirmation. Dans une partie Archipelago, il est envoyé aussitôt aux autres joueurs, sans retour possible.
 - **Détacher la carte** l'ouvre dans sa propre fenêtre.
 - **Spoiler…** ouvre le fichier qui donne la solution de la seed, seulement après confirmation.
+
+![Tout Hyrule : toutes les zones ensemble, avec les étoiles de deux indices Archipelago](docs/captures/tout-hyrule.webp)
 
 ### Nouvelle seed
 
@@ -149,6 +154,10 @@ Les réglages sont rangés par catégorie : **Logique**, **Monde**, **Objectif**
 
 En mode Archipelago, une catégorie de plus règle votre nom de joueur et les options communes à tous les jeux. **Créer les fichiers** prépare ce qu'il faut envoyer à l'hôte.
 
+![Nouvelle seed : le réglage DeathLink, activé](docs/captures/deathlink.webp)
+
+**DeathLink** a sa propre entrée, en mode Archipelago seulement. Il est éteint par défaut et se choisit à la création de la partie : il ne se change plus ensuite.
+
 ![Animation affichée pendant la création d'une seed](docs/captures/creation-seed.webp)
 
 En solo, **Créer la seed** lance la fabrication. L'animation suit l'avancement, et **Masquer** la cache sans rien arrêter.
@@ -164,14 +173,26 @@ Pour jouer à plusieurs, chacun dans son monde, avec des objets mélangés entre
 3. Glissez-le dans la page **Archipelago** : l'adresse du serveur et le pseudo se remplissent.
 4. Connectez-vous, lancez le jeu et chargez la sauvegarde de cette partie. Les objets reçus n'arrivent qu'une fois la sauvegarde chargée.
 
-Pour une nouvelle partie, l'hôte prend le fichier `oot_remake.apworld` de la dernière version, et tous les joueurs du remake ont la Toolbox 1.3.0 ou une version plus récente. Une partie déjà commencée continue sans rien refaire.
+Pour une nouvelle partie, l'hôte prend le fichier `oot_remake.apworld` de la dernière version, et tous les joueurs du remake ont la Toolbox 1.3.0 ou une version plus récente. Une partie déjà commencée continue sans rien refaire. DeathLink demande la Toolbox 1.5.0 ou une version plus récente à l'hôte et à tous ceux qui l'activent.
 
 - **Joueurs** montre la progression et la présence de chacun.
 - **Anti-blocage automatique** renvoie les objets qui ne sont pas arrivés et vérifie que votre jeu correspond à la partie du serveur.
 - **Échanges** liste les objets envoyés et reçus, avec un champ pour le chat et les commandes.
-- **Indices** demande où se trouve un objet, contre des points gagnés en faisant des checks.
+- **Indices** demande où se trouve un objet, contre des points gagnés en faisant des checks. La réponse du serveur s'y affiche, et les endroits de votre monde dont parle un indice brillent sur la carte.
+- **Dernière absence** montre à nouveau ce que vos amis ont trouvé pour vous pendant votre absence.
 
 ![Onglet Indices de la page Archipelago](docs/captures/archipelago-indices.webp)
+
+![Dernière absence : les objets reçus pendant votre absence](docs/captures/absence.webp)
+
+#### DeathLink
+
+Quand un joueur meurt, tous ceux qui l'ont activé meurent aussi.
+
+- Une fée en bouteille sauve Link comme d'habitude, et sa mort n'est alors pas envoyée.
+- Pendant une scène, un dialogue ou un menu, la mort d'un ami attend que Link soit de nouveau jouable.
+- **DeathLink activé** s'affiche à côté de la connexion quand votre partie l'utilise.
+- Longshot demande une seule fois d'autoriser le petit mod « Toolbox : DeathLink », au lancement du jeu.
 
 ### Aide
 
@@ -181,9 +202,14 @@ Trois guides courts (**Ta première seed**, **Jouer avec des amis**, **Lire la c
 
 ## Pendant le jeu
 
-![Notifications : objet envoyé, reçu et trouvé](docs/captures/notifications.webp)
+![Notifications : objet envoyé, objet important, objet trouvé, tu es bloqué, DeathLink et pendant ton absence](docs/captures/notifications.webp)
 
 Les notifications s'affichent par-dessus le jeu quand un objet est trouvé, envoyé ou reçu, avec l'endroit et le nombre de checks débloqués.
+
+- **Important** : une carte dorée pour un objet Archipelago qui compte vraiment pour la suite.
+- **Tu es bloqué** : plus aucun check n'est accessible. La carte nomme l'objet qui ouvrirait le plus d'endroits, jamais où il se trouve.
+- **Pendant ton absence** : au retour dans une partie Archipelago, une carte résume les objets reçus.
+- **DeathLink** : indique qui est mort, et que Link meurt aussi.
 
 Les checks restants se dessinent aussi sur la minimap du jeu. **F9** les masque ou les réaffiche.
 

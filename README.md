@@ -8,9 +8,10 @@ Randomizer, interactive map and Archipelago for the remake of *The Legend of Zel
 
 - **Solo randomizer**: four presets, from 168 to 1017 checks.
 - **Archipelago**: makes the files for the host, connects to the server, sends and receives items while you play.
+- **DeathLink**: if you choose it for an Archipelago game, a player's death is shared with everyone who turned it on.
 - **Tracker**: the map follows Link and shows what is available, blocked or already done. **All of Hyrule** shows every zone at once.
 - **In-game minimap**: the checks left are drawn right on it (F9 hides them).
-- **In-game notifications**: items found, sent and received show up over the game.
+- **In-game notifications**: items found, sent and received show up over the game, along with what came while you were away.
 - **Playthroughs**: each one keeps its own seed and saves.
 - **Quality of life**: Turbo A, Skip with X and automatic ocarina, turned on from the **Mods** page.
 
@@ -69,7 +70,7 @@ At the top of the preferences, **Français** and **English** change the language
 
 | Preference | What it does |
 | --- | --- |
-| In-game notifications | Shows items found, sent and received over the game |
+| In-game notifications | Shows items found, sent and received over the game, and tells you when you are stuck |
 | Minimize the Toolbox at launch | It comes back when you quit the game |
 | Sound when a check unlocks | A small magic chime tells you that a new place can be reached |
 | Checks on the game's minimap | Draws the checks left on the game's minimap (F9 hides them) |
@@ -108,7 +109,7 @@ The list of Longshot's mods and their state. There is nothing to turn on by hand
 
 ![Tracker: the map of Kakariko Village and the list of checks](docs/captures/en/tracker.webp)
 
-The map shows the checks of the zone, and the list explains what is missing for each one. The tracker never shows what a place contains.
+The map shows the checks of the zone, and the list explains what is missing for each one. The tracker never shows what a place contains, unless an Archipelago hint has already told you.
 
 | On the map | Meaning |
 | --- | --- |
@@ -116,8 +117,10 @@ The map shows the checks of the zone, and the list explains what is missing for 
 | Grey dot | Blocked, something is missing |
 | Ring | Already done |
 | Moon | Only at night |
+| Pink star | An Archipelago hint speaks of this place |
 
 - **Follow Link** changes zone and floor with him, **All of Hyrule** shows every zone at once.
+- Signs name the ways out of a zone and how many checks are available there, even where the game's map says nothing, such as Lon Lon Ranch in the middle of Hyrule Field.
 - The **Checks**, **Inventory** and **Keys** tabs separate the places, your items and the dungeon keys.
 - The search field and the **All**, **Available**, **Blocked** and **Done** filters shorten the list.
 - Click the name of a check to make it your goal: the Toolbox tells you what you need.
@@ -125,6 +128,8 @@ The map shows the checks of the zone, and the list explains what is missing for 
 - Checks are ticked on their own while you play. You can also tick one by hand, after a confirmation. In an Archipelago game it is sent to the other players at once, and cannot be taken back.
 - **Detach the map** opens it in its own window.
 - **Spoiler…** opens the file that gives the solution of the seed, only after a confirmation.
+
+![All of Hyrule: every zone at once, with the stars of two Archipelago hints](docs/captures/en/all-of-hyrule.webp)
 
 ### New seed
 
@@ -149,6 +154,10 @@ The settings are sorted by category: **Logic**, **World**, **Goal**, **Items**, 
 
 In Archipelago mode, one more category holds your player name and the options shared by every game. **Create the files** prepares what to send to the host.
 
+![New seed: the DeathLink setting, turned on](docs/captures/en/deathlink.webp)
+
+**DeathLink** has its own entry, in Archipelago mode only. It is off by default and is set when the game is created: it cannot be changed afterwards.
+
 ![Animation shown while a seed is made](docs/captures/en/seed-creation.webp)
 
 In solo, **Create the seed** starts the work. The animation follows the progress, and **Hide** hides it without stopping anything.
@@ -164,14 +173,26 @@ To play with others, each in their own world, with items shuffled between everyo
 3. Drag it into the **Archipelago** page: the server address and the player name fill in.
 4. Connect, launch the game and load the save of this playthrough. Received items only arrive once the save is loaded.
 
-For a new game, the host takes the `oot_remake.apworld` file of the latest version, and everyone who plays the remake has Toolbox 1.3.0 or newer. A game already started goes on without doing anything again.
+For a new game, the host takes the `oot_remake.apworld` file of the latest version, and everyone who plays the remake has Toolbox 1.3.0 or newer. A game already started goes on without doing anything again. DeathLink needs Toolbox 1.5.0 or newer for the host and for everyone who turns it on.
 
 - **Players** shows everyone's progress and who is online.
 - **Anti-softlock** sends again the items that did not arrive and verifies that your game matches the one on the server.
 - **Feed** lists the items sent and received, with a field for chat and commands.
-- **Hints** asks where an item is, for points earned by doing checks.
+- **Hints** asks where an item is, for points earned by doing checks. The server's answer appears there, and the places of your world that a hint speaks of shine on the map.
+- **Last absence** shows again what your friends found for you while you were away.
 
 ![Hints tab of the Archipelago page](docs/captures/en/archipelago-hints.webp)
+
+![Last absence: the items received while you were away](docs/captures/en/last-absence.webp)
+
+#### DeathLink
+
+When a player dies, everyone who turned it on dies too.
+
+- A bottled fairy saves Link as usual, and his death is then not sent.
+- During a scene, a dialogue or a menu, a friend's death waits until you control Link again.
+- **DeathLink on** is shown next to the connection when your game has it.
+- Longshot asks once to allow the small “Toolbox: DeathLink” mod, when the game starts.
 
 ### Help
 
@@ -181,9 +202,14 @@ Three short guides (**Your first seed**, **Play with friends**, **Read the map**
 
 ## While you play
 
-![Notifications: item sent, received and found](docs/captures/en/notifications.webp)
+![Notifications: item sent, important item, item found, you are stuck, DeathLink and while you were away](docs/captures/en/notifications.webp)
 
 Notifications show up over the game when an item is found, sent or received, with the place and the number of checks unlocked.
+
+- **Important**: a gold card for an Archipelago item that really matters for the rest of the game.
+- **You are stuck**: no check is available any more. The card names the item that would open the most places, never where it is.
+- **While you were away**: back in an Archipelago game, one card sums up the items received.
+- **DeathLink**: says who died, and that Link dies too.
 
 The checks left are also drawn on the game's minimap. **F9** hides them or shows them again.
 
